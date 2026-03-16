@@ -50,6 +50,7 @@ our @EXPORT = qw(
   exclude_grouplist
   include_grouplist
   tests_from_ranges
+  get_xfstests_command
   test_run
   save_kdump
   copy_log
@@ -556,6 +557,19 @@ sub config_debug_option {
     }
 }
 
+sub get_xfstests_command {
+    my ($test, $fstype, $inject_info) = @_;
+    my $run_options = $fstype;
+    if ($fstype =~ /nfs/) {
+        $run_options = '-nfs';
+    }
+    elsif ($fstype =~ /overlay/) {
+        $run_options = '-overlay';
+    }
+    my $cmd = "$TEST_WRAPPER '$test' $run_options $inject_info";
+    return $cmd;
+}
+
 =head2 sut_unresponsive
 
 Fail the subtest when the SUT does not respond: keep its result in the
@@ -584,23 +598,15 @@ sub test_run {
     my ($self, $test, $timeout, $fstype, $raw_dump, $scratch_dev, $scratch_dev_pool, $inject_info, $enable_kdump, $cloud_instance) = @_;
     my ($category, $num) = split(/\//, $test);
     my ($test_status, $test_start, $test_duration);
-    my $run_options = '';
     my $status_num = 1;
     my $test_timeout = 0;
     my $reboot = 0;
-    if ($fstype =~ /nfs/) {
-        $run_options = '-nfs';
-    }
-    elsif ($fstype =~ /overlay/) {
-        $run_options = '-overlay';
-    }
-    else {
-        $run_options = $fstype;
-    }
+    my $cmd = get_xfstests_command($test, $fstype, $inject_info);
+
     eval {
         $test_start = time();
         # Send kill signal 3 seconds after sending the default SIGTERM to avoid some tests refuse to stop after timeout
-        assert_script_run("timeout -k 3 " . ($timeout - 5) . " $TEST_WRAPPER '$test' $run_options $inject_info | tee $LOG_DIR/$category/$num; echo \${PIPESTATUS[0]} > $LOG_DIR/subtest_result_num", $timeout);
+        assert_script_run("timeout -k 3 " . ($timeout - 5) . " $cmd | tee $LOG_DIR/$category/$num; echo \${PIPESTATUS[0]} > $LOG_DIR/subtest_result_num", $timeout);
         $test_duration = time() - $test_start;
     };
     if ($@) {
