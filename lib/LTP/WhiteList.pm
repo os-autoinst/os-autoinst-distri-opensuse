@@ -182,7 +182,7 @@ sub override_known_failures {
         $testmod->record_resultfile('Known', $entry->{message}, result => 'fail');
     }
     else {
-        my $msg = "Failure in LTP:$suite:$testname is known, overriding to softfail";
+        my $msg = "Failure in $suite:$testname is known, overriding to softfail";
         bmwqemu::diag($msg);
         $testmod->record_soft_failure_result(join("\n", $msg, ($entry->{message} // ())), force_status => 1);
     }
