@@ -25,6 +25,7 @@ use serial_terminal 'select_serial_terminal';
 use filesystem_utils qw(fetch_xfstests_blacklist_from_url generate_xfstests_list);
 use lockapi;
 use version_utils 'is_public_cloud';
+use LTP::TestInfo 'testinfo';
 use LTP::utils;
 use LTP::WhiteList;
 use xfstests_utils;
@@ -67,11 +68,20 @@ sub run {
     my ($self, $args) = @_;
     select_serial_terminal;
     return if get_var('XFSTESTS_NFS_SERVER');
+    my $suite = get_var('TEST');
 
     config_debug_option($DEBUG_INFO);
 
     # Load whitelist environment
     my $whitelist_env = prepare_whitelist_environment();
+    my $test_result_export = {
+        format => 'result_array:v2',
+        environment => $whitelist_env,
+        results => []
+    };
+    $whitelist_env->{kernel} = script_output('uname -r');
+    $whitelist_env->{libc} = script_output('rpm -q glibc');
+    $whitelist_env->{ltp_version} = script_output('rpm -q xfstests');
 
     # Get wrapper
     assert_script_run("curl -o $TEST_WRAPPER " . data_url('xfstests/wrapper.sh'));
@@ -126,15 +136,15 @@ sub run {
         if (exists($black_list{$test}) || ($whitelist && $whitelist->is_test_disabled($whitelist_env, $TEST_SUITE, $test))) {
             next;
         }
-        # Tag sporadic tests before the name is normalized (hash keys use "/")
-        my $is_sporadic = exists $sporadic_hash->{$test};
-        my $targs = OpenQA::Test::RunArgs->new();
+
+        my $tinfo = {name => $test};
+        # run_subtest.pm loops this test in place instead of running it once
+        $tinfo->{sporadic} = 1 if exists $sporadic_hash->{$test};
+        $tinfo->{my_instance} = $args->{my_instance} if is_public_cloud;
+        my $targs = testinfo($test_result_export, test => $tinfo, runfile => $suite);
+
         # Change / to -, because openqa will see / as path and it'll fail to find run file in loadtest
         $test =~ s/\//-/;
-        $targs->{name} = $test;
-        # run_subtest.pm loops this test in place instead of running it once
-        $targs->{sporadic} = 1 if $is_sporadic;
-        $targs->{my_instance} = $args->{my_instance} if is_public_cloud;
         autotest::loadtest("tests/xfstests/run_subtest.pm", name => $test, run_args => $targs);
     }
     autotest::loadtest('tests/xfstests/generate_report.pm');
