@@ -48,10 +48,8 @@ sub run {
     assert_script_run 'chmod +x test_openssl_nodejs.sh';
     assert_script_run "./test_openssl_nodejs.sh $os_version", 900;
     zypper_call("mr -d $source_repo", exitcode => [0, 3]) if get_var('ENABLE_SRC_REPO', 0);
-}
+    assert_script_run 'rm -fv /etc/zypp/repos.d/TEST_*_Source.repo' if scalar(@repos);
 
-sub post_run_hook {
-    zypper_call('rr TEST_0_Source');
 }
 
 1;
