@@ -31,7 +31,7 @@ sub run {
     select_serial_terminal;
     record_info('uname', script_output('uname -a'));
     record_info('os-release', script_output('cat /etc/os-release'));
-    my $update_timeout = 2400;    # aarch64 takes sometimes 20-30 minutes for completion
+    my $update_timeout = 2400 * get_var('TIMEOUT_SCALE', 1);
 
     my ($version, $sp, $host_distri) = get_os_release;
     if ($host_distri =~ /sles|opensuse/) {
