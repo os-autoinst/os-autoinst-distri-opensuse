@@ -1,0 +1,17 @@
+name: usbguard_oqa_agnostic_generic
+description: >
+    Portable usbguard test for poo#210159 on non-transactional systems
+    (SLE 15-SPx, SLE 16.x). Boots an installed image and runs the
+    oqa-agnostic usbguard suite. Mirrors the boot flow of
+    schedule/security/usbguard.yaml.
+schedule:
+    - '{{bootloader}}'
+    - boot/boot_to_desktop
+    - security/oqa_agnostic/usbguard
+# No s390x variant: z-kernel has no USB subsystem, so the suite cannot run
+# there (the module would skip every test and prove nothing).
+conditional_schedule:
+    bootloader:
+        ARCH:
+            ppc64le:
+                - installation/bootloader_start
