@@ -30,25 +30,25 @@ sub test_add_vcpu {
     }
     return if (is_xen_host && $guest =~ m/hvm/i);    # not supported on HVM guest
 
-    # Ensure guest CPU count is 2
-    die "Setting vcpus failed" unless (set_vcpus($guest, 2));
-    assert_script_run("ssh root\@$guest nproc | grep 2", 60);
+    my $current_vcpus = script_output("virsh vcpucount --live --current $guest");
+    die "Could not determine live vCPU count for $guest" unless ($current_vcpus =~ /^\d+$/ && $current_vcpus > 0);
+    my $added_vcpus = $current_vcpus + 1;
+    assert_script_run("ssh root\@$guest nproc | grep -x $current_vcpus", 60);
     # Add 1 CPU
     if ($sles_running_version eq '15' && $sles_running_sp eq '3' && is_xen_host && is_fv_guest($guest)) {
         record_soft_failure('bsc#1180350 Failed to set live vcpu count on fv guest on 15-SP3 Xen host');
     }
     else {
-        die "Increasing vcpus failed" unless (set_vcpus($guest, 3));
+        die "Increasing vcpus failed" unless (set_vcpus($guest, $added_vcpus));
         if (get_var('VIRT_AUTOTEST') && is_kvm_host && ($sles_running_version eq '15' && $sles_running_sp eq '2')) {
             record_soft_failure 'bsc#1170026 vCPU hotplugging damages ' . $guest if (script_retry("ssh root\@$guest nproc", delay => 60, retry => 3, timeout => 60, die => 0) != 0);
             #$self->{test_results}->{$guest}->{"bsc#1170026 vCPU hotplugging damages this guest $guest"}->{status} = 'SOFTFAILED' if ($vcpu_nproc != 0);
         } else {
             # bsc#1191737 Get the wrong vcpu number for 15-SP4 guest via nproc tool
             my $nproc = (is_kvm_host && $guest =~ m/sles-15-sp4-64/i) ? 'nproc --all' : 'nproc';
-            script_retry("ssh root\@$guest $nproc | grep 3", delay => 60, retry => 10, timeout => 60);
+            script_retry("ssh root\@$guest $nproc | grep -x $added_vcpus", delay => 60, retry => 10, timeout => 60);
         }
-        # Reset CPU count to two
-        die "Resetting vcpus failed" unless (set_vcpus($guest, 2));
+        die "Resetting vcpus failed" unless (set_vcpus($guest, $current_vcpus));
 
         ## Check for bsc#1187341. This whole section can be removed once bsc#1187341 is fixed
         if ($guest eq 'sles12sp3PV') {
