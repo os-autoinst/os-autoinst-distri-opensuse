@@ -35,6 +35,24 @@ conditional_schedule:
       ppc64le:
         - '{{install_host_ppc64le}}'
   install_host_x86:
+    BACKEND:
+      "ipmi":
+        - '{{install_host_x86_ipmi}}'
+      "qemu":
+        - '{{install_host_x86_qemu}}'
+  install_host_x86_ipmi:
+    AUTOYAST_PREPARE_PROFILE:
+      "1":
+        - autoyast/prepare_profile
+        - installation/ipxe_install
+        - autoyast/installation
+        - virt_autotest/login_console
+    AGAMA:
+      "1":
+        - installation/ipxe_install
+        - installation/agama_reboot
+        - virt_autotest/login_console
+  install_host_x86_qemu:
     AUTOYAST_PREPARE_PROFILE:
       "1":
         - autoyast/prepare_profile
@@ -47,6 +65,12 @@ conditional_schedule:
         - yam/agama/agama_auto
         - installation/first_boot
   install_host_aarch64:
+    BACKEND:
+      "ipmi":
+        - '{{install_host_aarch64_ipmi}}'
+      "qemu":
+        - '{{install_host_aarch64_qemu}}'
+  install_host_aarch64_ipmi:
     AUTOYAST_PREPARE_PROFILE:
       "1":
         - autoyast/prepare_profile
@@ -58,6 +82,18 @@ conditional_schedule:
         - installation/ipxe_install
         - installation/agama_reboot
         - virt_autotest/login_console
+  install_host_aarch64_qemu:
+    AUTOYAST_PREPARE_PROFILE:
+      "1":
+        - autoyast/prepare_profile
+        - installation/bootloader_start
+        - autoyast/installation
+        - installation/first_boot
+    AGAMA:
+      "1":
+        - yam/agama/boot_agama
+        - yam/agama/agama_auto
+        - installation/first_boot
   install_host_ppc64le:
     AGAMA:
       "1":

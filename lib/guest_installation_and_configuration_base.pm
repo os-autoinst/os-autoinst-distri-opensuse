@@ -240,6 +240,50 @@ sub is_guest_ppc64le {
     return ($self->{guest_arch} eq 'ppc64le');
 }
 
+=head2 is_guest_uefi
+
+  is_guest_uefi($self)
+
+Check whether guest in uefi boot mode by checking all its relevant arguments in
+guest_xpath_options, guest_boot_options, guest_platform_options, guest_osinfo_options
+and guest_security_options in precedence order, because --xml takes the highest
+precedence, --boot is the next, --arch, --osinfo and --launchSecurity are the
+lowest and share the same precedence.
+=cut
+
+sub is_guest_uefi {
+    my $self = shift;
+
+    diag("guest_xpath_options: $self->{guest_xpath_options}");
+    return 1 if $self->{guest_xpath_options} =~ qr{
+        os/\@firmware=efi(?:[,\s]|$)
+        |os/loader/\@type=pflash(?:[,\s]|$)
+        |os/loader/\@secure=(?:yes|on|1)(?:[,\s]|$)
+        |os/loader=[^,\s]*(?:ovmf|aavmf|edk2|efi)
+        |os/nvram(?:/\@template)?=
+        |os/firmware/feature.*secure-boot.*enabled=yes}ix;
+
+    diag("guest_boot_options: $self->{guest_boot_options}");
+    return 1 if $self->{guest_boot_options} =~ qr{
+        (?:^|[,\s])(?:
+            uefi
+            |firmware=efi
+            |loader[._]type=pflash
+            |loader[._]secure=(?:yes|on|1)
+            |nvram(?:[._=][^,\s]*)?
+            |firmware\.feature\d*\.name=secure-boot
+            |loader=[^,\s]*(?:ovmf|aavmf|edk2|efi)[^,\s]*
+        )(?:[,\s]|$)}ix;
+
+    diag("other options: $self->{guest_platform_options} $self->{guest_osinfo_options} $self->{guest_security_options}");
+    return 1 if $self->{guest_platform_options} =~ qr{(?:^|[,\s])(?:aarch64|arm64|loongarch64)(?:[,\s]|$)}i
+      or $self->{guest_osinfo_options} =~ qr{(?:^|[,\s])(?:name=)?(?:win11|win2k25|macos[^,\s]*)(?:[,\s]|$)}i
+      or $self->{guest_security_options} =~ qr{(?:^|[,\s])(?:type=)?(?:sev(?:-(?:es|snp))?|tdx)(?:[,\s]|$)}i;
+
+    diag("non uefi guest");
+    return 0;
+}
+
 =head2 prepare_common_environment
 
   prepare_common_environment($self)
@@ -2146,7 +2190,7 @@ sub config_guest_unattended_installation {
         else {
             assert_script_run("sed -ri \'/##Secure-Boot##/d;\' $self->{guest_installation_automation_file}");
         }
-        my $_boot_loader = (($self->{guest_boot_settings} =~ /uefi|ovmf/im) ? 'grub2-efi' : 'grub2');
+        my $_boot_loader = ($self->is_guest_uefi ? (($self->{guest_version_major} ge 16 and $self->{guest_version_minor} ge 2) ? 'systemd-boot' : 'grub2-efi') : 'grub2');
         assert_script_run("sed -ri \'s/##Boot-Loader-Type##/$_boot_loader/g;\' $self->{guest_installation_automation_file}");
         my $_disk_label = (($self->{guest_storage_label} eq 'gpt') ? 'gpt' : 'msdos');
         assert_script_run("sed -ri \'s/##Disk-Label##/$_disk_label/g;\' $self->{guest_installation_automation_file}");
@@ -2572,7 +2616,19 @@ sub monitor_guest_installation {
 
     $self->reveal_myself;
     save_screenshot;
-    if (!(check_screen([qw(autoyast-packages-being-installed agama-installer-live-root text-logged-in-root guest-installation-in-progress guest-installation-failures grub2 linux-login text-login guest-console-text-login emergency-mode)], 180 / get_var('TIMEOUT_SCALE', 1)))) {
+    if (!(check_screen([qw(
+                      autoyast-packages-being-installed
+                      agama-installer-live-root
+                      text-logged-in-root
+                      guest-installation-in-progress
+                      guest-installation-failures
+                      systemd-boot
+                      grub2
+                      linux-login
+                      text-login
+                      guest-console-text-login
+                      emergency-mode
+                      )], 180 / get_var('TIMEOUT_SCALE', 1)))) {
         save_screenshot;
         record_info("Can not detect any interested screens on guest $self->{guest_name} installation process", "Going to detach current screen anyway");
         $self->detach_guest_installation_screen;
@@ -2627,7 +2683,7 @@ sub monitor_guest_installation {
             $self->record_guest_installation_result('FAILED');
         }
     }
-    elsif (match_has_tag('grub2')) {
+    elsif (match_has_tag('grub2') or match_has_tag('systemd-boot')) {
         save_screenshot;
         diag("Guest $self->{guest_name} installation finished and is about to boot up. Will check later.");
     }
