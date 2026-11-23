@@ -457,7 +457,7 @@ sub add_kernel_options {
         $cmd = "ssh root\@$args{dst_machine} " . "\"$cmd\"" if ($args{dst_machine} ne 'localhost');
         record_info("Content of $grub_cfg_file on $args{dst_machine}", script_output($cmd, proceed_on_failure => 1));
         if ($systemd_boot) {
-            $cmd = "sdbootutil update-all-entries";
+            $cmd = "sdbootutil --default-snapshot update-all-entries && sdbootutil --default-snapshot set-default-snapshot";
             $cmd = "ssh root\@$args{dst_machine} " . "\"$cmd\"" if ($args{dst_machine} ne 'localhost');
             assert_script_run($cmd);
         }
