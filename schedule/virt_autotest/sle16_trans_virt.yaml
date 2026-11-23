@@ -56,10 +56,17 @@ conditional_schedule:
         FLAVOR:
             Transactional-Base:
                 - microos/disk_boot
+            Transactional-Base-QR:
+                - microos/disk_boot
             Transactional-Base-qcow:
+                - microos/disk_boot
+            Transactional-Base-qcow-QR:
                 - microos/disk_boot
             VIRT-Immutable-Base-qcow-Updates-Staging:
                 - microos/disk_boot
             Transactional-Base-encrypted:
+                - installation/bootloader_uefi
+                - jeos/firstrun
+            Transactional-Base-encrypted-QR:
                 - installation/bootloader_uefi
                 - jeos/firstrun

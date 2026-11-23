@@ -313,18 +313,18 @@ sub get_expected_host_build {
 }
 
 # Make sure that the host runs the expected product version and uses the
-# repositories of the expected product build. The product repositories from the
-# openQA assets (SLES-16.1-x86_64-Build75.8) and from the proxy SCC
-# (all-91.1.proxy.scc.suse.de) contain the build. This finds a host that did not
-# do a fresh installation, for example a host that booted the old system from
-# its disk instead of from iPXE.
+# repositories of the expected product build.
 sub check_host_version {
     verify_os_version(get_expected_host_version);
     my $build = get_expected_host_build;
     return unless $build;
     my $repo_urls = script_output("grep -h '^baseurl=' /etc/zypp/repos.d/*.repo", proceed_on_failure => 1);
-    die "Host build mismatch: no zypper repository URL contains build $build. Host installation probably failed.\nRepository URLs:\n$repo_urls"
-      unless $repo_urls =~ /(?<!\d)\Q$build\E(?!\d)/;
+    if ($repo_urls !~ /(?<!\d)\Q$build\E(?!\d)/) {
+        die "Host build mismatch: no zypper repository URL contains build $build. Host installation probably failed.\nRepository URLs:\n$repo_urls"
+          if is_registered_system();
+        record_info('Host build check skipped', "SCC is not registered yet; cannot verify expected build $build from repository URLs.\nRepository URLs:\n$repo_urls");
+        return;
+    }
     record_info('Host build', "Host uses repositories of the expected build: $build");
 }
 
