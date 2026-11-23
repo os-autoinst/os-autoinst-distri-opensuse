@@ -261,6 +261,7 @@ sub do_local_initialization {
         }
         set_var('GUEST_SSH_PUBLIC_KEY', script_output("cat $_guest_params{ssh_keyfile}.pub"));
         set_var('GUEST_SSH_PRIVATE_KEY', script_output("cat $_guest_params{ssh_keyfile}"));
+        setup_common_ssh_config(ssh_id_file => $_guest_params{ssh_keyfile});
     }
     set_var('TEST_RUN_RESULT', '');
     bmwqemu::save_vars();
@@ -310,6 +311,7 @@ $_peer_vars->{'GUEST_SSH_PRIVATE_KEY'}
 EOF
 ");
         assert_script_run("chmod 600 $_guest_params{ssh_keyfile}.pub $_guest_params{ssh_keyfile}");
+        setup_common_ssh_config(ssh_id_file => $_guest_params{ssh_keyfile});
     }
     bmwqemu::save_vars();
     bmwqemu::load_vars();
@@ -379,7 +381,7 @@ sub config_ssh_pubkey_auth {
         enter_cmd("clear", wait_still_screen => 3);
         enter_cmd("timeout --kill-after=1 --signal=9 30 ssh-copy-id -f -o UserKnownHostsFile=/dev/null -o StrictHostKeyChecking=no -i $args{_keyfile}.pub root\@$_addr", wait_still_screen => 3);
         if ($args{_host} == 1) {
-            susedistribution::handle_password_prompt();
+            susedistribution::handle_password_prompt() if check_screen("password-prompt", 60);
         }
         else {
             check_screen("password-prompt", 60);
@@ -798,6 +800,10 @@ sub save_guest_asset {
     foreach my $_guest (split(/ /, $args{_guest})) {
         record_info("Save $_guest asset");
         my $_temp = 1;
+        # Initialize specific guest parameters structure either in save_guest_asset or restore_guest_asset
+        # which is start point for guest configuring. Guest is either already present in place or restored
+        # from data source. This structure can then be shared or used among relevant modules or subroutines.
+        $_guest_params{$_guest} = {};
         # According to bsc#1271635, '--migratable' option should be used with 'virsh dumpxml' for migration.
         $_temp = script_run("virsh $_uri dumpxml --migratable $_guest > $args{_confdir}/$_guest.xml");
         $_temp |= script_run("xmlstarlet ed --inplace --delete \"/domain/devices/interface/target\" $args{_confdir}/$_guest.xml");
@@ -806,6 +812,11 @@ sub save_guest_asset {
         if (script_output("xmlstarlet sel -T -t -v \"//devices/interface/\@type\" $args{_confdir}/$_guest.xml", type_command => 1, proceed_on_failure => 1) eq 'network') {
             $_temp |= script_run("xmlstarlet ed --inplace --delete \"/domain/devices/interface/source/\@bridge\" $args{_confdir}/$_guest.xml");
         }
+        # Save specific guest libvirt domain xml path to $_guest_params{$_guest}{domain_xml}
+        $_guest_params{$_guest}{domain_xml} = "$args{_confdir}/$_guest.xml";
+        # Save specific guest storage disk file path to $_guest_params{$_guest}{disk_file}
+        $_guest_params{$_guest}{disk_file} = script_output("xmlstarlet sel -T -t -v \"//devices/disk/source/\@file\" $args{_confdir}/$_guest.xml", type_command => 1, proceed_on_failure => 1);
+        $_temp |= script_run("ls -lah $_guest_params{$_guest}{disk_file}");
         $_ret |= $_temp;
         record_info("Guest $_guest asset saving failed", "Failed to save guest $_guest asset", result => 'fail') if ($_temp != 0);
     }
@@ -844,6 +855,10 @@ sub restore_guest_asset {
     foreach my $_guest (split(/ /, $args{_guest})) {
         record_info("Restore $_guest asset");
         my $_temp = 1;
+        # Initialize specific guest parameters structure either in save_guest_asset or restore_guest_asset
+        # which is start point for guest configuring. Guest is either already present in place or restored
+        # from data source. This structure can then be shared or used among relevant modules or subroutines.
+        $_guest_params{$_guest} = {};
         my $_guest_asset_name =
           'guest_' . $_guest . '_on-host_' . get_required_var('DISTRI') . '-' .
           (get_var('VERSION_TO_INSTALL') ? get_var('VERSION_TO_INSTALL') : get_required_var('VERSION')) .
@@ -867,7 +882,11 @@ sub restore_guest_asset {
         }
         my $_guest_disk_downloaded = script_output("find $args{_assetdir} -type f \\( -iname \"*$_guest_asset_name*disk\" -o -iname \"*$_guest_asset_name*raw\" -o -iname \"*$_guest_asset_name*qcow2\" \\) | head -1", type_command => 1, proceed_on_failure => 1);
         my $_guest_config = script_output("find $args{_assetdir} -type f -iname \"*$_guest_asset_name*xml\" | head -1", type_command => 1, proceed_on_failure => 1);
+        # Save specific guest libvirt domain xml path to $_guest_params{$_guest}{domain_xml}
+        $_guest_params{$_guest}{domain_xml} = $_guest_config;
         my $_guest_disk_original = script_output("xmlstarlet sel -T -t -v \"//devices/disk/source/\@file\" $_guest_config", type_command => 1, proceed_on_failure => 1);
+        # Save specific guest storage disk file path to $_guest_params{$_guest}{disk_file}
+        $_guest_params{$_guest}{disk_file} = $_guest_disk_original;
         assert_script_run("mkdir -p " . join('/', (split('/', $_guest_disk_original, -1))[0 .. (scalar split('/', $_guest_disk_original, -1)) - 2]));
         $_temp |= script_run("nice ionice qemu-img convert -p -f qcow2 $_guest_disk_downloaded -O qcow2 $_guest_disk_original && rm -f -r $_guest_disk_downloaded", timeout => 300);
         $_temp |= script_run("mv $_guest_config $args{_confdir}/$_guest.xml");
@@ -993,13 +1012,24 @@ sub config_guest_console {
         $_guest_console = ((is_fv_guest($_guest) ? 'ttyS0' : 'hvc0')) if (is_xen_host);
         script_run("virsh $_uri destroy $_guest");
         $_temp = script_retry("! virsh $_uri list --all | grep \"$_guest \" | grep running", delay => 1, retry => 5, die => 0);
+        # Use either /boot/grub2/grub.cfg or /etc/kernel/cmdline to do console
+        # configuring. The former should always exist unless systemd-boot system
+        # which uses /etc/kernel/cmdline instead.
+        my $_bootloader_conf = (script_run("virt-ls $_uri -d $_guest -l /boot/grub2/grub.cfg") == 0 ? '/boot/grub2/grub.cfg' : '/etc/kernel/cmdline');
+        my ($_bootloader_conf_rootdir) = $_bootloader_conf =~ m{^/([^/]+)};
         foreach my $_dev (split(/\n/, script_output("virt-filesystems $_uri -d $_guest | grep -ioE \"^/dev.*[^@].*\$\"", type_command => 1, proceed_on_failure => 1))) {
-            if (script_run("virt-ls $_uri -d $_guest -m $_dev / | grep -ioE \"^boot\$\"") == 0) {
+            if (script_run("virt-ls $_uri -d $_guest -m $_dev / | grep -ioE \"^$_bootloader_conf_rootdir\$\"") == 0) {
                 $_guest_device = $_dev;
                 last;
             }
         }
-        $_temp |= script_run("virt-edit $_uri -d $_guest -m $_guest_device /boot/grub2/grub.cfg -e \"s/\$/ console=tty console=$_guest_console,115200/ if /.*(linux|kernel).*\\\/boot\\\/(vmlinuz|image).*\$/i\"");
+        my $_config_console_cmd = "virt-edit $_uri -d $_guest -m $_guest_device $_bootloader_conf -e \"s/\$/ console=tty console=$_guest_console,115200/";
+        $_config_console_cmd .= ($_bootloader_conf eq '/boot/grub2/grub.cfg') ? " if /.*(linux|kernel).*\\\/boot\\\/(vmlinuz|image).*\$/i\"" : "\"";
+        $_temp |= script_run($_config_console_cmd);
+        if ($_bootloader_conf eq '/etc/kernel/cmdline') {
+            $_guest_params{$_guest}{esp_path} = script_output("virt-customize -a $_guest_params{$_guest}{disk_file} --run-command 'bootctl --print-esp-path'", type_command => 1, proceed_on_failure => 1);
+            $_temp |= script_run("virt-customize -a $_guest_params{$_guest}{disk_file} --run-command 'sdbootutil --esp-path=/boot update-all-entries'");
+        }
         $_ret |= $_temp;
         save_screenshot;
         record_info("Guest $_guest console config failed", "Failed to configure console $_guest_device for guest $_guest", result => 'fail') if ($_temp != 0);
