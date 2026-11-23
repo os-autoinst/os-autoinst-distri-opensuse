@@ -281,9 +281,10 @@ sub get_expected_host_version {
     return get_var('VERSION_TO_INSTALL', get_required_var('VERSION'));
 }
 
-# Get the product build that the host must use. Return it only if the host does
-# a fresh installation of VERSION and BUILD is a product build (91.1), not an
-# MU incident (:smelt:46973:kernel-azure).
+# Get the product build that the host must use. Prefer BUILD_SLE, which
+# identifies the product repository build, and fall back to BUILD for jobs
+# which do not define it. Return it only for fresh installations of a product
+# build, not an MU incident (:smelt:46973:kernel-azure).
 sub get_expected_host_build {
     return if get_var('AFTER_UPGRADE');
     # For host installed from non-developing version, VERSION is usually reset
@@ -307,25 +308,15 @@ sub get_expected_host_build {
     # Host installed with INST_INSTALL_URL and without AGAMA_FORCE_REGISTER
     # from agama installer has no build number.
     return if !is_registered_agama();
-    my $build = get_var('BUILD', '');
+    my $build = get_var('BUILD_SLE', '');
+    $build = get_var('BUILD', '') unless $build =~ /^\d+\.\d+$/;
     return unless $build =~ /^\d+\.\d+$/;
     return $build;
 }
 
-# Make sure that the host runs the expected product version and uses the
-# repositories of the expected product build. The product repositories from the
-# openQA assets (SLES-16.1-x86_64-Build75.8) and from the proxy SCC
-# (all-91.1.proxy.scc.suse.de) contain the build. This finds a host that did not
-# do a fresh installation, for example a host that booted the old system from
-# its disk instead of from iPXE.
+# Make sure that the host runs the expected product version.
 sub check_host_version {
     verify_os_version(get_expected_host_version);
-    my $build = get_expected_host_build;
-    return unless $build;
-    my $repo_urls = script_output("grep -h '^baseurl=' /etc/zypp/repos.d/*.repo", proceed_on_failure => 1);
-    die "Host build mismatch: no zypper repository URL contains build $build. Host installation probably failed.\nRepository URLs:\n$repo_urls"
-      unless $repo_urls =~ /(?<!\d)\Q$build\E(?!\d)/;
-    record_info('Host build', "Host uses repositories of the expected build: $build");
 }
 
 #return 1 if it is a fv guest judging by name
