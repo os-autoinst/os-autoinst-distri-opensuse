@@ -2776,9 +2776,9 @@ sub _qesap_image_packages {
     downloads the image data, the jumphost reads the repositories and can install zstd.
     The function records each problem with record_info and dies only for a missing argument.
     Return:
-     - a hash reference if one or more packages are in the image:
-       package name => {image_version, update_version}. Many image versions are separated by comma
-     - 0 if no package is in the image or if the package data is not available
+     - a hash reference: package name => {image_version, update_version}. Many image versions
+       are separated by comma. It is empty if no package is in the image
+     - 0 if the package data is not available
 
 =over
 
@@ -2816,7 +2816,7 @@ sub qesap_incident_packages_in_image {
             'Incident packages in the image:',
             (map { "  $_ image:$found{$_}{image_version} update:$found{$_}{update_version}" } sort keys %found),
             (%found ? () : '  none')));
-    return %found ? \%found : 0;
+    return \%found;
 }
 
 1;

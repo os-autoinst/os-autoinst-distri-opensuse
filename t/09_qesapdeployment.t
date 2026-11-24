@@ -2225,6 +2225,8 @@ subtest '[qesap_incident_packages_in_image] Azure URN' => sub {
     $ret = qesap_incident_packages_in_image(image => 'suse:nemo:gen2:2026.09.15', repos => $reef);
     is_deeply([keys %$ret], ['marlin-tools'], 'A fixed version selects the image with this version');
     ok((any { /microsoft\/images\.json$/ } @calls), 'A fixed version is searched in the images of all states');
+    $ret = qesap_incident_packages_in_image(image => 'suse:nemo:gen2:2026.09.15', repos => 'http://ocean/ibs/WRECK');
+    is_deeply($ret, {}, 'Return an empty hash when the data is available and no package is in the image');
     ok(!qesap_incident_packages_in_image(image => 'suse:nigel:gen2:latest', repos => $reef) && (any { /No image with the URN suse:nigel/ } @info),
         'Record an unknown URN and return a false value');
 
