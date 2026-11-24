@@ -2148,6 +2148,7 @@ sub incident_pkg_pages {
         'http://ocean/ibs/TANK/repodata/repomd.xml' => 'href="repodata/ghi-primary.xml.gz"',
         'http://ocean/ibs/TANK/repodata/ghi-primary.xml.gz' => 'this is not a package list',
     );
+    my $amis = '{"images":[{"id":"ami-0c0ffee","changeinfo":"https://publiccloudimagechangeinfo.suse.com/amazon/SYDNEY/"}]}';
     my %worker = (
         'https://publiccloudimagechangeinfo.suse.com/amazon/SYDNEY/cdx.json' => $sbom,
         'https://publiccloudimagechangeinfo.suse.com/amazon/DARLA/cdx.json' => '{"components":[{"name":"gill","purl":"pkg:golang/gill@1.0"}]}',
@@ -2156,6 +2157,7 @@ sub incident_pkg_pages {
         'https://susepubliccloudinfo.suse.com/v1/microsoft/images/active.json' => '{"images":[' . join(',',
             $pint->('2026.09.15', 'BLOAT'), $pint->('2026.10.30', 'SYDNEY'), '{"urn":"suse:nemo:gen1:2026.11.30","changeinfo":"PEACH"}') . ']}',
         'https://susepubliccloudinfo.suse.com/v1/microsoft/images.json' => '{"images":[' . $pint->('2026.09.15', 'BLOAT') . ']}',
+        'https://susepubliccloudinfo.suse.com/v1/amazon/images.json' => $amis,
     );
     return (\%jumphost, \%worker);
 }
@@ -2225,6 +2227,20 @@ subtest '[qesap_incident_packages_in_image] Azure URN' => sub {
     ok((any { /microsoft\/images\.json$/ } @calls), 'A fixed version is searched in the images of all states');
     ok(!qesap_incident_packages_in_image(image => 'suse:nigel:gen2:latest', repos => $reef) && (any { /No image with the URN suse:nigel/ } @info),
         'Record an unknown URN and return a false value');
+
+    set_var('PUBLIC_CLOUD_PROVIDER', undef);
+};
+
+subtest '[qesap_incident_packages_in_image] AMI ID' => sub {
+    my (@calls, @info);
+    my $qesap = incident_pkg_mock(\@calls, \@info);
+    my $reef = 'http://ocean/ibs/REEF';
+    set_var('PUBLIC_CLOUD_PROVIDER', 'EC2');
+
+    my $ret = qesap_incident_packages_in_image(image => 'ami-0c0ffee', repos => $reef);
+    is_deeply([keys %$ret], ['nemo-settings'], 'The AMI ID selects the image with this ID in pint');
+    ok(!qesap_incident_packages_in_image(image => 'ami-0bad', repos => $reef) && (any { /No image with the ID ami-0bad/ } @info),
+        'Record an unknown AMI ID and return a false value');
 
     set_var('PUBLIC_CLOUD_PROVIDER', undef);
 };
