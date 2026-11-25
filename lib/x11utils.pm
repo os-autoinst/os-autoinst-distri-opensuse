@@ -10,10 +10,10 @@ use strict;
 use warnings;
 use testapi;
 use version_utils qw(is_sle is_leap is_plasma6);
-use Mojo::File qw(path);
 use utils qw(assert_and_click_until_screen_change type_string_slow);
 use Utils::Architectures;
 use Utils::Backends qw(is_pvm is_qemu);
+use Utils::Logging 'read_ulog';
 
 our @EXPORT = qw(
   desktop_runner_hotkey
@@ -233,25 +233,65 @@ sub ensure_fullscreen {
     }
 }
 
+=head2 _update_x11_tty
+
+  _update_x11_tty($tty)
+
+Validates that a tty is correct and sets it as x11 console
+
+=cut
+
+sub _update_x11_tty {
+    my ($tty) = @_;
+    die "Failed to get VT number from X11 session" unless $tty =~ /^\d+$/;
+    console('x11')->set_tty(int($tty));
+    record_info('XDG_VTNR', "Graphical session on VT $tty");
+}
+
 =head2 update_x11_vt
 
   update_x11_vt()
 
-From a graphical session, read $XDG_VTNR to update the VT of the "x11"
-openQA console.
+From a graphical session, get the value of C<$XDG_VTNR> from the SUT to update the VT of the "x11" console,
+this is necessary because the VT can change during the test lifecycle; not all desktop environments guarantee the
+same VT for the graphical session.
+
+As C<$serialdev> is not guaranteed to have the right permisions so the current user can write to it, the actual
+mechanism used to get the correct tty for X11 console varies depending on the value of C<OFFLINE_SUT> but hinges
+on writing a temporary file C<xdgvtnr>:
+
+=over
+
+=item Without network (C<OFFLINE_SUT=1>)
+
+After creating the file, uses C<testapi::script_output> to read it.
+
+=item With network (C<OFFLINE_SUT=0> or not set)
+
+Uploads the file via C<testapi::upload_log> reads directly from the worker's ulog directory
+
+=back
 
 =cut
 
 sub update_x11_vt {
     x11_start_program(default_gui_terminal());
-    # At this point, permissions for $serialdev may not be set up yet and switching
-    # to root-console won't work either, so (mis)use log upload.
-    enter_cmd('curl --form upload=$XDG_VTNR\;filename=x ' . autoinst_url('/uploadlog/xdgvtnr') . ' && exit');
-    assert_screen('generic-desktop');    # Waits until finished
-
-    my $tty = path('ulogs/xdgvtnr')->slurp;
-    record_info('XDG_VTNR', "Graphical session on VT $tty");
-    console('x11')->set_tty(int($tty));
+    my $tty;
+    if (get_var('OFFLINE_SUT', 0)) {
+        enter_cmd('echo $XDG_VTNR > /tmp/xdgvtnr && exit');
+        assert_screen('generic-desktop');    # since enter_cmd is used and there is no wait, this makes sure curl has finished
+        select_console('root-console');
+        $tty = script_output('cat /tmp/xdgvtnr && rm /tmp/xdgvtnr');
+        _update_x11_tty($tty);
+        select_console('x11');
+    } else {
+        enter_cmd('curl --form upload=$XDG_VTNR\;filename=x ' . autoinst_url('/uploadlog/xdgvtnr') . ' && exit');
+        assert_screen('generic-desktop');    # since enter_cmd is used and there is no wait, this avoids racy test code
+        my $file = read_ulog('xdgvtnr');
+        $tty = $file->slurp;
+        $file->remove;
+        _update_x11_tty($tty);
+    }
 }
 
 sub handle_additional_polkit_windows {
