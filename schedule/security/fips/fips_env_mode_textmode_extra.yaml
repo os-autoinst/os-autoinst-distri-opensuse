@@ -33,9 +33,7 @@ schedule:
     - console/apache_ssl
     - fips/mozilla_nss/apache_nssfips
     - security/oqa_agnostic/ecryptfs_agnostic
-    - security/vsftpd/vsftpd_setup
-    - security/vsftpd/vsftpd
-    - security/vsftpd/lftp
+    - security/oqa_agnostic/vsftpd_tls
     - security/oqa_agnostic/go_post_quantum
     - console/ca_certificates_mozilla
     - console/oqa_agnostic/unzip_agnostic

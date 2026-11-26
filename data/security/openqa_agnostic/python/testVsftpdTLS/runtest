@@ -1,0 +1,48 @@
+#!/bin/bash
+# METADATA_START
+# ---
+# test: vsftpd with TLS enabled, tested with curl and lftp
+# desc: >
+#   Sets up vsftpd with a self-signed certificate, an ftp user and one served
+#   file, then checks downloads and uploads over TLS with curl (automatic TLS
+#   selection, TLS 1.2, TLS 1.3, a specific cipher, passive mode) and with
+#   lftp (failed login, unknown command, batch script, download, upload).
+#   Transferred files are compared by SHA-256. The fixture removes the
+#   server, the user, the certificate and the configuration afterwards.
+# steps:
+#   - create a self-signed certificate and install the vsftpd configuration
+#   - create the ftp user and start vsftpd
+#   - download and upload with curl using the different TLS options
+#   - run the lftp failure cases and a batch script
+#   - download and upload with lftp, compare the file hashes
+#   - upload again with TLS 1.3 disabled when lftp hits bsc#1289120
+# maintainer: QE Security <none@suse.de>
+# expected: all tests pass
+# platform: SLE 15+, SLE 16+, Tumbleweed
+# tags: security fips vsftpd ftp tls curl lftp poo#108614 tc#1769978 poo#209403
+# ---
+# METADATA_END
+
+# Standalone: build the layout described in the "Standalone run" section of
+# the openQA agnostic test documentation, then run this script as root.
+set -e
+
+source ../lib/helper.sh
+
+TEST_FILES=(test_vsftpd_tls.py vsftpd_common.py conftest.py vsftpd.conf)
+
+handle_args "$0" "$@"
+
+ensure_root
+for cmd in vsftpd lftp curl openssl ss runuser; do
+    ensure_command_available "$cmd"
+done
+
+# Exit 0 whenever results.xml has test cases: a non-zero exit would stop the
+# runner before it uploads and parses the per-test results.
+rc=0
+pytest -v --tb=short test_vsftpd_tls.py --junitxml=results.xml || rc=$?
+if [ -f results.xml ] && grep -q '<testcase' results.xml; then
+    exit 0
+fi
+exit $rc
