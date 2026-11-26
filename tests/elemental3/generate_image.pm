@@ -195,8 +195,14 @@ sub customize_cmd {
         # CA line has too many characters, so the function fails
         my $ca = '/usr/share/pki/trust/anchors/SUSE_Trust_Root.crt.pem';
         my $ca_cmd = "printf '%0.1s' ' '{1..4}; base64 -w0 $ca";
+        # Kubernetes secret, used by the pods (e.g. LCM)
         assert_script_run(
             "($ca_cmd) >> $args{config_dir}/kubernetes/manifests/internal-suse-ca.yaml"
+        );
+        # Host file, used by containerd to pull images from the internal registries
+        # NOTE: '|' is used as sed delimiter, as base64 output can contain '/'
+        assert_script_run(
+            "sed -i \"s|%INTERNAL_CA%|\$(base64 -w0 $ca)|\" $args{config_dir}/butane.yaml"
         );
 
         # In multi-machine mode we don't have access to internal DNS, so we need
