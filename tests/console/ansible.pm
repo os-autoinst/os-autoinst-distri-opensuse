@@ -186,8 +186,8 @@ sub run {
     # 6. Ansible Vault
 
     # Generate random password file and random content file
-    my $random_password = random_string(length => 8);
-    my $random_content = random_string(length => 30);
+    my $random_password = random_string(8);
+    my $random_content = random_string(30);
     assert_script_run "echo '$random_password' > ./ranom_password.txt";
     assert_script_run "echo '$random_content' > ./ranom_content.txt";
 

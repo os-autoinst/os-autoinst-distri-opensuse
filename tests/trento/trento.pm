@@ -27,7 +27,7 @@ sub run {
 
     my $trento_server_hostname = get_var('TRENTO_SERVER_HOSTNAME', 'localhost');
     my $admin_password = get_var('TRENTO_ADMIN_PASSWORD');
-    $admin_password = random_string(undef, 12) if (!defined $admin_password || $admin_password eq '');
+    $admin_password = random_string(12) if (!defined $admin_password || $admin_password eq '');
     die 'TRENTO_ADMIN_PASSWORD must contain at least 8 characters' if length($admin_password) < 8;
     die 'TRENTO_ADMIN_PASSWORD must not contain single quotes, they break shell quoting' if $admin_password =~ /'/;
     my $admin_user = get_var('TRENTO_ADMIN_USER', 'admin');
