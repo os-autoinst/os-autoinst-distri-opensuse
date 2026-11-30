@@ -82,7 +82,7 @@ sub run {
     assert_script_run("mount -t cifs -o $options //$smb_remote/filedrop /mnt/filedrop");
     # Check if test files are there
     assert_script_run("stat /mnt/currywurst/Recipe.txt");
-    my $filename = random_string(8);    # random filename to prevent race conditions on the server
+    my $filename = random_string(undef, 8);    # random filename to prevent race conditions on the server
     assert_script_run("cp /mnt/currywurst/Recipe.txt /mnt/filedrop/$filename");
     assert_script_run("umount /mnt/currywurst");
     assert_script_run("! stat /mnt/currywurst/Recipe.txt");
