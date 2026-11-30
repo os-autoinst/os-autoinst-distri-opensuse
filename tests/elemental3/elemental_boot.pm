@@ -113,11 +113,15 @@ sub run {
         # Choose entry to test
         send_key_until_needlematch('elemental3-bootmenu-recovery', 'down');
         send_key('ret', wait_screen_change => 1);
-        assert_screen('text-logged-in-root', timeout => 120);
+
+        # In recovery mode, tty1 shows the system journal and root is logged in
+        # automatically on tty2 and ttyS0. Wait for the root prompt on ttyS0 to
+        # know that the system is up, then switch to tty2
+        die 'Recovery system did not reach the root prompt' unless wait_serial(qr/:~ #/, timeout => 120);
+        send_key('ctrl-alt-f2');
+        assert_screen('text-logged-in-root', timeout => 60);
         wait_still_screen();
 
-        # In recovery mode we have auto-login configured on tty1, so we are
-        # already at the root shell prompt on the active SUT console
         # Check for recovery boot option
         assert_script_run('grep -q recovery /proc/cmdline');
         record_info('RECOVERY', 'Booted in recovery mode!');
