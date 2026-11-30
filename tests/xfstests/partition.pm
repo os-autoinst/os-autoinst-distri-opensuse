@@ -18,15 +18,13 @@ use testapi;
 use serial_terminal 'select_serial_terminal';
 use filesystem_utils qw(str_to_mb parted_print partition_num_by_type mountpoint_to_partition
   partition_table create_partition remove_partition format_partition get_partition_size);
-use File::Basename;
 use lockapi;
 use mmapi;
 use mm_network;
 use nfs_common;
 use Utils::Systemd 'disable_and_stop_service';
 use registration;
-use version_utils qw(is_transactional is_sle_micro is_sle);
-use Utils::Architectures 'is_ppc64le';
+use version_utils 'is_transactional';
 use transactional;
 use package_utils;
 use Kernel::block_dev qw(create_loop_backing_file attach_loop_device create_zoned_nullblk);
@@ -35,13 +33,11 @@ use Kernel::krb5 qw(add_principal);
 use Kernel::utils 'get_kernel_config';
 use List::Util 'sum';
 use rdma;
+use xfstests_utils qw($INST_DIR $TEST_FOLDER $SCRATCH_FOLDER);
 
-my $INST_DIR = '/opt/xfstests';
 my $CONFIG_FILE = "$INST_DIR/local.config";
 my $NFS_VERSION = get_var('XFSTESTS_NFS_VERSION', '4.1');
 my $NFS_SERVER_IP;
-my $TEST_FOLDER = '/opt/test';
-my $SCRATCH_FOLDER = '/opt/scratch';
 
 # Consolidated device setup coordinator for xfstests.
 # Expected %para input contract:

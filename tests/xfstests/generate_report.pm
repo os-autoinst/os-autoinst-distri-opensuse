@@ -24,12 +24,8 @@ use testapi;
 use serial_terminal 'select_serial_terminal';
 use upload_system_log;
 use Utils::Logging 'save_ulog';
-use xfstests_utils 'get_status_log_content';
+use xfstests_utils qw($STATUS_LOG $LOG_DIR $KDUMP_DIR get_status_log_content);
 
-my $STATUS_LOG = '/opt/status.log';
-my $LOG_DIR = '/opt/log';
-my $KDUMP_DIR = '/opt/kdump';
-my $JUNIT_FILE = '/opt/output.xml';
 # Short commands normally return instantly, but can be delayed for a minute
 # or more when the worker host is under heavy disk I/O (poo#209184)
 my $CMD_TIMEOUT = 180;
@@ -103,9 +99,6 @@ sub run {
         $recovered_log = get_status_log_content();
         save_ulog($recovered_log, 'status.log') if $recovered_log;
     }
-
-    # Reload test logs if check missing
-    script_run("if [ ! -d $LOG_DIR ]; then mkdir -p $LOG_DIR; timeout 20 curl -O " . autoinst_url . '/files/opt_logs.tar.gz; tar zxvfP opt_logs.tar.gz; fi');
 
     # Finalize status log and upload it
     log_end($STATUS_LOG);

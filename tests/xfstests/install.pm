@@ -22,12 +22,12 @@ use utils;
 use testapi;
 use serial_terminal 'select_serial_terminal';
 use repo_tools 'add_qa_head_repo';
-use version_utils qw(is_sle is_leap is_tumbleweed is_sle_micro is_transactional);
+use version_utils qw(is_sle is_tumbleweed is_sle_micro is_transactional);
 use File::Basename;
 use transactional;
 use Utils::Architectures 'is_ppc64le';
+use xfstests_utils '$STATUS_LOG';
 
-my $STATUS_LOG = '/opt/status.log';
 my $VERSION_LOG = '/opt/version.log';
 my @PACKAGES = (qw(xfstests fio), split(/ /, get_var('XFSTESTS_PACKAGES')));
 

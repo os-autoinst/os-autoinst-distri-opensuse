@@ -11,36 +11,26 @@
 
 use 5.018;
 use Mojo::Base 'opensusebasetest';
-use File::Basename;
 use testapi;
 use utils;
-use Utils::Backends qw(is_pvm is_svirt);
-use Utils::Architectures qw(is_s390x);
+use Utils::Backends 'is_svirt';
+use Utils::Architectures 'is_s390x';
 use serial_terminal 'select_serial_terminal';
-use power_action_utils qw(prepare_system_shutdown assert_shutdown_and_restore_system);
-use filesystem_utils qw(format_partition generate_xfstests_list);
-use lockapi;
-use mmapi;
-use version_utils 'is_public_cloud';
+use power_action_utils 'assert_shutdown_and_restore_system';
+use filesystem_utils 'generate_xfstests_list';
 use LTP::utils;
 use LTP::WhiteList;
-use bugzilla;
 use xfstests_utils;
 use xfstests_ai_analysis;
 use Kernel::nfs qw(start_pnfs_debug stop_pnfs_debug collect_pnfs_debug);
 use Kernel::utils qw(find_kernel_traces);
 use List::Util qw(uniq);
-use lockapi;
 
 # xfstests general variables
 # - XFSTESTS_RANGES: Set sub tests ranges. e.g. XFSTESTS_RANGES=xfs/100-199 or XFSTESTS_RANGES=generic/010,generic/019,generic/038
 # - XFSTESTS_BLACKLIST: Set sub tests not run in XFSTESTS_RANGES. e.g. XFSTESTS_BLACKLIST=generic/010,generic/019,generic/038
 # - XFSTESTS_GROUPLIST: Include/Exclude tests in group(a classification by upstream). e.g. XFSTESTS_GROUPLIST='auto,!dangerous_online_repair'
 # - XFSTESTS: TEST_DEV type, and test in this folder and generic/ folder will be triggered. XFSTESTS=(xfs|btrfs|ext4)
-my $STATUS_LOG = '/opt/status.log';
-my $INST_DIR = '/opt/xfstests';
-my $LOG_DIR = '/opt/log';
-my $KDUMP_DIR = '/opt/kdump';
 my $FSTYPE = get_required_var('XFSTESTS');
 my $TEST_SUITE = get_var('TEST');
 my $ENABLE_KDUMP = check_var('NO_KDUMP', '1') ? 0 : 1;
@@ -53,11 +43,8 @@ my $SCRATCH_DEV_POOL = get_var('XFSTESTS_SCRATCH_DEV_POOL');
 # Debug variables
 # - INJECT_INFO: inject a line or more line into xfstests subtests for debugging.
 # - RAW_DUMP: set it a non-zero value to enable raw dump by dd the super block.
-# - XFSTESTS_CLEAN_BEFORE_TEST: Clean before run test in wrapper
-#     e.g. ""XFSTESTS_CLEAN_BEFORE_TEST = 'xfs/250-252,xfs/259'
 my $INJECT_INFO = get_var('INJECT_INFO', '');
 my $RAW_DUMP = get_var('RAW_DUMP', 0);
-my $XFSTESTS_DEEP_CLEAN = get_var('XFSTESTS_CLEAN_BEFORE_TEST');
 
 # - XFSTESTS_PNFS_DEBUG: collect pNFS debug data for each failed subtest, see
 #     Kernel::nfs::start_pnfs_debug(). run.pm installs the fio wrapper that
@@ -124,7 +111,7 @@ sub run_sporadic_once {
     start_pnfs_debug($PNFS_DEBUG_DIR) if $PNFS_DEBUG;
 
     my $result = test_run($self, $test, $TIMEOUT, $FSTYPE, $RAW_DUMP, $SCRATCH_DEV, $SCRATCH_DEV_POOL,
-        $XFSTESTS_DEEP_CLEAN, $INJECT_INFO, $ENABLE_KDUMP, $my_instance);
+        $INJECT_INFO, $ENABLE_KDUMP, $my_instance);
     my ($status, $duration) = ($result->{status}, $result->{time});
     finish_pnfs_debug($test, $status, "iter_$iteration") if $PNFS_DEBUG;
 
@@ -381,12 +368,10 @@ sub run {
     $self->{targs} = \%targs;
     $self->{result_args} = {status => 'FAILED', time => 'timeout'};
     select_serial_terminal;
-    my $is_last_one = $args->{last_one};
 
     # Sporadic debug: loop this test in place instead of running it once.
     if ($args->{sporadic}) {
         run_sporadic_loop($self, $test, $args->{my_instance});
-        mutex_unlock 'last_subtest_run_finish' if $is_last_one;
         return;
     }
 
@@ -398,7 +383,7 @@ sub run {
     enter_cmd("echo $test > /dev/$serialdev");
     start_pnfs_debug($PNFS_DEBUG_DIR) if $PNFS_DEBUG;
     $self->{result_args} = test_run($self, $test, $TIMEOUT, $FSTYPE, $RAW_DUMP, $SCRATCH_DEV, $SCRATCH_DEV_POOL,
-        $XFSTESTS_DEEP_CLEAN, $INJECT_INFO, $ENABLE_KDUMP, $args->{my_instance});
+        $INJECT_INFO, $ENABLE_KDUMP, $args->{my_instance});
     my ($status, $time, $test_timeout) = @{$self->{result_args}}{qw(status time timeout)};
     finish_pnfs_debug($test, $status) if $PNFS_DEBUG;
 
@@ -408,7 +393,7 @@ sub run {
     my $whitelist_entry;
     my $output_message;
     if ($test_timeout) {
-        $output_message = 'Test run timeout, it was terminated by wrapper. Find more info in serial0.txt';
+        $output_message = 'Test run timeout, it was stopped after XFSTESTS_TIMEOUT. Find more info in serial0.txt';
     }
     else {
         $output_message = 'No log in test path, find log in serial0.txt';
@@ -446,9 +431,6 @@ sub run {
     else {
         record_info('INFO', "name: $test\ntest result: $status\ntime: $time\n");
         record_info('output', "$targs{output}");
-    }
-    if ($is_last_one) {
-        mutex_unlock 'last_subtest_run_finish';
     }
     # s390x will not load to new snapshot automatically
     if ($test_timeout && is_s390x && is_svirt) {
