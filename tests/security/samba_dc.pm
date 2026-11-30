@@ -96,7 +96,7 @@ sub test_adcli($client_hostname) {
 
 # Randomize hostname to prevent conflicts with other clients
 sub randomize_hostname() {
-    my $hostname = 'client-' . random_string(length => 8);
+    my $hostname = 'client-' . random_string(8);
     assert_script_run("hostnamectl set-hostname '$hostname'");
     assert_script_run("echo \"127.0.0.1 $hostname\" >> /etc/hosts");
     return $hostname;

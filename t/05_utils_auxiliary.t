@@ -251,4 +251,12 @@ subtest 'validate_script_output_retry' => sub {
     throws_ok { validate_script_output_retry('echo foo', qr/foo/, retry => 3, delay => 0) } qr/validate output/, 'Not enough retries';
 };
 
+subtest '[random_string] length and charset' => sub {
+    is length(random_string()), 4, 'default length is 4';
+    # Regression test: before the fix, random_string ignored the length argument and returned 4 characters.
+    is length(random_string(8)), 8, 'custom length 8';
+    is length(random_string(32)), 32, 'custom length 32';
+    like random_string(16), qr/^[A-Za-z0-9]{16}$/, 'contains only alphanumeric characters';
+};
+
 done_testing;
