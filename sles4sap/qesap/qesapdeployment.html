@@ -137,7 +137,7 @@ otherwise the value of QESAP_DEPLOYMENT_DIR (default /root/qe-sap-deployment).</
 <h3 id="qesap_get_paths">_qesap_get_paths</h3>
 
 <pre><code>Returns a hash containing directory paths for qe-sap-deployment:
-deployment_dir, terraform_dir, roles_dir, roles_dir_path.
+deployment_dir, terraform_dir, venv_dir, roles_dir, roles_dir_path.
 Unlike _qesap_get_file_paths(), this does not require QESAP_CONFIG_FILE.</code></pre>
 
 <dl>
@@ -244,7 +244,7 @@ Timeout error is 124 (the one reported by timeout command line utility).</code><
 <dd>
 
 </dd>
-<dt id="VENV---optional-path-to-the-Python-virtualenv-to-activate.-Defaults-to-QESAPDEPLOY_VENV"><b>VENV</b> - optional path to the Python virtualenv to activate. Defaults to <code>QESAPDEPLOY_VENV</code>.</dt>
+<dt id="VENV---mandatory-path-to-the-Python-virtualenv-to-activate.-Callers-get-it-from-paths-venv_dir-of-_qesap_get_paths"><b>VENV</b> - mandatory path to the Python virtualenv to activate. Callers get it from <code>$paths{venv_dir}</code> of _qesap_get_paths().</dt>
 <dd>
 
 </dd>
@@ -275,12 +275,10 @@ if something internally fails.</code></pre>
 <dd>
 
 </dd>
-<dt id="VENV---optional-path-for-the-Python-virtualenv.-Defaults-to-QESAPDEPLOY_VENV"><b>VENV</b> - optional path for the Python virtualenv. Defaults to <code>QESAPDEPLOY_VENV</code>.</dt>
-<dd>
-
-</dd>
 <dt id="DEPLOYMENT_DIR---optional-override-for-the-deployment-directory-forwarded-to-_qesap_get_paths"><b>DEPLOYMENT_DIR</b> - optional override for the deployment directory, forwarded to _qesap_get_paths().</dt>
 <dd>
+
+<p>The virtualenv path is derived by _qesap_get_paths() as a sibling of the deployment folder, so a cached release reuses the venv baked next to it.</p>
 
 </dd>
 </dl>
@@ -663,6 +661,10 @@ the hosts from the inventory.yaml</code></pre>
 <dd>
 
 </dd>
+<dt id="QESAP_RELEASE---optional-resolved-qe-sap-deployment-release-e.g.-2.6.15-or-undef-to-skip-the-cache-lookup-entirely.-Forwarded-to-_qesap_get_paths-.-When-omitted-QESAP_INSTALL_VERSION-is-read-and-latest-is-resolved-through-GitHub1"><b>QESAP_RELEASE</b> - optional resolved qe-sap-deployment release (e.g. 2.6.15), or undef to skip the cache lookup entirely. Forwarded to _qesap_get_paths(). When omitted, QESAP_INSTALL_VERSION is read and &#39;latest&#39; is resolved through GitHub.</dt>
+<dd>
+
+</dd>
 </dl>
 
 <h3 id="qesap_ansible_script_output_file">qesap_ansible_script_output_file</h3>
@@ -728,6 +730,10 @@ remotely executed command.</code></pre>
 <dd>
 
 </dd>
+<dt id="QESAP_RELEASE---optional-resolved-qe-sap-deployment-release-e.g.-2.6.15-or-undef-to-skip-the-cache-lookup-entirely.-Forwarded-to-_qesap_get_paths-and-qesap_ansible_fetch_file"><b>QESAP_RELEASE</b> - optional resolved qe-sap-deployment release (e.g. 2.6.15), or undef to skip the cache lookup entirely. Forwarded to _qesap_get_paths() and qesap_ansible_fetch_file().</dt>
+<dd>
+
+</dd>
 </dl>
 
 <h3 id="qesap_ansible_script_output">qesap_ansible_script_output</h3>
@@ -773,6 +779,10 @@ remotely executed command.</code></pre>
 
 </dd>
 <dt id="REMOTE_PATH---Path-to-save-file-in-the-remote-without-file-name1"><b>REMOTE_PATH</b> - Path to save file in the remote (without file name)</dt>
+<dd>
+
+</dd>
+<dt id="QESAP_RELEASE---optional-resolved-qe-sap-deployment-release-e.g.-2.6.15-or-undef-to-skip-the-cache-lookup-entirely.-Forwarded-to-qesap_ansible_script_output_file"><b>QESAP_RELEASE</b> - optional resolved qe-sap-deployment release (e.g. 2.6.15), or undef to skip the cache lookup entirely. Forwarded to qesap_ansible_script_output_file().</dt>
 <dd>
 
 </dd>
@@ -867,6 +877,10 @@ Return the local path of the downloaded file.</code></pre>
 <dd>
 
 </dd>
+<dt id="QESAP_RELEASE---optional-resolved-qe-sap-deployment-release-e.g.-2.6.15-or-undef-to-skip-the-cache-lookup-entirely.-Forwarded-to-_qesap_get_paths3"><b>QESAP_RELEASE</b> - optional resolved qe-sap-deployment release (e.g. 2.6.15), or undef to skip the cache lookup entirely. Forwarded to _qesap_get_paths().</dt>
+<dd>
+
+</dd>
 </dl>
 
 <h3 id="qesap_ansible_reg_module">qesap_ansible_reg_module</h3>
@@ -945,6 +959,10 @@ Return total time of retry loop in case of pass.</code></pre>
 <dd>
 
 </dd>
+<dt id="QESAP_RELEASE---optional-resolved-qe-sap-deployment-release-e.g.-2.6.15-or-undef-to-skip-the-cache-lookup-entirely.-Forwarded-to-the-qesap_ansible_-helpers"><b>QESAP_RELEASE</b> - optional resolved qe-sap-deployment release (e.g. 2.6.15), or undef to skip the cache lookup entirely. Forwarded to the qesap_ansible_* helpers.</dt>
+<dd>
+
+</dd>
 </dl>
 
 <h3 id="qesap_cluster_log_cmds">_qesap_cluster_log_cmds</h3>
@@ -1010,6 +1028,14 @@ and downloaded with Ansible, see C&lt;_qesap_ansible_collect_logs&gt;.</code></p
 <dd>
 
 </dd>
+<dt id="venv---optional-Python-virtualenv-path.-When-not-given-the-default-one-for-the-deployment-folder-is-used"><b>venv</b> - optional, Python virtualenv path. When not given, the default one for the deployment folder is used.</dt>
+<dd>
+
+</dd>
+<dt id="qesap_release---optional-resolved-qe-sap-deployment-release-forwarded-to-_qesap_get_paths-when-the-paths-have-to-be-computed"><b>qesap_release</b> - optional resolved qe-sap-deployment release, forwarded to _qesap_get_paths() when the paths have to be computed.</dt>
+<dd>
+
+</dd>
 <dt id="timeout---optional-default-60s-scaled"><b>timeout</b> - optional, default 60s (scaled)</dt>
 <dd>
 
@@ -1031,6 +1057,10 @@ and downloaded with Ansible, see C&lt;_qesap_ansible_collect_logs&gt;.</code></p
 
 </dd>
 <dt id="INVENTORY---Ansible-inventory-if-available"><b>INVENTORY</b> - Ansible inventory if available</dt>
+<dd>
+
+</dd>
+<dt id="QESAP_RELEASE---optional-resolved-qe-sap-deployment-release-e.g.-2.6.15-or-undef-to-skip-the-cache-lookup-entirely.-Forwarded-to-_qesap_get_paths-and-_qesap_upload_supportconfig_logs"><b>QESAP_RELEASE</b> - optional resolved qe-sap-deployment release (e.g. 2.6.15), or undef to skip the cache lookup entirely. Forwarded to _qesap_get_paths() and _qesap_upload_supportconfig_logs().</dt>
 <dd>
 
 </dd>
