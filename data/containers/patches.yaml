@@ -62,11 +62,7 @@ conmon:
 
 containerd:
   # https://github.com/containerd/containerd/pull/13149 - Skip TestExportAndImportMultiLayer on s390x
-  # https://github.com/containerd/containerd/pull/13151 - Skip more tests on s390x
   13149:
-    max: "2.4.0"
-  13151:
-    min: "2.0.0"
     max: "2.4.0"
 
 docker-py:
