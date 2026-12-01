@@ -179,7 +179,12 @@ sub post_fail_hook {
     }
 
     # Log all resources for debugging
-    my @resources = split(/\n/, script_output('kubectl api-resources --verbs=list -o name', proceed_on_failure => 1));
+    # NOTE: only if kubectl is available and the API server answers, otherwise
+    #       the error message would be parsed as a list of resources
+    my $res_file = '/tmp/k8s_api_resources';
+    my @resources;
+    @resources = split(/\n/, script_output("cat $res_file"))
+      if (script_run("kubectl api-resources --verbs=list -o name >$res_file 2>/dev/null") == 0);
     foreach my $res (@resources) {
         my $log_file = "/tmp/k8s_get_${res}.log";
         script_run("kubectl get $res -A --ignore-not-found >$log_file 2>&1");
