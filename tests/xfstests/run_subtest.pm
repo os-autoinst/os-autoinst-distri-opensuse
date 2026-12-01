@@ -445,7 +445,7 @@ sub run {
 # test that expects traces disables the dmesg check (no check_dmesg flag file).
 # A reboot during the test, usually a crash, is always reported.
 sub report_kernel_traces {
-    my ($test, $known) = @_;
+    my ($test, $known, $duration) = @_;
     my ($category, $num) = split(/\//, $test);
     my $dir = "$INST_DIR/results/$category";
     my $marker = "run fstests $test at";
@@ -476,7 +476,13 @@ sub report_kernel_traces {
     }
 
     if (!defined $traces) {
-        # No kernel log since the test start: the SUT rebooted or the log wrapped
+        # No kernel log since the test start. If the SUT runs longer than the
+        # test, it did not reboot: the test did not start or the log wrapped.
+        my ($uptime) = script_output('cut -d. -f1 /proc/uptime', proceed_on_failure => 1) =~ /(\d+)/;
+        if (defined $uptime && ($duration // '') =~ /^\d+$/ && $uptime > $duration) {
+            record_info('Kernel trace', "No kernel log since the start of $test, but the SUT did not reboot (uptime ${uptime}s, test ${duration}s): the test did not start, or the kernel log wrapped.");
+            return;
+        }
         my $msg = "No kernel log since the start of $test: the SUT rebooted, usually after a crash.";
         my $kdump = script_output("find $KDUMP_DIR/" . test_name($test) . " -name '*dmesg*' -type f -print -quit 2>/dev/null", proceed_on_failure => 1);
         if ($kdump =~ m{^/}) {
@@ -510,7 +516,7 @@ sub post_fail_hook {
     return if $self->result eq 'softfail';
 
     if ($self->{targs}) {
-        eval { report_kernel_traces($self->{targs}->{name}, $self->{targs}->{failinfo}) };
+        eval { report_kernel_traces(@{$self->{targs}}{qw(name failinfo time)}) };
         record_info('Kernel trace', "Kernel trace check failed: $@") if $@;
     }
     $self->SUPER::post_fail_hook;
