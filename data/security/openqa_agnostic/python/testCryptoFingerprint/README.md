@@ -19,10 +19,18 @@ Everything is Python 3 stdlib. A missing tool is recorded, never fatal.
 ## Running it
 
 In openQA: `schedule/security/crypto_fingerprint.yaml` runs
-`security/oqa_agnostic/crypto_fingerprint` with FIPS off, enables FIPS kernel
-mode with `fips/fips_setup`, and runs it again. The second run diffs against
-the first. Results are stored in `/var/lib/crypto-fingerprint/<fips mode>/`
-and uploaded as `fips_off_*.json` and `fips_kernel_*.json`.
+`security/oqa_agnostic/crypto_fingerprint` with FIPS off. With
+`FIPS_ENABLED=1` (exactly `1`: other values schedule nothing), it then enables
+FIPS kernel mode with `fips/fips_setup` and runs it again, and the second run
+diffs against the first. Results are stored in
+`/var/lib/crypto-fingerprint/<fips mode>/` and uploaded as `fips_off_*.json`
+and `fips_kernel_*.json`.
+
+The job must boot an image installed without FIPS, and must not set
+`FIPS_INSTALLATION`, which makes `fips/fips_setup` only check FIPS. On a FIPS
+image `fips/fips_setup` does nothing, both runs have FIPS on, and the module
+fails because there is no FIPS-off snapshot. Without `FIPS_ENABLED` (Tumbleweed,
+where FIPS is not supported) only the FIPS-off run happens.
 
 Standalone, as root, with the agnosticTestRunner layout (`../lib/helper.sh`):
 

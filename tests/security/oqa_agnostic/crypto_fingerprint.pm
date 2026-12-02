@@ -13,7 +13,8 @@
 #   and, with FIPS on, diffs against the snapshot taken with FIPS off
 # - Upload the JSON files and show the negotiation matrix and the diff
 # The module can be scheduled before and after fips/fips_setup in one job;
-# each run uses its own result name.
+# each run uses its own result name. With FIPS_ENABLED, a run with FIPS on
+# fails when there is no FIPS-off snapshot to diff against.
 #
 # Maintainer: QE Security <none@suse.de>
 
@@ -46,6 +47,14 @@ sub run {
             script_output('rpm -q openssl-3 openssh gnutls mozilla-nss stunnel postfix go crypto-policies', proceed_on_failure => 1),
             "FIPS: $label",
             'Crypto-policy: ' . script_output('update-crypto-policies --show', proceed_on_failure => 1)));
+    # Without the FIPS-off snapshot, test_fips_diff skips and the job passes
+    # with no diff: the image booted with FIPS on, or the first run failed
+    # and the rollback to the last milestone removed its snapshot
+    if ($label ne 'fips_off' && get_var('FIPS_ENABLED') && script_run("test -s $state_dir/fips_off/fingerprint.json") != 0) {
+        record_info('No baseline', "FIPS is on ($label) but there is no FIPS-off snapshot to diff against. "
+              . 'Boot an image without FIPS, and check the run before fips/fips_setup.', result => 'fail');
+        $self->result('fail');
+    }
 
     my $setup = agnosticTestRunner->new({%runner_args})->setup();
     return if $setup->{skipped};
