@@ -42,7 +42,11 @@ sub run {
           if script_run("zypper -n in --no-recommends $pkg", timeout => 300) != 0;
     }
     my $fips = script_output('cat /proc/sys/crypto/fips_enabled') eq '1';
-    $label = $fips ? 'fips_kernel' : (get_var('FIPS_ENV_MODE') ? 'fips_env' : 'fips_off');
+    # The FIPS mode of the system, as fips_mode() in crypto_fingerprint_test.py
+    # sees it: FIPS_ENV_MODE is a job setting and is already set in the run
+    # before fips/fips_setup
+    my $env = script_run('env | grep -qE "^(OPENSSL|GNUTLS|LIBGCRYPT)_FORCE_FIPS_MODE="') == 0;
+    $label = $fips ? 'fips_kernel' : ($env ? 'fips_env' : 'fips_off');
     record_info('Environment', join("\n",
             script_output('rpm -q openssl-3 openssh gnutls mozilla-nss stunnel postfix go crypto-policies', proceed_on_failure => 1),
             "FIPS: $label",
