@@ -1,0 +1,134 @@
+#!/usr/bin/env python3
+"""Diff two crypto fingerprints (or PQC matrices) with an approval file.
+
+    python3 -I diff.py OLD.json NEW.json [--approved approvals.json] [--scope SCOPE] [--all]
+
+Semantics:
+  * Objects are walked recursively; paths look like openssh.supported.kex.
+  * Lists are compared as sets (+value / -value), except lists of preference
+    order (keys in ORDERED), where a reorder is reported as `~order`.
+  * Volatile and version-only paths (IGNORE) never produce lines.
+  * An approval suppresses a line when path matches, op matches ("+", "-",
+    "~", "*") and value matches (default "*"), and --scope matches its scope
+    (default "*"). path, value and scope are fnmatch patterns; path and value
+    can also be lists of patterns.
+
+Exit status: 0 = no unapproved change, 1 = unapproved changes, 2 = usage error.
+"""
+
+import argparse
+import fnmatch
+import json
+import sys
+
+IGNORE = [
+    "meta.packages*", "meta.kernel", "meta.os.*", "meta.schema",
+    "openssl.version", "openssh.version", "gnutls.version", "gnupg.version",
+    "crypto_policies.backends.*.sha256",  # the lines are diffed instead
+    "openssl.algorithms_by_provider*",  # openssl.algorithms has the union
+    "proc_crypto.*.priority",
+    "pqc.meta.*",
+]
+ORDERED = ["openssh.client_effective.*", "openssh.server_effective.*", "gnutls.system.*", "gnutls.normal.*"]
+
+
+def ignored(path):
+    return any(fnmatch.fnmatchcase(path, pat) for pat in IGNORE)
+
+
+def ordered(path):
+    return any(fnmatch.fnmatchcase(path, pat) for pat in ORDERED)
+
+
+def scalar(v):
+    return v if isinstance(v, str) else json.dumps(v, sort_keys=True)
+
+
+def walk(old, new, path, out):
+    if path and ignored(path):
+        return
+    if isinstance(old, dict) and isinstance(new, dict):
+        for k in sorted(set(old) | set(new)):
+            p = f"{path}.{k}" if path else k
+            if k not in new:
+                if not ignored(p):
+                    out.append(("-", p, "<section>" if isinstance(old[k], (dict, list)) else scalar(old[k])))
+            elif k not in old:
+                if not ignored(p):
+                    out.append(("+", p, "<section>" if isinstance(new[k], (dict, list)) else scalar(new[k])))
+            else:
+                walk(old[k], new[k], p, out)
+    elif isinstance(old, list) and isinstance(new, list):
+        o, n = [scalar(x) for x in old], [scalar(x) for x in new]
+        for v in sorted(set(o) - set(n)):
+            out.append(("-", path, v))
+        for v in sorted(set(n) - set(o)):
+            out.append(("+", path, v))
+        if ordered(path) and set(o) == set(n) and o != n:
+            out.append(("~", path, f"{','.join(o[:4])}... -> {','.join(n[:4])}..."))
+        elif ordered(path) and o and n and o[0] != n[0]:
+            out.append(("~", path, f"first: {o[0]} -> {n[0]}"))
+    elif old != new:
+        out.append(("~", path, f"{scalar(old)} -> {scalar(new)}"))
+
+
+def pqc_to_tree(doc):
+    """Flatten a probe_pqc.py matrix so pairs diff by name."""
+    tree = {"meta": doc.get("meta", {}), "pairs": {}}
+    for r in doc["results"]:
+        tree["pairs"][f"{r['proto']}: {r['client']} -> {r['server']}"] = r["negotiated"]
+    return {"pqc": tree}
+
+
+def load(path):
+    with open(path, encoding="utf-8") as f:
+        doc = json.load(f)
+    return pqc_to_tree(doc) if "results" in doc else doc
+
+
+def matches(text, patterns):
+    if isinstance(patterns, str):
+        patterns = [patterns]
+    return any(fnmatch.fnmatchcase(text, pat) for pat in patterns)
+
+
+def approved(line, approvals, scope):
+    op, path, value = line
+    for a in approvals:
+        if not matches(scope, a.get("scope", "*")):
+            continue
+        if a.get("op", "*") not in ("*", op):
+            continue
+        if matches(path, a["path"]) and matches(value, a.get("value", "*")):
+            return a
+    return None
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("old")
+    ap.add_argument("new")
+    ap.add_argument("--approved", help="JSON list of {scope,path,op,value,reason,ref}")
+    ap.add_argument("--scope", default="", help="e.g. fips_off-vs-fips_kernel, 16.0-vs-16.1")
+    ap.add_argument("--all", action="store_true", help="also print approved lines")
+    args = ap.parse_args()
+    approvals = []
+    if args.approved:
+        with open(args.approved, encoding="utf-8") as f:
+            approvals = json.load(f)
+    lines = []
+    walk(load(args.old), load(args.new), "", lines)
+    unapproved = 0
+    for line in lines:
+        a = approved(line, approvals, args.scope)
+        if a and not args.all:
+            continue
+        tag = f"  [approved: {a.get('reason', '')} {a.get('ref', '')}]" if a else ""
+        unapproved += 0 if a else 1
+        print(f"{line[0]} {line[1]}: {line[2]}{tag}")
+    print(f"# {len(lines)} change(s), {unapproved} unapproved", file=sys.stderr)
+    return 1 if unapproved else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
