@@ -5,7 +5,7 @@
 
 =head1 Utils::Logging
 
-C<Utils::Logging> - Save logs directly on the worker for offline upload via ulogs 
+C<Utils::Logging> - Save logs directly on the worker for offline upload via ulogs
 
 =cut
 
@@ -17,7 +17,6 @@ use strict;
 use warnings;
 use feature 'state';
 use testapi;
-use IO::Select;
 use JSON qw(decode_json);
 use utils qw(clear_console show_oom_info remount_tmp_if_ro detect_bsc_1063638 download_script);
 use Utils::Systemd 'get_started_systemd_services';
@@ -131,59 +130,45 @@ sub save_and_upload_systemd_unit_log {
     $self->save_and_upload_log("journalctl --no-pager -u $unit -o short-precise", "journal_$unit.txt");
 }
 
-=head2
+=head2 save_ulog
 
-save_ulog($out $filename);
+  $file = save_ulog($out $filename);
+  $file->stat->size
 
-Creates a file from a string, the file is then saved in the ulogs directory of the worker running isotovideo. 
+Creates a file from a string, the file is then saved in the ulogs directory of the worker running isotovideo.
 This is particularily useful when the SUT has no network connection.
 
-example: 
-
-$out = script_output('journalctl --no-pager -axb -o short-precise');
-$filename = "my-test.txt";
+Returns an instance of Mojo::File representing the saved file.
 
 =cut
 
 sub save_ulog {
     my ($out, $filename) = @_;
+    die "A filename must be specified" unless (defined $filename && length($filename) gt 0);
     mkdir('ulogs') if (!-d 'ulogs');
-    path("ulogs/$filename")->spew($out);    # save the logs to the ulogs directory on the worker directly
+    my $file = path("ulogs/$filename");
+    $file->spew($out);    # save the logs to the ulogs directory on the worker directly
+    diag sprintf("Saved %d bytes", $file->stat->size);
+    return $file;
 }
 
 =head2 read_ulog
 
-read_ulog($filename, wait = 0)
+ $file = read_ulog($filename);
+ $file->stat->size
 
 Reads a file saved in ulogs directory of the worker running isotovideo.
 
-Due to a race condition with the command_server in isotovideo, it can wait and poll the filesystem
-until the file is created, up to 5 times for 0.5 seconds each time.
+Returns an instance of Mojo::File representing the read file.
 
 =cut
 
-use constant {
-    READ_ULOG_POLL_TIMES => 5,
-    READ_ULOG_POLL_WAIT => 0.5
-};
-
 sub read_ulog {
-    my ($filename, $wait) = @_;
-    $wait //= 0;
-
+    my ($filename) = @_;
     my $file = path("ulogs/$filename");
-    for my $times (1 .. ($wait ? READ_ULOG_POLL_TIMES : 1)) {
-        eval { $file->stat or die "$file does not exist yet"; };
-        if ($wait) {
-            sleep READ_ULOG_POLL_WAIT;
-            IO::Select::select undef, undef, undef, READ_ULOG_POLL_WAIT;
-            diag "Waiting for $filename to exist";
-        }
-        return $file unless $@;
-        diag "File does not exist yet: $@";
-        diag $_ for path($file->dirname)->list_tree->each;
-    }
-    die "Giving up reading $filename after " . ($wait ? READ_ULOG_POLL_TIMES : 1) . " tries";
+    eval { $file->stat or die "ulogs/$filename: $!" };
+    return $file unless $@;
+    die $@;
 }
 
 =head2 export_healthcheck_basic
