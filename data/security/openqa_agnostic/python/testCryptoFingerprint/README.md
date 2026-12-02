@@ -29,7 +29,8 @@ and `fips_kernel_*.json`.
 The job must boot an image installed without FIPS, and must not set
 `FIPS_INSTALLATION`, which makes `fips/fips_setup` only check FIPS. On a FIPS
 image `fips/fips_setup` does nothing, both runs have FIPS on, and the module
-fails because there is no FIPS-off snapshot. Without `FIPS_ENABLED` (Tumbleweed,
+fails because there is no FIPS-off snapshot. `FIPS_ENV_MODE=1` makes the second
+run use FIPS env mode (`fips_env_*.json`). Without `FIPS_ENABLED` (Tumbleweed,
 where FIPS is not supported) only the FIPS-off run happens.
 
 Standalone, as root, with the agnosticTestRunner layout (`../lib/helper.sh`):
