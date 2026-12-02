@@ -1,0 +1,92 @@
+# SUSE's openQA tests
+#
+# Copyright SUSE LLC
+# SPDX-License-Identifier: FSFAP
+#
+# Package: openssl-3 openssh-clients openssh-server gnutls mozilla-nss-tools stunnel postfix go curl crypto-policies-scripts
+# Summary: Record the crypto surface and the default PQC key exchange per stack
+# - Install the crypto tools the probes use. stunnel, postfix, go and
+#   mozilla-nss-tools are optional: a missing one only skips its probes
+# - Run the testCryptoFingerprint pytest suite from
+#   data/security/openqa_agnostic/python/testCryptoFingerprint. It stores
+#   fingerprint.json and pqc_matrix.json in /var/lib/crypto-fingerprint/<mode>/
+#   and, with FIPS on, diffs against the snapshot taken with FIPS off
+# - Upload the JSON files and show the negotiation matrix and the diff
+# The module can be scheduled before and after fips/fips_setup in one job;
+# each run uses its own result name.
+#
+# Maintainer: QE Security <none@suse.de>
+
+use Mojo::Base 'opensusebasetest';
+use testapi;
+use serial_terminal 'select_serial_terminal';
+use utils 'zypper_call';
+use agnosticTestRunner;
+
+my $state_dir = '/var/lib/crypto-fingerprint';
+my %runner_args = (
+    language => 'python',
+    name => 'testCryptoFingerprint',
+    domain => 'security',
+    run_timeout => 1200,
+);
+my $label;
+
+sub run {
+    my ($self) = @_;
+    select_serial_terminal;
+    zypper_call('in openssl-3 openssh-clients openssh-server gnutls curl crypto-policies-scripts');
+    for my $pkg (qw(mozilla-nss-tools stunnel postfix go)) {
+        record_info('not installed', "$pkg is not available: its probes are skipped")
+          if script_run("zypper -n in --no-recommends $pkg", timeout => 300) != 0;
+    }
+    my $fips = script_output('cat /proc/sys/crypto/fips_enabled') eq '1';
+    $label = $fips ? 'fips_kernel' : (get_var('FIPS_ENV_MODE') ? 'fips_env' : 'fips_off');
+    record_info('Environment', join("\n",
+            script_output('rpm -q openssl-3 openssh gnutls mozilla-nss stunnel postfix go crypto-policies', proceed_on_failure => 1),
+            "FIPS: $label",
+            'Crypto-policy: ' . script_output('update-crypto-policies --show', proceed_on_failure => 1)));
+
+    my $setup = agnosticTestRunner->new({%runner_args})->setup();
+    return if $setup->{skipped};
+    # The openQA XUnit parser identifies results by suite name: one per FIPS mode
+    agnosticTestRunner->new({
+            %runner_args,
+            name => "testCryptoFingerprint_$label",
+            test_dir => '~/testCryptoFingerprint',
+            result_file => "/tmp/crypto_fingerprint_$label.xml",
+    })->run_test()->parse_results();
+    upload_results();
+    $setup->cleanup();
+}
+
+sub upload_results {
+    my $dir = "$state_dir/$label";
+    for my $file (qw(fingerprint.json pqc_matrix.json pqc_matrix.md fips_diff.txt)) {
+        next if script_run("test -s $dir/$file") != 0;
+        # Distinct names: the module runs once per FIPS mode in the same job
+        assert_script_run("cp $dir/$file /tmp/${label}_$file");
+        upload_logs("/tmp/${label}_$file", failok => 1);
+    }
+    record_info('PQC matrix', script_output("cat $dir/pqc_matrix.md", proceed_on_failure => 1));
+    record_info('FIPS diff', script_output("cat $dir/fips_diff.txt", proceed_on_failure => 1))
+      if script_run("test -s $dir/fips_diff.txt") == 0;
+}
+
+sub test_flags {
+    # A failure before fips_setup must not stop the run with FIPS on
+    return {fatal => 0};
+}
+
+sub post_fail_hook {
+    my ($self) = @_;
+    eval {
+        select_serial_terminal;
+        upload_logs("/tmp/testCryptoFingerprint_${label}_output.log", failok => 1) if $label;
+        upload_results() if $label;
+    };
+    record_info('post_fail_hook', "Collecting the test logs failed: $@") if $@;
+    $self->SUPER::post_fail_hook;
+}
+
+1;

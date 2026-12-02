@@ -1,0 +1,12 @@
+name: crypto_fingerprint
+description: >
+  Crypto fingerprint and default PQC key exchange per stack, first with
+  FIPS off, then again after enabling FIPS kernel mode, with a diff between
+  the two snapshots.
+schedule:
+  - installation/bootloader_start
+  - boot/boot_to_desktop
+  - console/consoletest_setup
+  - security/oqa_agnostic/crypto_fingerprint
+  - fips/fips_setup
+  - security/oqa_agnostic/crypto_fingerprint
