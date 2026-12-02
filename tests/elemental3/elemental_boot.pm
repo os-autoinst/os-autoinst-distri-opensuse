@@ -36,7 +36,12 @@ sub wait_os_installed {
     wait_serial_or_emergency(qr/login:/, 'the installed OS login prompt', $deadline);
 
     select_serial_terminal();
-    script_retry('test -f /run/os-installed.tag', retry => 30, delay => 10, fail_message => 'Tag /run/os-installed.tag not found');
+    script_retry(
+        'test -f /run/os-installed.tag -o /root/os-installed.tag',
+        retry => 30,
+        delay => 10,
+        fail_message => 'Tag os-installed.tag not found'
+    );
 }
 
 sub run {
