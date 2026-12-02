@@ -115,9 +115,11 @@ sub run {
         send_key('ret', wait_screen_change => 1);
 
         # In recovery mode, tty1 shows the system journal and root is logged in
-        # automatically on tty2 and ttyS0. Wait for the root prompt on ttyS0 to
-        # know that the system is up, then switch to tty2
-        die 'Recovery system did not reach the root prompt' unless wait_serial(qr/:~ #/, timeout => 120);
+        # automatically on tty2 and ttyS0. Wait for the login prompt on the
+        # serial console to know that the system is up, then switch to tty2.
+        # NOTE: on aarch64 the serial console is ttyAMA0, which has no automatic
+        #       login, so do not wait for the root prompt there
+        die 'Recovery system did not reach the login prompt' unless wait_serial(qr/login:/, timeout => 120);
         send_key('ctrl-alt-f2');
         assert_screen('text-logged-in-root', timeout => 60);
         wait_still_screen();
