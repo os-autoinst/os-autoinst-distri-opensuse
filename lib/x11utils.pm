@@ -45,11 +45,16 @@ our @EXPORT = qw(
   save_print_file
 );
 
-=head1 X11_UTILS
+=head1 NAME
+
+x11utils - Collection of helper methods for X11 tests
+
 
 =head1 SYNOPSIS
 
- use lib::x11utils;
+  use x11utils;
+
+Collection of helper methods for X11 tests, including login/logout, screen locking and unlocking, and desktop runner hotkey.
 
 =cut
 
@@ -65,7 +70,7 @@ desktop
 sub desktop_runner_hotkey { check_var('DESKTOP', 'minimalx') ? 'ctrl-alt-spc' : 'alt-f2' }
 
 
-=head2
+=head2 ensure_unlocked_desktop
 
  ensure_unlocked_desktop();
 
@@ -268,7 +273,7 @@ After creating the file, uses C<testapi::script_output> to read it.
 
 =item With network (C<OFFLINE_SUT=0> or not set)
 
-Uploads the file via C<testapi::upload_log> reads directly from the worker's ulog directory
+Uploads the file to the command server, reads directly from the worker's ulog directory
 
 =back
 
@@ -279,7 +284,7 @@ sub update_x11_vt {
     my $tty;
     if (get_var('OFFLINE_SUT', 0)) {
         enter_cmd('echo $XDG_VTNR > /tmp/xdgvtnr && exit');
-        assert_screen('generic-desktop');    # since enter_cmd is used and there is no wait, this makes sure curl has finished
+        assert_screen('generic-desktop');    # since enter_cmd is used and there is no wait, we want to ensure command finished properly
         select_console('root-console');
         $tty = script_output('cat /tmp/xdgvtnr && rm /tmp/xdgvtnr');
         _update_x11_tty($tty);
