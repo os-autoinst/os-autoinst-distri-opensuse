@@ -15,9 +15,9 @@ pull_request_rules:
         - base=master
         - -label~=^acceptance-tests-needed|notready|WIP
         - -body~=PLACEHOLDER
-        - "status-success~=static tests.*"
-        - "status-success~=unit tests.*"
-        - "status-success~=compile.*"
+        - "check-success~=static tests.*"
+        - "check-success~=unit tests.*"
+        - "check-success~=compile.*"
         - "#check-failure=0"
         - "#check-pending=0"
         - linear-history
