@@ -1,0 +1,384 @@
+#!/usr/bin/env python3
+"""Crypto fingerprint collector (schema v1).
+
+Writes a sorted, diff-friendly JSON describing the crypto surface of the
+running system: OpenSSL algorithms per provider, OpenSSH and GnuTLS
+algorithm lists and effective defaults, /proc/crypto, the algorithms the
+kernel disabled for FIPS, crypto-policies back-ends, and the declared TLS
+group defaults of Postfix and stunnel. See README.md for the schema.
+
+Stdlib only; a missing tool is recorded, never fatal.
+
+    python3 -I collect.py [-o fingerprint.json]
+"""
+
+import argparse
+import glob
+import hashlib
+import json
+import os
+import platform
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+
+SCHEMA = 1
+PACKAGES = [
+    "openssl-3", "libopenssl3", "libopenssl-3-fips-provider", "openssh", "openssh-clients",
+    "openssh-server", "gnutls", "libgnutls30", "mozilla-nss", "mozilla-nss-tools", "libgcrypt20", "gpg2",
+    "crypto-policies", "stunnel", "postfix", "strongswan", "curl", "libssh4", "go",
+    "kernel-default", "liboqs", "oqs-provider", "leancrypto", "libleancrypto1",
+]
+OPENSSL_CATEGORIES = [
+    "digest", "cipher", "kdf", "mac", "public-key", "kem", "signature", "key-exchange",
+    "asymcipher",
+]
+FIPS_ENV_VARS = ["OPENSSL_FORCE_FIPS_MODE", "GNUTLS_FORCE_FIPS_MODE", "LIBGCRYPT_FORCE_FIPS_MODE", "NSS_FIPS"]
+
+
+def run(cmd, timeout=30):
+    """Run cmd; return stdout+stderr text, or a dict describing why it could not run."""
+    if shutil.which(cmd[0]) is None and not os.path.exists(cmd[0]):
+        return {"missing": cmd[0]}
+    try:
+        p = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+    except subprocess.TimeoutExpired:
+        return {"timeout": " ".join(cmd)}
+    if p.returncode != 0:
+        return {"rc": p.returncode, "cmd": " ".join(cmd), "stderr": p.stderr.strip()[-500:]}
+    return p.stdout
+
+
+def read(path):
+    try:
+        with open(path, encoding="utf-8", errors="replace") as f:
+            return f.read()
+    except OSError as e:
+        return {"error": f"{path}: {e.strerror}"}
+
+
+def ok(x):
+    return isinstance(x, str)
+
+
+# ---------------------------------------------------------------- meta
+
+def collect_meta():
+    osr = read("/etc/os-release")
+    os_release = {}
+    if ok(osr):
+        for line in osr.splitlines():
+            if "=" in line:
+                k, v = line.split("=", 1)
+                os_release[k] = v.strip('"')
+    fips_enabled = read("/proc/sys/crypto/fips_enabled")
+    fips_enabled = fips_enabled.strip() if ok(fips_enabled) else None
+    cmdline = read("/proc/cmdline")
+    env = {v: os.environ[v] for v in FIPS_ENV_VARS if v in os.environ}
+    if fips_enabled == "1":
+        mode = "kernel"
+    elif env:
+        mode = "env"
+    else:
+        mode = "off"
+    rpm = run(["rpm", "-q", "--qf", "%{NAME} %{VERSION}-%{RELEASE}\\n"] + PACKAGES)
+    if isinstance(rpm, dict) and "stderr" in rpm:  # rc!=0 when some are missing: rerun to keep stdout
+        p = subprocess.run(["rpm", "-q", "--qf", "%{NAME} %{VERSION}-%{RELEASE}\\n"] + PACKAGES,
+                           capture_output=True, text=True)
+        rpm = p.stdout
+    packages = {}
+    if ok(rpm):
+        for line in rpm.splitlines():
+            parts = line.split()
+            if len(parts) == 2:
+                packages[parts[0]] = parts[1]
+    return {
+        "schema": SCHEMA,
+        "os": {k: os_release.get(k) for k in ("ID", "VERSION_ID", "PRETTY_NAME")},
+        "kernel": platform.release(),
+        "arch": platform.machine(),
+        "fips": {
+            "mode": mode,
+            "kernel_fips_enabled": fips_enabled,
+            "cmdline_fips": bool(ok(cmdline) and re.search(r"\bfips=1\b", cmdline)),
+            "env": env,
+        },
+        "packages": packages,
+    }
+
+
+# ---------------------------------------------------------------- openssl
+
+ALG_LINE = re.compile(r"^\s*(?:IDs:\s*)?(?:\{\s*(?P<set>[^}]*)\}|(?P<one>\S+))\s*@\s*(?P<prov>\S+)(?P<rest>.*)$")
+OID = re.compile(r"^[0-9]+(\.[0-9]+)+$")
+
+
+def alg_name(aliases):
+    names = [a.strip() for a in aliases.split(",") if a.strip() and not OID.match(a.strip())]
+    return "/".join(sorted(set(names))) if names else aliases.strip()
+
+
+def collect_openssl():
+    if shutil.which("openssl") is None:
+        return {"missing": "openssl"}
+    out = {"version": run(["openssl", "version"]).strip()}
+    prov = run(["openssl", "list", "-providers", "-verbose"])
+    providers = {}
+    if ok(prov):
+        cur = None
+        for line in prov.splitlines():
+            m = re.match(r"^  (\S+)$", line)
+            if m:
+                cur = m.group(1)
+                providers[cur] = {}
+            elif cur and ":" in line:
+                k, v = line.strip().split(":", 1)
+                providers[cur][k.strip()] = v.strip()
+        for p in providers.values():  # versions are meta, not capability
+            p.pop("version", None)
+            p.pop("build info", None)
+    out["providers"] = providers
+    # algorithms: what is available from any provider, which is what the diff
+    # looks at. In FIPS mode the default provider is replaced by fips+base, so
+    # a per-provider view would report every algorithm as moved.
+    algs, by_prov = {}, {}
+    for cat in OPENSSL_CATEGORIES:
+        res = run(["openssl", "list", f"-{cat}-algorithms"])
+        if not ok(res):
+            algs[cat] = by_prov[cat] = res
+            continue
+        per_prov = {}
+        for line in res.splitlines():
+            m = ALG_LINE.match(line)
+            if not m:
+                continue
+            name = alg_name(m.group("set") or m.group("one"))
+            per_prov.setdefault(m.group("prov"), set()).add(name)
+        algs[cat] = sorted(set().union(*per_prov.values())) if per_prov else []
+        by_prov[cat] = {p: sorted(v) for p, v in sorted(per_prov.items())}
+    out["algorithms"] = algs
+    out["algorithms_by_provider"] = by_prov
+    res = run(["openssl", "list", "-tls-signature-algorithms"])
+    out["tls_signature_algorithms"] = sorted(res.strip().split(":")) if ok(res) else res
+    for flag, key in (("-tls1_3", "tls13_groups"), ("-tls1_2", "tls12_groups")):
+        res = run(["openssl", "list", "-tls-groups", flag])
+        out[key] = res.strip().split(":") if ok(res) else res
+    return out
+
+
+# ---------------------------------------------------------------- openssh
+
+def sshd_test_config(tmp):
+    """sshd -T as non-root cannot read the 0600/0640 vendor config on TW/SLE 16:
+    fall back to the (world-readable) crypto-policies back-end only."""
+    hostkey = os.path.join(tmp, "hostkey")
+    subprocess.run(["ssh-keygen", "-q", "-t", "ecdsa", "-b", "256", "-N", "", "-f", hostkey], check=True)
+    if os.geteuid() == 0:
+        return ["-h", hostkey], "system"
+    cfg = os.path.join(tmp, "sshd_config")
+    with open(cfg, "w", encoding="utf-8") as f:
+        f.write("Include /etc/crypto-policies/back-ends/opensshserver.config\n")
+    return ["-f", cfg, "-h", hostkey], "policy-backend-only (unprivileged)"
+
+
+def collect_ssh():
+    if shutil.which("ssh") is None:
+        return {"missing": "ssh"}
+    out = {"version": subprocess.run(["ssh", "-V"], capture_output=True, text=True).stderr.strip()}
+    q = {}
+    for what in ("kex", "cipher", "mac", "key", "sig"):
+        res = run(["ssh", "-Q", what])
+        q[what] = sorted(res.split()) if ok(res) else res
+    out["supported"] = q
+    # -F keeps ~/.ssh/config out; SUSE moved the vendor file to /usr/etc
+    sys_cfg = next((c for c in ("/etc/ssh/ssh_config", "/usr/etc/ssh/ssh_config") if os.path.exists(c)), None)
+    g = run(["ssh", "-G", "-F", sys_cfg, "127.0.0.1"]) if sys_cfg else {"missing": "ssh_config"}
+    eff = {}
+    if ok(g):
+        for line in g.splitlines():
+            k, _, v = line.partition(" ")
+            if k.lower() in ("kexalgorithms", "ciphers", "macs", "hostkeyalgorithms",
+                             "pubkeyacceptedalgorithms", "casignaturealgorithms"):
+                eff[k.lower()] = v.split(",")  # order matters: keep it
+    out["client_effective"] = eff or g
+    sshd = shutil.which("sshd") or ("/usr/sbin/sshd" if os.path.exists("/usr/sbin/sshd") else None)
+    if sshd:
+        with tempfile.TemporaryDirectory() as tmp:
+            extra, source = sshd_test_config(tmp)
+            out["server_config_source"] = source
+            t = run([sshd, "-T", "-o", "PidFile=none"] + extra)
+            srv = {}
+            if ok(t):
+                for line in t.splitlines():
+                    k, _, v = line.partition(" ")
+                    if k.lower() in ("kexalgorithms", "ciphers", "macs", "hostkeyalgorithms",
+                                     "pubkeyacceptedalgorithms"):
+                        srv[k.lower()] = v.split(",")
+            out["server_effective"] = srv or t
+    else:
+        out["server_effective"] = {"missing": "sshd"}
+    return out
+
+
+# ---------------------------------------------------------------- gnutls
+
+def parse_gnutls_list(text):
+    sections = {}
+    for line in text.splitlines():
+        m = re.match(r"^(Protocols|Ciphers|MACs|Key Exchange Algorithms|Groups|PK-signatures"
+                     r"|Public Key Systems|Compression|Certificate types|Digests):\s*(.*)$", line)
+        if m:
+            vals = [v.strip() for v in m.group(2).split(",") if v.strip()]
+            sections[m.group(1)] = vals  # keep priority order
+    return sections
+
+
+def collect_gnutls():
+    if shutil.which("gnutls-cli") is None:
+        return {"missing": "gnutls-cli"}
+    out = {"version": run(["gnutls-cli", "--version"]).splitlines()[0]}
+    for key, prio in (("system", "@SYSTEM"), ("normal", "NORMAL")):
+        res = run(["gnutls-cli", "--priority", prio, "--list"])
+        out[key] = parse_gnutls_list(res) if ok(res) else res
+    res = run(["gnutls-cli", "--list"])
+    out["all"] = {k: sorted(v) for k, v in parse_gnutls_list(res).items()} if ok(res) else res
+    return out
+
+
+# ---------------------------------------------------------------- gnupg
+
+def collect_gnupg():
+    gpg = shutil.which("gpg2") or shutil.which("gpg")
+    if not gpg:
+        return {"missing": "gpg"}
+    res = run([gpg, "--version"])
+    if not ok(res):
+        return res
+    out = {"version": res.splitlines()[0]}
+    joined = re.sub(r",\n\s+", ", ", res)
+    for line in joined.splitlines():
+        m = re.match(r"^(Pubkey|Cipher|Hash|AEAD|Compression):\s*(.*)$", line)
+        if m:
+            out[m.group(1).lower()] = sorted(v.strip() for v in m.group(2).split(","))
+    return out
+
+
+# ---------------------------------------------------------------- kernel
+
+def collect_proc_crypto():
+    text = read("/proc/crypto")
+    if not ok(text):
+        return text
+    entries = {}
+    for block in text.strip().split("\n\n"):
+        d = {}
+        for line in block.splitlines():
+            k, _, v = line.partition(":")
+            d[k.strip()] = v.strip()
+        if "name" not in d:
+            continue
+        key = f"{d['name']} [{d.get('driver', '?')}]"
+        # refcnt changes with use; everything else describes the algorithm
+        entries[key] = {k: v for k, v in d.items() if k not in ("name", "driver", "refcnt")}
+    return dict(sorted(entries.items()))
+
+
+def collect_kernel_fips_disabled():
+    """Algorithms the kernel refused to register in FIPS mode, from the kernel log:
+    'alg: ecb(cipher_null) (ecb-cipher_null) is disabled due to FIPS'."""
+    log = run(["journalctl", "-k", "-b", "-o", "cat", "--no-pager"], timeout=60)
+    if not ok(log):
+        log = run(["dmesg"])
+    if not ok(log):
+        return log
+    found = set()
+    for line in log.splitlines():
+        m = re.search(r"alg: (\S+) \(.*\) is disabled due to FIPS", line)
+        if m:
+            found.add(m.group(1))
+    return sorted(found)
+
+
+# ---------------------------------------------------------------- crypto-policies
+
+def collect_crypto_policies():
+    out = {}
+    show = run(["update-crypto-policies", "--show"])
+    out["policy"] = show.strip() if ok(show) else show
+    backends = {}
+    for path in sorted(glob.glob("/etc/crypto-policies/back-ends/*")):
+        name = os.path.basename(path)
+        content = read(path)
+        if not ok(content):
+            backends[name] = content
+            continue
+        backends[name] = {
+            "target": os.path.realpath(path),
+            "sha256": hashlib.sha256(content.encode()).hexdigest(),
+            "lines": [line.strip() for line in content.splitlines()
+                      if line.strip() and not line.strip().startswith("#")],
+        }
+    out["backends"] = backends
+    return out
+
+
+# ---------------------------------------------------------------- apps with their own defaults
+
+def collect_postfix():
+    postconf = shutil.which("postconf") or ("/usr/sbin/postconf" if os.path.exists("/usr/sbin/postconf") else None)
+    if not postconf:
+        return {"missing": "postconf"}
+    params = ["tls_eecdh_auto_curves", "tls_ffdhe_auto_groups", "tls_config_file", "tls_config_name",
+              "smtpd_tls_eecdh_grade", "smtpd_tls_security_level", "smtp_tls_security_level"]
+    out = {}
+    for flag, key in (("-d", "defaults"), ("-h", "effective")):
+        res = run([postconf, flag] + params) if flag == "-d" else run([postconf] + params)
+        vals = {}
+        if ok(res):
+            for line in res.splitlines():
+                m = re.match(r"^(\S+)\s*=\s*(.*)$", line)
+                if m:
+                    vals[m.group(1)] = m.group(2).strip()
+        out[key] = vals or res
+    return out
+
+
+def collect_stunnel():
+    if shutil.which("stunnel") is None:
+        return {"missing": "stunnel"}
+    p = subprocess.run(["stunnel", "-version"], capture_output=True, text=True)
+    text = p.stdout + p.stderr
+    out = {}
+    for line in text.splitlines():
+        m = re.match(r"^\s*(curves|ciphers|ciphersuites|sslVersion\w*|options)\s*=\s*(.*)$", line)
+        if m:
+            out.setdefault(m.group(1), []).append(m.group(2).strip())
+    return out or {"raw": text[-800:]}
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("-o", "--output", default="fingerprint.json")
+    args = ap.parse_args()
+    fp = {
+        "meta": collect_meta(),
+        "openssl": collect_openssl(),
+        "openssh": collect_ssh(),
+        "gnutls": collect_gnutls(),
+        "gnupg": collect_gnupg(),
+        "proc_crypto": collect_proc_crypto(),
+        "kernel_fips_disabled": collect_kernel_fips_disabled(),
+        "crypto_policies": collect_crypto_policies(),
+        "postfix": collect_postfix(),
+        "stunnel": collect_stunnel(),
+    }
+    with open(args.output, "w", encoding="utf-8") as f:
+        json.dump(fp, f, indent=1, sort_keys=True)
+        f.write("\n")
+    print(f"wrote {args.output}", file=sys.stderr)
+
+
+if __name__ == "__main__":
+    main()
