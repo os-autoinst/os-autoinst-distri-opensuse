@@ -93,6 +93,11 @@ sub prepare_packages {
 sub prepare_bootloader {
     my $self = shift;
 
+    if (is_bootloader_sdboot) {
+        record_info("Bootloader", "systemd-boot is used, skipping GRUB configuration");
+        return;
+    }
+
     # On aarch64, remove serial terminal config to avoid serial issues during host upgrade
     if (is_aarch64()) {
         my $has_serial_terminal = q{grep -Eq '^GRUB_SERIAL_COMMAND=|^GRUB_TERMINAL.*serial' /etc/default/grub || grep -Eq '^terminal.*serial|^[[:space:]]*serial([[:space:]]|$)' /boot/grub2/grub.cfg};
@@ -123,7 +128,7 @@ sub prepare_reboot {
     my $self = shift;
 
     if (is_reboot_needed) {
-        process_reboot(trigger => 1);
+        process_reboot(trigger => 1, expected_grub => is_bootloader_sdboot ? 0 : 1);
     }
     else {
         record_info("No reboot needed", "No core libraries changed or no changes need to be refreshed");

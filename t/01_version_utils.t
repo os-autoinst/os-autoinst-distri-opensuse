@@ -291,6 +291,10 @@ subtest 'bootloader_tests' => sub {
     set_var('UEFI', '0');
     ok get_default_bootloader eq 'grub2', "SLE 16.2/Leap non UEFI is grub2";
 
+    set_var('IPXE_UEFI', '1');
+    ok get_default_bootloader eq 'systemd-boot', "SLE/Leap 16.2 on IPXE_UEFI is systemd-boot";
+    set_var('IPXE_UEFI', undef);
+
     set_var('UEFI', '1');
     set_var('DISTRI', 'sle-micro');
     set_var('VERSION', '5.5');
