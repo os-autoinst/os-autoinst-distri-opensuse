@@ -34,6 +34,9 @@ my $install_debug_info_timeout = 4000;
 sub install_transactional_kernel_debuginfo {
     return undef if get_var('SKIP_KERNEL_DEBUGINFO');
     my $debuginfo = determine_kernel_debuginfo_package;
+    # Import the internal key from the repository, otherwise the install fails
+    transactional::trup_call('--continue run zypper --gpg-auto-import-keys ref')
+      if ((get_var('BUILD') =~ /^MR:/) || (get_var('FLAVOR') =~ /Updates-Staging/));
     my $cmd = "transactional-update --continue --non-interactive pkg install ${debuginfo}";
     assert_script_run($cmd, timeout => $install_debug_info_timeout);
 }
