@@ -286,7 +286,7 @@ sub run {
         check_network_ipvlan(runtime => $self->{runtime});
     }
 
-    if (is_tumbleweed || is_sle(">=15.4") || is_sle_micro('>=6.0')) {
+    if (is_tumbleweed || is_sle(">=15-SP4") || is_sle_micro('>=6.0')) {
         check_network_bridge(runtime => $self->{runtime});
     }
 
