@@ -12,13 +12,17 @@ use testapi;
 use utils;
 
 sub run {
+    my $encryption_mode = get_var('AEON_ENCRYPTION_MODE', 'low');
+
     # Use the common password as passphrase
     my $encryption_passphrase = $testapi::password;
 
-    # Input the encryption passphrase
-    assert_screen 'aeon-boot-enter-passphrase', 600;
-    type_string $encryption_passphrase;
-    send_key 'ret';
+    if ($encryption_mode eq 'medium') {
+        # Input the encryption passphrase
+        assert_screen 'aeon-boot-enter-passphrase', 600;
+        type_string $encryption_passphrase;
+        send_key 'ret';
+    }
 
     # Aeon will boot and show a Welcome screen with the language selection
     assert_screen 'aeon-firstboot-language-selection', 600;
@@ -56,6 +60,12 @@ sub run {
     # Wait until the overview with the Aeon Welcome message appears
     assert_screen 'aeon-firstboot-applications-1', 600;
     send_key 'esc';
+
+    # Only install the default apps in mode 'low'; this avoids running the
+    # same download/installation step three times
+    unless ($encryption_mode eq 'low') {
+        return;
+    }
 
     # Click Customize
     assert_and_click 'aeon-firstboot-applications-2';

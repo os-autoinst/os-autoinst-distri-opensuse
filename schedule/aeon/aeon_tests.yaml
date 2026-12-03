@@ -1,0 +1,10 @@
+name: aeon_tests
+description: >
+    Maintainer: jwharmannij@gmail.com
+    Test Aeon Desktop installation and basic functionality
+schedule:
+    - aeon/tik
+    - aeon/firstboot
+    - aeon/reboot
+    - aeon/distrobox
+    - aeon/shutdown

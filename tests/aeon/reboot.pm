@@ -12,9 +12,13 @@ use testapi;
 use utils;
 
 sub run {
+    my $encryption_mode = get_var('AEON_ENCRYPTION_MODE', 'low');
+
     # Open GNOME Shell overview
-    send_key 'super' unless (check_screen 'gnome-shell-overview');
-    assert_screen 'gnome-shell-overview';
+    unless (check_screen 'gnome-shell-overview') {
+        send_key 'super';
+        assert_screen 'gnome-shell-overview';
+    }
 
     # Initiate reboot
     type_string 'reboot';
@@ -22,16 +26,18 @@ sub run {
     send_key 'ret';
     assert_and_click('gnome-shell-confirm-reboot-2', timeout => 60);
 
-    # Input the encryption passphrase
-    assert_screen 'aeon-boot-enter-passphrase', 600;
-    type_string $testapi::password;
-    send_key 'ret';
-
-    unless (check_screen 'login-1') {
-        # Input the encryption passphrase again
-        assert_screen 'aeon-boot-enter-passphrase';
+    if ($encryption_mode eq 'medium') {
+        # Input the encryption passphrase
+        assert_screen 'aeon-boot-enter-passphrase', 600;
         type_string $testapi::password;
         send_key 'ret';
+
+        unless (check_screen 'login-1') {
+            # Input the encryption passphrase again
+            assert_screen 'aeon-boot-enter-passphrase', 600;
+            type_string $testapi::password;
+            send_key 'ret';
+        }
     }
 
     # Aeon will boot and show the login screen
