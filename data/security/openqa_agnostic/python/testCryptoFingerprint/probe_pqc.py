@@ -390,10 +390,13 @@ class Probe:
         if not have("ssh", sshd):
             return self.record("ssh", "ssh", "sshd", "-", None, note="openssh not installed")
         sys_cfg = next((c for c in ("/etc/ssh/ssh_config", "/usr/etc/ssh/ssh_config") if os.path.exists(c)), None)
+        # -F keeps ~/.ssh/config out. Without a system config there is no policy
+        # include to test, and the pair behaves like the -F none control
+        sys_cfg_args = ["-F", sys_cfg] if sys_cfg else ["-F", "none"]
         ssh_base = ["ssh", "-v", "-o", "BatchMode=yes", "-o", "StrictHostKeyChecking=no",
                     "-o", "UserKnownHostsFile=/dev/null", "-o", "ConnectTimeout=5"]
         clients = [
-            ("openssh ssh", lambda p: ssh_base + ["-F", sys_cfg, "-p", str(p), "127.0.0.1", "true"], None),
+            ("openssh ssh", lambda p: ssh_base + sys_cfg_args + ["-p", str(p), "127.0.0.1", "true"], None),
             ("openssh ssh [-F none: upstream defaults]",
              lambda p: ssh_base + ["-F", "none", "-p", str(p), "127.0.0.1", "true"],
              "control: no client config, so no crypto-policies include"),
@@ -401,23 +404,19 @@ class Probe:
         if have("curl") and "sftp" in subprocess.run(["curl", "-V"], capture_output=True, text=True).stdout:
             clients.append(("curl sftp (libssh)",
                             lambda p: ["curl", "-sSkv", "--max-time", "5", f"sftp://nobody@127.0.0.1:{p}/"], None))
+        if sshd_vendor_config_readable():
+            cfg_args, src = [], "system sshd_config"
+        else:
+            cfg = os.path.join(self.tmp, "sshd_policy_only.conf")
+            with open(cfg, "w") as f:
+                f.write("Include /etc/crypto-policies/back-ends/opensshserver.config\n")
+            cfg_args, src = ["-f", cfg], "policy back-end only (unprivileged, vendor config unreadable)"
+        noauth = []
+        for opt in ("PubkeyAuthentication", "PasswordAuthentication", "KbdInteractiveAuthentication",
+                    "GSSAPIAuthentication", "HostbasedAuthentication"):
+            noauth += ["-o", f"{opt}=no"]
         for name, mk, note in clients:
             port = free_port()
-            vendor = [c for c in ("/etc/ssh/sshd_config", "/usr/etc/ssh/sshd_config") if os.path.exists(c)]
-            if vendor and os.access(vendor[0], os.R_OK) and (os.geteuid() == 0 or not os.path.exists(
-                    "/usr/etc/ssh/sshd_config.d") or all(os.access(os.path.join("/usr/etc/ssh/sshd_config.d", x),
-                                                                   os.R_OK)
-                                                         for x in os.listdir("/usr/etc/ssh/sshd_config.d"))):
-                cfg_args, src = [], "system sshd_config"
-            else:
-                cfg = os.path.join(self.tmp, "sshd_policy_only.conf")
-                with open(cfg, "w") as f:
-                    f.write("Include /etc/crypto-policies/back-ends/opensshserver.config\n")
-                cfg_args, src = ["-f", cfg], "policy back-end only (unprivileged, vendor config unreadable)"
-            noauth = []
-            for opt in ("PubkeyAuthentication", "PasswordAuthentication", "KbdInteractiveAuthentication",
-                        "GSSAPIAuthentication", "HostbasedAuthentication"):
-                noauth += ["-o", f"{opt}=no"]
             srv = Server([sshd, "-d", "-e", "-p", str(port), "-o", "ListenAddress=127.0.0.1", "-o", "PidFile=none",
                           "-h", self.hostkey] + noauth + cfg_args, self.tmp, f"sshd_{port}")
             try:
@@ -433,6 +432,19 @@ class Probe:
             # client last: record() keeps only the tail
             self.record("ssh", name, "sshd", "sshd -d", kex, note=note,
                         raw=srv.output() + "\n--- client ---\n" + out)
+
+
+def sshd_vendor_config_readable():
+    """Whether sshd can read the vendor config and its drop-ins. Unprivileged it
+    cannot on SLE 16 and Tumbleweed, where they are 0600/0640."""
+    vendor = next((c for c in ("/etc/ssh/sshd_config", "/usr/etc/ssh/sshd_config") if os.path.exists(c)), None)
+    if vendor is None or not os.access(vendor, os.R_OK):
+        return False
+    if os.geteuid() == 0:
+        return True
+    dropins = "/usr/etc/ssh/sshd_config.d"
+    return not os.path.isdir(dropins) or all(os.access(os.path.join(dropins, x), os.R_OK)
+                                             for x in os.listdir(dropins))
 
 
 PQC_RE = re.compile(r"mlkem|ml-kem|kyber|sntrup|frodo|hqc|bike", re.I)

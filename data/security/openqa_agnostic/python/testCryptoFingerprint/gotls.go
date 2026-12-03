@@ -8,12 +8,11 @@ import (
 	"crypto/tls"
 	"fmt"
 	"io"
-	"net"
 	"os"
 )
 
 func main() {
-	if len(os.Args) < 3 {
+	if len(os.Args) < 3 || (os.Args[1] == "pair" && len(os.Args) < 4) {
 		fmt.Fprintln(os.Stderr, "usage: gotls pair CERT KEY | gotls client HOST:PORT")
 		os.Exit(2)
 	}
@@ -51,5 +50,3 @@ func check(err error) {
 		os.Exit(1)
 	}
 }
-
-var _ net.Conn

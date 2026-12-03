@@ -105,6 +105,9 @@ def matrix():
 
 
 def test_fingerprint_collected(fingerprint):
+    # A collector that raised is recorded as {"error": ...}: a bug, not a missing tool
+    errors = {k: v["error"] for k, v in fingerprint.items() if isinstance(v, dict) and "error" in v}
+    assert not errors, f"collectors failed: {errors}"
     assert fingerprint["meta"]["fips"]["mode"] == MODE
     for section in ("openssl", "openssh"):
         assert "missing" not in fingerprint[section], f"{section}: {fingerprint[section]}"
