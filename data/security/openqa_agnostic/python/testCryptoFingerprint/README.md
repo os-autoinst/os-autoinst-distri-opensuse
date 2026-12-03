@@ -33,8 +33,15 @@ The job must boot an image installed without FIPS, and must not set
 `FIPS_INSTALLATION`, which makes `fips/fips_setup` only check FIPS. On a FIPS
 image `fips/fips_setup` does nothing, both runs have FIPS on, and the module
 fails because there is no FIPS-off snapshot. `FIPS_ENV_MODE=1` makes the second
-run use FIPS env mode (`fips_env_*.json`). Without `FIPS_ENABLED` (Tumbleweed,
-where FIPS is not supported) only the FIPS-off run happens.
+run use FIPS env mode (`fips_env_*.json`), but `expected.json` has no section
+for env mode yet: add one from a verification run before scheduling it, or
+`test_expectations_defined` fails. Without `FIPS_ENABLED` (Tumbleweed, where
+FIPS is not supported) only the FIPS-off run happens.
+
+The FIPS mode is defined once, by `fips_mode()` in `collect.py`: kernel when
+`/proc/sys/crypto/fips_enabled` is 1, env when one of the `FIPS_ENV_VARS` is
+set, off otherwise. The test suite and `probe_pqc.py` import it, and the openQA
+module names its results after `python3 -I collect.py --print-mode`.
 
 Standalone, as root, with the agnosticTestRunner layout (`../lib/helper.sh`):
 
@@ -96,7 +103,8 @@ changes only for lists where order is the preference (`*_effective`,
 `expected.json` lists, per FIPS mode, the pairs that must negotiate a
 post-quantum group. `known_gaps` maps a pair to `{VERSION_ID prefix or "*":
 reason}` and turns the failure into an xfail. Pairs that are not listed are
-only recorded.
+only recorded. A FIPS mode without a section fails `test_expectations_defined`,
+and its pairs are skipped.
 
 A probe that fails (no negotiated group) fails the test, unless its output
 matches a `known_probe_failures` entry (`pair: [{match: regex, reason}]`):

@@ -26,6 +26,8 @@ import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 TIMEOUT = 15
+sys.path.insert(0, HERE)  # -I drops the script directory from sys.path
+from collect import FIPS_ENV_VARS  # noqa: E402
 
 
 # ---------------------------------------------------------------- isolation
@@ -502,8 +504,7 @@ def main():
             except Exception as e:  # one broken probe must not hide the others
                 pr.record("?", step.__name__, "?", "-", None, note=f"probe error: {e!r}")
         doc = {"meta": meta, "results": pr.results}
-    env = [v for v in ("OPENSSL_FORCE_FIPS_MODE", "GNUTLS_FORCE_FIPS_MODE", "LIBGCRYPT_FORCE_FIPS_MODE")
-           if v in os.environ]
+    env = [v for v in FIPS_ENV_VARS if v in os.environ]
     meta["fips_env"] = env
     with open(args.output, "w") as f:
         json.dump(doc, f, indent=1)

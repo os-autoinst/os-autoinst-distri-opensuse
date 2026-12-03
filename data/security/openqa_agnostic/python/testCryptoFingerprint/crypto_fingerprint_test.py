@@ -6,6 +6,8 @@ label is the FIPS mode (fips_off, fips_kernel, fips_env). The directory
 survives reboots, so a later run in another FIPS mode can diff against it.
 
 - test_fingerprint_collected: the collector ran and found the core stacks
+- test_probe_errors: no probe step raised
+- test_expectations_defined: expected.json has a section for this FIPS mode
 - test_pqc_default[pair]: the pair negotiated a PQC group when expected.json
   says so for this FIPS mode; known gaps are xfail, other pairs are recorded.
   A probe that fails with an output listed in known_probe_failures is xfail
@@ -23,14 +25,8 @@ import pytest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 STATE_DIR = os.environ.get("CFP_STATE_DIR", "/var/lib/crypto-fingerprint")
-ENV_VARS = ("OPENSSL_FORCE_FIPS_MODE", "GNUTLS_FORCE_FIPS_MODE", "LIBGCRYPT_FORCE_FIPS_MODE")
-
-
-def fips_mode():
-    with open("/proc/sys/crypto/fips_enabled") as f:
-        if f.read().strip() == "1":
-            return "kernel"
-    return "env" if any(v in os.environ for v in ENV_VARS) else "off"
+sys.path.insert(0, HERE)
+from collect import fips_mode  # noqa: E402  the one definition of the FIPS mode
 
 
 def version_id():
@@ -46,7 +42,7 @@ LABEL = f"fips_{MODE}"
 OUT = os.path.join(STATE_DIR, LABEL)
 with open(os.path.join(HERE, "expected.json")) as _f:
     _expected = json.load(_f)
-EXPECTED = _expected["modes"].get(MODE, {"expect_pqc": [], "known_gaps": {}})
+EXPECTED = _expected["modes"].get(MODE)
 KNOWN_PROBE_FAILURES = _expected.get("known_probe_failures", {})
 
 # Every pair probe_pqc.py can produce: missing tools turn into skips
@@ -120,6 +116,11 @@ def test_probe_errors(matrix):
     assert not errors, "\n".join(errors)
 
 
+def test_expectations_defined():
+    # Without them every pair would pass unchecked
+    assert EXPECTED is not None, f"expected.json has no expectations for FIPS mode {MODE}"
+
+
 @pytest.mark.parametrize("pair", PAIRS, ids=[slug(p) for p in PAIRS])
 def test_pqc_default(matrix, pair):
     r = matrix.get(pair)
@@ -134,6 +135,8 @@ def test_pqc_default(matrix, pair):
                 pytest.xfail(f"known bug: {known['reason']}")
         pytest.fail(f"probe failed: {note}\n{r.get('raw_tail', '')[-1500:]}")
     print(f"{pair}: {r['negotiated']} (pqc={r['pqc']})")
+    if EXPECTED is None:
+        pytest.skip(f"no expectations for FIPS mode {MODE}: see test_expectations_defined")
     if pair not in EXPECTED["expect_pqc"] or r["pqc"]:
         return
     gaps = EXPECTED["known_gaps"].get(pair, {})

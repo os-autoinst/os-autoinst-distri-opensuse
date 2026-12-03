@@ -43,12 +43,12 @@ sub run {
         record_info('not installed', "$pkg is not available: its probes are skipped")
           if zypper_call("in --no-recommends $pkg", exitcode => [0, 104], timeout => 300) == 104;
     }
-    my $fips = script_output('cat /proc/sys/crypto/fips_enabled') eq '1';
-    # The FIPS mode of the system, as fips_mode() in crypto_fingerprint_test.py
-    # sees it: FIPS_ENV_MODE is a job setting and is already set in the run
-    # before fips/fips_setup
-    my $env = script_run('env | grep -qE "^(OPENSSL|GNUTLS|LIBGCRYPT)_FORCE_FIPS_MODE="') == 0;
-    $label = $fips ? 'fips_kernel' : ($env ? 'fips_env' : 'fips_off');
+    my $setup = agnosticTestRunner->new({%runner_args})->setup();
+    return if $setup->{skipped};
+    # The suite stores its results under the same name, from the same function
+    my $mode = script_output("cd $setup->{test_dir} && python3 -I collect.py --print-mode");
+    die "Unexpected FIPS mode from collect.py: '$mode'" unless $mode =~ /\A(?:off|kernel|env)\z/;
+    $label = "fips_$mode";
     record_info('Environment', join("\n",
             script_output('rpm -q openssl-3 openssh gnutls mozilla-nss stunnel postfix go crypto-policies', proceed_on_failure => 1),
             "FIPS: $label",
@@ -62,8 +62,6 @@ sub run {
         $self->result('fail');
     }
 
-    my $setup = agnosticTestRunner->new({%runner_args})->setup();
-    return if $setup->{skipped};
     # The openQA XUnit parser identifies results by suite name: one per FIPS mode
     agnosticTestRunner->new({
             %runner_args,
