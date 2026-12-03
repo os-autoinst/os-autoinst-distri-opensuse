@@ -75,7 +75,7 @@ sub run {
 
 sub upload_results {
     my $dir = "$state_dir/$label";
-    for my $file (qw(fingerprint.json pqc_matrix.json pqc_matrix.md fips_diff.txt)) {
+    for my $file (qw(fingerprint.json pqc_matrix.json pqc_matrix.md fips_diff.txt known_gaps_fixed.txt)) {
         next if script_run("test -s $dir/$file") != 0;
         # Distinct names: the module runs once per FIPS mode in the same job
         assert_script_run("cp $dir/$file /tmp/${label}_$file");
@@ -84,6 +84,9 @@ sub upload_results {
     record_info('PQC matrix', script_output("cat $dir/pqc_matrix.md", proceed_on_failure => 1));
     record_info('FIPS diff', script_output("cat $dir/fips_diff.txt", proceed_on_failure => 1))
       if script_run("test -s $dir/fips_diff.txt") == 0;
+    # Pairs that negotiate PQC although expected.json lists a known gap
+    record_info('Gap fixed', script_output("cat $dir/known_gaps_fixed.txt", proceed_on_failure => 1))
+      if script_run("test -s $dir/known_gaps_fixed.txt") == 0;
 }
 
 sub test_flags {

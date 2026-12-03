@@ -12,6 +12,11 @@ Semantics:
     "~", "*") and value matches (default "*"), and --scope matches its scope
     (default "*"). path, value and scope are fnmatch patterns; path and value
     can also be lists of patterns.
+  * An approval with a ref (a known bug or an open question) that matches no
+    line in its scope is printed as "! unused approval [ref]: ...": the bug
+    may be fixed. It does not change the exit status.
+  * A PQC matrix from probe_pqc.py diffs pair by pair (pqc.pairs.<pair>), for
+    comparisons outside openQA such as 16.0 vs 16.1.
 
 Exit status: 0 = no unapproved change, 1 = unapproved changes, 2 = usage error.
 """
@@ -92,16 +97,16 @@ def matches(text, patterns):
     return any(fnmatch.fnmatchcase(text, pat) for pat in patterns)
 
 
-def approved(line, approvals, scope):
+def approving(line, approvals, scope):
+    """The approvals that cover a diff line, in file order."""
     op, path, value = line
-    for a in approvals:
-        if not matches(scope, a.get("scope", "*")):
-            continue
-        if a.get("op", "*") not in ("*", op):
-            continue
-        if matches(path, a["path"]) and matches(value, a.get("value", "*")):
-            return a
-    return None
+    return [a for a in approvals
+            if matches(scope, a.get("scope", "*")) and a.get("op", "*") in ("*", op)
+            and matches(path, a["path"]) and matches(value, a.get("value", "*"))]
+
+
+def patterns(p):
+    return p if isinstance(p, str) else " | ".join(p)
 
 
 def main():
@@ -119,13 +124,20 @@ def main():
     lines = []
     walk(load(args.old), load(args.new), "", lines)
     unapproved = 0
+    used = set()
     for line in lines:
-        a = approved(line, approvals, args.scope)
+        covering = approving(line, approvals, args.scope)
+        used.update(id(a) for a in covering)
+        a = covering[0] if covering else None
         if a and not args.all:
             continue
         tag = f"  [approved: {a.get('reason', '')} {a.get('ref', '')}]" if a else ""
         unapproved += 0 if a else 1
         print(f"{line[0]} {line[1]}: {line[2]}{tag}")
+    for a in approvals:
+        if "ref" in a and id(a) not in used and matches(args.scope, a.get("scope", "*")):
+            print(f"! unused approval [{a['ref']}]: {a.get('op', '*')} {patterns(a['path'])}: "
+                  f"{patterns(a.get('value', '*'))} ({a.get('reason', '')})")
     print(f"# {len(lines)} change(s), {unapproved} unapproved", file=sys.stderr)
     return 1 if unapproved else 0
 
