@@ -366,7 +366,7 @@ sub update_kgraft {
     $self->enable_update_repos(1);
 
     # Get patch list related to incident
-    $args = '--issue="live patch"' if get_var('FLAVOR') =~ m/-Increments$|(Default-qcow|Base-RT|Base-ppc-512)-Updates$/;
+    $args = '--issue="live patch"' if is_sle('>=16.0') || is_sle_micro('>=6.0');
     my $patches = get_patches($incident_id, $repo, $args);
 
     if ($incident_id && !($patches)) {
