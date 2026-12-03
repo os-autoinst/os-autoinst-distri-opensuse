@@ -18,11 +18,11 @@
       <li><a href="#log_add">log_add</a></li>
       <li><a href="#get_status_log_content">get_status_log_content</a></li>
       <li><a href="#tests_from_category">tests_from_category</a></li>
+      <li><a href="#grouplist_tests">grouplist_tests</a></li>
       <li><a href="#exclude_grouplist">exclude_grouplist</a></li>
       <li><a href="#include_grouplist">include_grouplist</a></li>
       <li><a href="#tests_from_ranges">tests_from_ranges</a></li>
       <li><a href="#save_kdump">save_kdump</a></li>
-      <li><a href="#shuffle">shuffle</a></li>
       <li><a href="#copy_log">copy_log</a></li>
       <li><a href="#copy_fsxops">copy_fsxops</a></li>
       <li><a href="#raw_dump">raw_dump</a></li>
@@ -55,13 +55,17 @@
 
 <p>Return all the tests of a specific xfstests category category - xfstests category (e.g. generic) dir - xfstests installation dir (e.g. /opt/xfstests)</p>
 
+<h2 id="grouplist_tests">grouplist_tests</h2>
+
+<p>Return the tests of one xfstests group (e.g. quick). If TEST_RANGES contain generic tests, take them from the generic folder, else from the filesystem type folder.</p>
+
 <h2 id="exclude_grouplist">exclude_grouplist</h2>
 
-<p>Return matched exclude tests from groups in XFSTESTS_GROUPLIST return structure - hash Group name start with ! will exclude in test, and expected to use to update blacklist If TEST_RANGES contain generic tests, then exclude tests from generic folder, else will exclude tests from filesystem type folder</p>
+<p>Return a hash of the tests to exclude: the groups in XFSTESTS_GROUPLIST that start with !</p>
 
 <h2 id="include_grouplist">include_grouplist</h2>
 
-<p>Return matched include tests from groups in XFSTESTS_GROUPLIST return structure - array Group name start without ! will include in test, and expected to use to update test ranges If TEST_RANGES contain generic tests, then include tests from generic folder, else will include tests from filesystem type folder</p>
+<p>Return a list of the tests to include: the groups in XFSTESTS_GROUPLIST that do not start with !</p>
 
 <h2 id="tests_from_ranges">tests_from_ranges</h2>
 
@@ -70,10 +74,6 @@
 <h2 id="save_kdump">save_kdump</h2>
 
 <p>Save kdump data for further uploading test - corresponding test(e.g. xfs/009) dir - Save kdump data to this dir vmcore - include vmcore file kernel - include kernel</p>
-
-<h2 id="shuffle">shuffle</h2>
-
-<p>mess up the order of test queue</p>
 
 <h2 id="copy_log">copy_log</h2>
 
@@ -117,7 +117,7 @@
 
 <h2 id="test_run">test_run</h2>
 
-<p>Run a single subtest with a timeout, write its log to file and add its status to the status log. Return a hash with name, status, time, output and timeout.</p>
+<p>Run a single subtest with a timeout, write its log to file and add its status to the status log. Return a hash with name, status, time and timeout.</p>
 
 <h2 id="check_bugzilla_status">check_bugzilla_status</h2>
 
