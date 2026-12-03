@@ -47,6 +47,28 @@ sub wait_os_installed {
     );
 }
 
+# Find the VT where root is logged in automatically in recovery mode.
+# Depending on the Elemental version, root is logged in on tty1, or tty1 shows
+# the system journal and root is logged in on tty2. The prompt position also
+# changes between them, so do not use a needle: type a command that writes a
+# marker on the serial console. On a VT without a shell nothing is written.
+# The system can still boot when this starts, so try again until the deadline.
+sub find_recovery_root_tty {
+    my $deadline = time + bmwqemu::scale_timeout(300);
+    while (time < $deadline) {
+        foreach my $tty (1, 2) {
+            send_key("ctrl-alt-f$tty");
+            wait_still_screen(2);
+            type_string("echo recovery-tty$tty-ok > /dev/$testapi::serialdev\n");
+            if (wait_serial(qr/recovery-tty$tty-ok/, timeout => 10, quiet => 1)) {
+                record_info('RECOVERY TTY', "root is logged in on tty$tty");
+                return;
+            }
+        }
+    }
+    die 'No root shell found on tty1 or tty2 in recovery mode';
+}
+
 sub run {
     my ($self) = @_;
 
@@ -122,15 +144,10 @@ sub run {
         send_key_until_needlematch('elemental3-bootmenu-recovery', 'down');
         send_key('ret', wait_screen_change => 1);
 
-        # In recovery mode, tty1 shows the system journal and root is logged in
-        # automatically on tty2 and ttyS0. Wait for the login prompt on the
-        # serial console to know that the system is up, then switch to tty2.
-        # NOTE: on aarch64 the serial console is ttyAMA0, which has no automatic
-        #       login, so do not wait for the root prompt there
-        die 'Recovery system did not reach the login prompt' unless wait_serial(qr/login:/, timeout => 120);
-        send_key('ctrl-alt-f2');
-        assert_screen('text-logged-in-root', timeout => 60);
-        wait_still_screen();
+        # Do not wait for the login prompt on the serial console: the getty
+        # output on ttyS0 is sometimes mixed up and the prompt is lost. Try to
+        # find the root shell until the system is up instead.
+        find_recovery_root_tty();
 
         # Check for recovery boot option
         assert_script_run('grep -q recovery /proc/cmdline');
