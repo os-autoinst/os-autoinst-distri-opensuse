@@ -30,9 +30,12 @@ sub wait_serial_or_emergency {
 # TEST_PASSWORD, so a serial login on the installer fails with 'Login incorrect'.
 # Wait for the installer to reboot and for the login prompt of the installed OS,
 # then log in and check the tag file written by the customization script.
+# NOTE: the last kernel lines before the reset ('reboot: Restarting system') are
+#       often lost on the serial console, so also accept the earlier messages
+#       of systemd-shutdown as the sign that the installer reboots.
 sub wait_os_installed {
     my $deadline = time + bmwqemu::scale_timeout(900);
-    wait_serial_or_emergency(qr/reboot: Restarting system/, 'the installer to reboot', $deadline);
+    wait_serial_or_emergency(qr/systemd-shutdown\[\d+\]:|reboot: Restarting system/, 'the installer to reboot', $deadline);
     wait_serial_or_emergency(qr/login:/, 'the installed OS login prompt', $deadline);
 
     select_serial_terminal();
