@@ -26,6 +26,6 @@ schedule:
   - installation/first_boot
   - '{{opensuse_welcome}}'
   - console/consoletest_setup
-  - console/check_selinux_fails
+  - '{{mandatory_access_control}}'
   - console/system_prepare
   - shutdown/shutdown
