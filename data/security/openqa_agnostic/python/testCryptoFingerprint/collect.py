@@ -11,6 +11,7 @@ Stdlib only. A missing tool is recorded as {"missing": ...}; a collector
 that fails is recorded as {"error": ...}, and the others still run.
 
     python3 -I collect.py [-o fingerprint.json]
+    python3 -I collect.py --print-mode
 """
 
 import argparse
@@ -64,6 +65,16 @@ def ok(x):
     return isinstance(x, str)
 
 
+def fips_mode():
+    """The FIPS mode of the running system: kernel, env or off. This is the one
+    definition: the pytest suite imports it and the openQA module runs
+    collect.py --print-mode."""
+    enabled = read("/proc/sys/crypto/fips_enabled")
+    if ok(enabled) and enabled.strip() == "1":
+        return "kernel"
+    return "env" if any(v in os.environ for v in FIPS_ENV_VARS) else "off"
+
+
 # ---------------------------------------------------------------- meta
 
 def collect_meta():
@@ -78,12 +89,6 @@ def collect_meta():
     fips_enabled = fips_enabled.strip() if ok(fips_enabled) else None
     cmdline = read("/proc/cmdline")
     env = {v: os.environ[v] for v in FIPS_ENV_VARS if v in os.environ}
-    if fips_enabled == "1":
-        mode = "kernel"
-    elif env:
-        mode = "env"
-    else:
-        mode = "off"
     # rpm -q exits with the number of packages that are not installed: keep stdout anyway
     rpm = subprocess.run(["rpm", "-q", "--qf", "%{NAME} %{VERSION}-%{RELEASE}\\n"] + PACKAGES,
                          capture_output=True, text=True).stdout
@@ -98,7 +103,7 @@ def collect_meta():
         "kernel": platform.release(),
         "arch": platform.machine(),
         "fips": {
-            "mode": mode,
+            "mode": fips_mode(),
             "kernel_fips_enabled": fips_enabled,
             "cmdline_fips": bool(ok(cmdline) and re.search(r"\bfips=1\b", cmdline)),
             "env": env,
@@ -366,7 +371,11 @@ def collect_stunnel():
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("-o", "--output", default="fingerprint.json")
+    ap.add_argument("--print-mode", action="store_true", help="print the FIPS mode (kernel, env, off) and exit")
     args = ap.parse_args()
+    if args.print_mode:
+        print(fips_mode())
+        return
     collectors = {
         "meta": collect_meta,
         "openssl": collect_openssl,
