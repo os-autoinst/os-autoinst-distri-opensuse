@@ -17,6 +17,7 @@
 # fails when there is no FIPS-off snapshot to diff against.
 #
 # Maintainer: QE Security <none@suse.de>
+# Tags: poo#211221
 
 use Mojo::Base 'opensusebasetest';
 use testapi;
@@ -38,8 +39,9 @@ sub run {
     select_serial_terminal;
     zypper_call('in openssl-3 openssh-clients openssh-server gnutls curl crypto-policies-scripts');
     for my $pkg (qw(mozilla-nss-tools stunnel postfix go)) {
+        # Only "not found" (104) is optional: a lock or a repository problem fails
         record_info('not installed', "$pkg is not available: its probes are skipped")
-          if script_run("zypper -n in --no-recommends $pkg", timeout => 300) != 0;
+          if zypper_call("in --no-recommends $pkg", exitcode => [0, 104], timeout => 300) == 104;
     }
     my $fips = script_output('cat /proc/sys/crypto/fips_enabled') eq '1';
     # The FIPS mode of the system, as fips_mode() in crypto_fingerprint_test.py
@@ -53,7 +55,7 @@ sub run {
             'Crypto-policy: ' . script_output('update-crypto-policies --show', proceed_on_failure => 1)));
     # Without the FIPS-off snapshot, test_fips_diff skips and the job passes
     # with no diff: the image booted with FIPS on, or the first run failed
-    # and the rollback to the last milestone removed its snapshot
+    # before it wrote its snapshot
     if ($label ne 'fips_off' && get_var('FIPS_ENABLED') && script_run("test -s $state_dir/fips_off/fingerprint.json") != 0) {
         record_info('No baseline', "FIPS is on ($label) but there is no FIPS-off snapshot to diff against. "
               . 'Boot an image without FIPS, and check the run before fips/fips_setup.', result => 'fail');
@@ -87,8 +89,10 @@ sub upload_results {
 }
 
 sub test_flags {
-    # A failure before fips_setup must not stop the run with FIPS on
-    return {fatal => 0};
+    # A failure before fips_setup must not stop the run with FIPS on, and must
+    # not roll back to the last milestone either: that would delete the
+    # FIPS-off snapshot the second run diffs against
+    return {fatal => 0, no_rollback => 1};
 }
 
 sub post_fail_hook {
