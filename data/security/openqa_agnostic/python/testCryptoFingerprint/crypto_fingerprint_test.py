@@ -8,9 +8,14 @@ survives reboots, so a later run in another FIPS mode can diff against it.
 - test_fingerprint_collected: the collector ran and found the core stacks
 - test_probe_errors: no probe step raised
 - test_expectations_defined: expected.json has a section for this FIPS mode
+- test_pair_names, test_probed_pairs_listed: expected.json, PAIRS and the
+  probe agree on the pair names, so that no expectation is silently unused
 - test_pqc_default[pair]: the pair negotiated a PQC group when expected.json
   says so for this FIPS mode; known gaps are xfail, other pairs are recorded.
-  A probe that fails with an output listed in known_probe_failures is xfail
+  A probe that fails with an output listed in known_probe_failures is xfail.
+  A known gap that negotiates PQC passes and is listed in known_gaps_fixed.txt
+- test_kernel_algorithms_kept: in FIPS kernel mode, no /proc/crypto algorithm
+  is gone unless the kernel reports it disabled due to FIPS
 - test_fips_diff: with FIPS on, diff against the fips_off snapshot and fail
   on changes that approvals.json does not cover
 """
@@ -44,6 +49,7 @@ with open(os.path.join(HERE, "expected.json")) as _f:
     _expected = json.load(_f)
 EXPECTED = _expected["modes"].get(MODE)
 KNOWN_PROBE_FAILURES = _expected.get("known_probe_failures", {})
+GAPS_FIXED = os.path.join(OUT, "known_gaps_fixed.txt")
 
 # Every pair probe_pqc.py can produce: missing tools turn into skips
 PAIRS = [
@@ -71,6 +77,16 @@ def slug(pair):
     return re.sub(r"_+", "_", re.sub(r"[^A-Za-z0-9]+", "_", pair.replace("->", "to"))).strip("_")
 
 
+def baseline():
+    """The fips_off snapshot to compare with, or skip."""
+    if MODE == "off":
+        pytest.skip("FIPS is off: nothing to compare against yet")
+    base = os.path.join(STATE_DIR, "fips_off", "fingerprint.json")
+    if not os.path.exists(base):
+        pytest.skip("no fips_off snapshot on this system")
+    return base
+
+
 def run_tool(args, timeout):
     p = subprocess.run([sys.executable, "-I"] + args, capture_output=True, text=True, timeout=timeout, cwd=HERE)
     sys.stdout.write(p.stdout)
@@ -92,6 +108,8 @@ def fingerprint():
 def matrix():
     os.makedirs(OUT, exist_ok=True)
     path = os.path.join(OUT, "pqc_matrix.json")
+    if os.path.exists(GAPS_FIXED):
+        os.remove(GAPS_FIXED)
     p = run_tool([os.path.join(HERE, "probe_pqc.py"), "--no-netns", "-o", path,
                   "--md", os.path.join(OUT, "pqc_matrix.md")], timeout=900)
     assert p.returncode == 0, f"probe_pqc.py failed: {p.stderr[-2000:]}"
@@ -121,6 +139,20 @@ def test_expectations_defined():
     assert EXPECTED is not None, f"expected.json has no expectations for FIPS mode {MODE}"
 
 
+def test_pair_names():
+    # A misspelt pair in expected.json would never be checked
+    named = set(KNOWN_PROBE_FAILURES)
+    for mode in _expected["modes"].values():
+        named |= set(mode["expect_pqc"]) | set(mode["known_gaps"])
+    assert not named - set(PAIRS), f"expected.json names pairs that PAIRS does not list: {sorted(named - set(PAIRS))}"
+
+
+def test_probed_pairs_listed(matrix):
+    # A pair that PAIRS does not list is never tested
+    unknown = sorted(k for k, r in matrix.items() if not r.get("note", "").startswith("probe error") and k not in PAIRS)
+    assert not unknown, f"probe_pqc.py produced pairs that PAIRS does not list: {unknown}"
+
+
 @pytest.mark.parametrize("pair", PAIRS, ids=[slug(p) for p in PAIRS])
 def test_pqc_default(matrix, pair):
     r = matrix.get(pair)
@@ -137,22 +169,44 @@ def test_pqc_default(matrix, pair):
     print(f"{pair}: {r['negotiated']} (pqc={r['pqc']})")
     if EXPECTED is None:
         pytest.skip(f"no expectations for FIPS mode {MODE}: see test_expectations_defined")
-    if pair not in EXPECTED["expect_pqc"] or r["pqc"]:
+    if pair not in EXPECTED["expect_pqc"]:
         return
     gaps = EXPECTED["known_gaps"].get(pair, {})
     ver = version_id()
     reason = gaps.get("*") or next((why for pfx, why in gaps.items() if ver.startswith(pfx)), None)
+    if r["pqc"]:
+        if reason:
+            # Not a failure: the update that fixes the gap must not turn red
+            with open(GAPS_FIXED, "a") as f:
+                f.write(f"{pair}: negotiated {r['negotiated']}; remove the known gap: {reason}\n")
+        return
     if reason:
         pytest.xfail(f"{r['negotiated']}: known gap: {reason}")
     pytest.fail(f"negotiated {r['negotiated']}, expected a post-quantum group (FIPS mode {MODE})")
 
 
+def test_kernel_algorithms_kept(fingerprint):
+    # approvals.json accepts any change of /proc/crypto drivers, because they
+    # depend on the CPU; the algorithm names must stay. Internal cryptd
+    # helpers (__ecb(aes)) go with the algorithm they implement
+    base = baseline()
+    if MODE != "kernel":
+        # Those approvals are kernel mode only: test_fips_diff fails on any change
+        pytest.skip(f"FIPS {MODE} mode does not change the kernel")
+    with open(base) as f:
+        off = json.load(f)
+    disabled = fingerprint["kernel_fips_disabled"]
+    assert isinstance(disabled, list), f"kernel_fips_disabled was not collected: {disabled}"
+
+    def names(fp):
+        return {key.split(" [", 1)[0] for key in fp["proc_crypto"]}
+
+    lost = sorted(n for n in names(off) - names(fingerprint) if n.lstrip("_") not in disabled)
+    assert not lost, f"/proc/crypto lost algorithms the kernel does not report as disabled due to FIPS: {lost}"
+
+
 def test_fips_diff(fingerprint):
-    if MODE == "off":
-        pytest.skip("FIPS is off: nothing to diff against yet")
-    base = os.path.join(STATE_DIR, "fips_off", "fingerprint.json")
-    if not os.path.exists(base):
-        pytest.skip("no fips_off snapshot on this system")
+    base = baseline()
     p = run_tool([os.path.join(HERE, "diff.py"), base, os.path.join(OUT, "fingerprint.json"),
                   "--approved", os.path.join(HERE, "approvals.json"), "--scope", f"fips_off-vs-{LABEL}", "--all"],
                  timeout=120)
@@ -161,5 +215,6 @@ def test_fips_diff(fingerprint):
         f.write(p.stdout)
     assert p.returncode in (0, 1), f"diff.py failed: {p.stderr}"
     print(p.stderr.strip())
-    lines = [line for line in p.stdout.splitlines() if "  [approved: " not in line]
+    # "!" lines are notes, such as a known-bug approval that matched nothing
+    lines = [line for line in p.stdout.splitlines() if "  [approved: " not in line and not line.startswith("! ")]
     assert p.returncode == 0, f"{len(lines)} unapproved change(s) FIPS off -> {MODE}:\n" + "\n".join(lines[:60])

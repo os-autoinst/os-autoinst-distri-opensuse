@@ -7,7 +7,7 @@
  {"scope": "fips_off-vs-fips_kernel", "path": "proc_crypto.*.fips", "op": "+",
   "reason": "/proc/crypto has a fips field only in FIPS mode; algorithms with fips: no are checked by name in kernel_fips_disabled"},
  {"scope": "fips_off-vs-fips_kernel", "path": "proc_crypto.*", "value": "<section>",
-  "reason": "the FIPS self-tests at boot register more drivers; which drivers and cryptd instances exist depends on the CPU"},
+  "reason": "which drivers and cryptd instances exist depends on the CPU and on the FIPS self-tests at boot; test_kernel_algorithms_kept checks that no algorithm name is lost unless kernel_fips_disabled lists it"},
  {"scope": "fips_off-vs-fips_kernel", "path": "proc_crypto.stdrng *.selftest", "op": "~", "value": "passed -> unknown",
   "reason": "the SHA-384 DRBGs report selftest: unknown in FIPS mode"},
 
@@ -77,13 +77,13 @@
   "reason": "the FIPS policy disables FIDO security keys"},
  {"scope": "fips_off-vs-fips_*", "path": ["openssh.client_effective.*algorithms", "openssh.server_effective.*algorithms"], "op": "-",
   "value": ["ssh-ed25519", "ssh-ed25519-cert-v01@openssh.com"],
-  "reason": "the FIPS crypto-policy disables EdDSA, although Ed25519 is approved on SLE 16: to be clarified"},
+  "reason": "the FIPS crypto-policy disables EdDSA, although Ed25519 is approved on SLE 16: to be clarified", "ref": "poo#211221"},
 
  {"scope": "fips_off-vs-fips_*", "path": ["gnutls.system.*", "gnutls.normal.*", "gnutls.all.*"], "op": "-",
   "value": ["CHACHA20-*", "GROUP-X25519", "GROUP-X448", "RSA", "SIGN-*-SHA3-224"],
   "reason": "not FIPS approved (RSA key transport, X25519/X448 on their own)"},
  {"scope": "fips_off-vs-fips_*", "path": "gnutls.system.PK-signatures", "op": "-", "value": "SIGN-EdDSA-*",
-  "reason": "the FIPS crypto-policy disables EdDSA, although Ed25519 is approved on SLE 16: to be clarified"},
+  "reason": "the FIPS crypto-policy disables EdDSA, although Ed25519 is approved on SLE 16: to be clarified", "ref": "poo#211221"},
  {"scope": "fips_off-vs-fips_*", "path": "gnutls.all.Groups", "op": "-", "value": "GROUP-X25519-MLKEM768",
   "reason": "GnuTLS in FIPS mode drops the X25519 groups, hybrids included; SecP256r1-MLKEM768 stays and is negotiated"},
  {"scope": "fips_off-vs-fips_*", "path": "gnutls.all.Ciphers", "op": "-",
@@ -97,7 +97,7 @@
   "value": ["3DES", "BLOWFISH", "CAMELLIA*", "CAST5", "IDEA", "TWOFISH", "RIPEMD160", "DSA", "ELG"],
   "reason": "not FIPS approved"},
  {"scope": "fips_off-vs-fips_*", "path": "gnupg.pubkey", "op": "-", "value": "Kyber",
-  "reason": "gpg offers no composite Kyber (ML-KEM + ECC) keys in FIPS mode: to be clarified"},
+  "reason": "gpg offers no composite Kyber (ML-KEM + ECC) keys in FIPS mode: to be clarified", "ref": "poo#211221"},
 
  {"scope": "fips_off-vs-fips_*", "path": "stunnel.curves", "op": "+", "value": "P-256:P-521:P-384 (with \"fips = yes\")",
   "reason": "known bug: stunnel hard-codes classical curves in FIPS mode", "ref": "bsc#1292862"},

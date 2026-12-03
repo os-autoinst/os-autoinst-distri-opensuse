@@ -56,7 +56,9 @@ Or the tools directly, also as a normal user:
 `probe_pqc.py` moves into a private user and network namespace that only has
 `lo`, so its servers cannot be reached from outside. The SSH probes run before
 that, because ssh rejects root-owned configs that appear as `nobody` inside the
-namespace. Pass `--no-netns` in containers and test VMs.
+namespace. Pass `--no-netns` in containers and test VMs. The test suite does:
+an openQA SUT is a disposable VM behind QEMU user networking, so nothing from
+outside reaches its loopback servers anyway.
 
 ## Fingerprint schema (v1)
 
@@ -104,7 +106,11 @@ changes only for lists where order is the preference (`*_effective`,
 post-quantum group. `known_gaps` maps a pair to `{VERSION_ID prefix or "*":
 reason}` and turns the failure into an xfail. Pairs that are not listed are
 only recorded. A FIPS mode without a section fails `test_expectations_defined`,
-and its pairs are skipped.
+and its pairs are skipped. A known gap whose pair negotiates PQC passes and is
+written to `known_gaps_fixed.txt`, which openQA shows as "Gap fixed": remove
+the gap from `expected.json`. It does not fail, so that the update with the fix
+does not turn red. `test_pair_names` fails on a pair name that `PAIRS` does not
+list, and `test_probed_pairs_listed` on a probed pair that it does not list.
 
 A probe that fails (no negotiated group) fails the test, unless its output
 matches a `known_probe_failures` entry (`pair: [{match: regex, reason}]`):
@@ -127,10 +133,21 @@ and library approvals use `fips_off-vs-fips_*`. A `/proc/crypto` path contains
 the driver in brackets, which fnmatch reads as a character class: match it
 with `*` (`proc_crypto.stdrng *.selftest`).
 
+The `/proc/crypto` drivers and cryptd instances depend on the CPU, so their
+changes are approved as a whole, in kernel mode only. `test_kernel_algorithms_kept`
+checks the algorithm names instead: one that disappears in kernel mode must be
+listed in `kernel_fips_disabled` (an internal `__name` counts as `name`).
+
 An approved line is no longer reported; `--all` shows it with the reason, and
-the test uploads that output as `fips_diff.txt`. Known bugs are approved with
-their `ref`. Approve a whole subtree (`crypto_policies.*`) only when its effect
-is checked elsewhere.
+the test uploads that output as `fips_diff.txt`. Known bugs and open questions
+are approved with their `ref`. An approval with a `ref` that matches nothing in
+its scope is reported as `! unused approval [ref]: ...`: the bug may be fixed,
+or the approval no longer matches. The note does not fail the test. Approve a
+whole subtree (`crypto_policies.*`) only when its effect is checked elsewhere.
+
+`diff.py` also diffs two `pqc_matrix.json` files, pair by pair
+(`pqc.pairs.<pair>`). The test does not use that; it is for comparisons
+outside openQA, such as the 16.0 and 16.1 matrices of two jobs.
 
 ## Adding a collector
 
