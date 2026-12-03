@@ -144,8 +144,12 @@ sub process_reboot {
                 reset_consoles;
                 select_console('sol', await_console => 0);
             }
-            assert_screen 'grub2', 300;
-            wait_screen_change { send_key 'ret' };
+            if (is_bootloader_sdboot) {
+                send_key 'ret' if check_screen('systemd-boot', 60);
+            } else {
+                assert_screen 'grub2', 300;
+                wait_screen_change { send_key 'ret' };
+            }
             assert_screen 'linux-login', 400;
         }
         else {
