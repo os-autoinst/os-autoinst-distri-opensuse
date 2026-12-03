@@ -14,7 +14,10 @@ instead of needing a hand-maintained list.
 | `approvals.json` | accepted diff lines |
 | `crypto_fingerprint_test.py` | pytest suite run by `runtest` and by openQA |
 
-Everything is Python 3 stdlib. A missing tool is recorded, never fatal.
+Everything is Python 3 stdlib. A missing tool is recorded as `{"missing": ...}`
+and only skips what needs it. A collector that fails is recorded as
+`{"error": ...}`, the other collectors still run, and `test_fingerprint_collected`
+fails.
 
 ## Running it
 

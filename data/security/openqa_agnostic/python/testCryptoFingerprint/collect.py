@@ -7,7 +7,8 @@ algorithm lists and effective defaults, /proc/crypto, the algorithms the
 kernel disabled for FIPS, crypto-policies back-ends, and the declared TLS
 group defaults of Postfix and stunnel. See README.md for the schema.
 
-Stdlib only; a missing tool is recorded, never fatal.
+Stdlib only. A missing tool is recorded as {"missing": ...}; a collector
+that fails is recorded as {"error": ...}, and the others still run.
 
     python3 -I collect.py [-o fingerprint.json]
 """
@@ -83,17 +84,14 @@ def collect_meta():
         mode = "env"
     else:
         mode = "off"
-    rpm = run(["rpm", "-q", "--qf", "%{NAME} %{VERSION}-%{RELEASE}\\n"] + PACKAGES)
-    if isinstance(rpm, dict) and "stderr" in rpm:  # rc!=0 when some are missing: rerun to keep stdout
-        p = subprocess.run(["rpm", "-q", "--qf", "%{NAME} %{VERSION}-%{RELEASE}\\n"] + PACKAGES,
-                           capture_output=True, text=True)
-        rpm = p.stdout
+    # rpm -q exits with the number of packages that are not installed: keep stdout anyway
+    rpm = subprocess.run(["rpm", "-q", "--qf", "%{NAME} %{VERSION}-%{RELEASE}\\n"] + PACKAGES,
+                         capture_output=True, text=True).stdout
     packages = {}
-    if ok(rpm):
-        for line in rpm.splitlines():
-            parts = line.split()
-            if len(parts) == 2:
-                packages[parts[0]] = parts[1]
+    for line in rpm.splitlines():
+        parts = line.split()
+        if len(parts) == 2:
+            packages[parts[0]] = parts[1]
     return {
         "schema": SCHEMA,
         "os": {k: os_release.get(k) for k in ("ID", "VERSION_ID", "PRETTY_NAME")},
@@ -123,7 +121,8 @@ def alg_name(aliases):
 def collect_openssl():
     if shutil.which("openssl") is None:
         return {"missing": "openssl"}
-    out = {"version": run(["openssl", "version"]).strip()}
+    ver = run(["openssl", "version"])
+    out = {"version": ver.strip() if ok(ver) else ver}
     prov = run(["openssl", "list", "-providers", "-verbose"])
     providers = {}
     if ok(prov):
@@ -174,7 +173,9 @@ def sshd_test_config(tmp):
     """sshd -T as non-root cannot read the 0600/0640 vendor config on TW/SLE 16:
     fall back to the (world-readable) crypto-policies back-end only."""
     hostkey = os.path.join(tmp, "hostkey")
-    subprocess.run(["ssh-keygen", "-q", "-t", "ecdsa", "-b", "256", "-N", "", "-f", hostkey], check=True)
+    res = run(["ssh-keygen", "-q", "-t", "ecdsa", "-b", "256", "-N", "", "-f", hostkey])
+    if not ok(res):
+        return None, res
     if os.geteuid() == 0:
         return ["-h", hostkey], "system"
     cfg = os.path.join(tmp, "sshd_config")
@@ -207,6 +208,9 @@ def collect_ssh():
     if sshd:
         with tempfile.TemporaryDirectory() as tmp:
             extra, source = sshd_test_config(tmp)
+            if extra is None:
+                out["server_effective"] = source  # why ssh-keygen failed
+                return out
             out["server_config_source"] = source
             t = run([sshd, "-T", "-o", "PidFile=none"] + extra)
             srv = {}
@@ -238,7 +242,8 @@ def parse_gnutls_list(text):
 def collect_gnutls():
     if shutil.which("gnutls-cli") is None:
         return {"missing": "gnutls-cli"}
-    out = {"version": run(["gnutls-cli", "--version"]).splitlines()[0]}
+    ver = run(["gnutls-cli", "--version"])
+    out = {"version": ver.splitlines()[0] if ok(ver) and ver.strip() else ver}
     for key, prio in (("system", "@SYSTEM"), ("normal", "NORMAL")):
         res = run(["gnutls-cli", "--priority", prio, "--list"])
         out[key] = parse_gnutls_list(res) if ok(res) else res
@@ -333,8 +338,8 @@ def collect_postfix():
     params = ["tls_eecdh_auto_curves", "tls_ffdhe_auto_groups", "tls_config_file", "tls_config_name",
               "smtpd_tls_eecdh_grade", "smtpd_tls_security_level", "smtp_tls_security_level"]
     out = {}
-    for flag, key in (("-d", "defaults"), ("-h", "effective")):
-        res = run([postconf, flag] + params) if flag == "-d" else run([postconf] + params)
+    for key, cmd in (("defaults", [postconf, "-d"] + params), ("effective", [postconf] + params)):
+        res = run(cmd)
         vals = {}
         if ok(res):
             for line in res.splitlines():
@@ -362,18 +367,24 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("-o", "--output", default="fingerprint.json")
     args = ap.parse_args()
-    fp = {
-        "meta": collect_meta(),
-        "openssl": collect_openssl(),
-        "openssh": collect_ssh(),
-        "gnutls": collect_gnutls(),
-        "gnupg": collect_gnupg(),
-        "proc_crypto": collect_proc_crypto(),
-        "kernel_fips_disabled": collect_kernel_fips_disabled(),
-        "crypto_policies": collect_crypto_policies(),
-        "postfix": collect_postfix(),
-        "stunnel": collect_stunnel(),
+    collectors = {
+        "meta": collect_meta,
+        "openssl": collect_openssl,
+        "openssh": collect_ssh,
+        "gnutls": collect_gnutls,
+        "gnupg": collect_gnupg,
+        "proc_crypto": collect_proc_crypto,
+        "kernel_fips_disabled": collect_kernel_fips_disabled,
+        "crypto_policies": collect_crypto_policies,
+        "postfix": collect_postfix,
+        "stunnel": collect_stunnel,
     }
+    fp = {}
+    for section, collect in collectors.items():
+        try:
+            fp[section] = collect()
+        except Exception as e:  # one broken collector must not lose the others
+            fp[section] = {"error": repr(e)}
     with open(args.output, "w", encoding="utf-8") as f:
         json.dump(fp, f, indent=1, sort_keys=True)
         f.write("\n")
