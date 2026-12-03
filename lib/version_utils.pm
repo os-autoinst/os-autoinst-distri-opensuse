@@ -1089,8 +1089,21 @@ sub has_selinux_by_default {
     return is_tumbleweed || is_sle_micro('5.4+') || is_leap_micro('5.4+') || is_microos || is_sle('16+') || is_leap('16.0+');
 }
 
+=head2 has_selinux
+
+    has_selinux;
+
+Returns true if the system has SELinux enabled, will use C<SECURITY_MAC> variable if defined, otherwise will use
+C<SELINUX> variable or fall back to default value.
+=cut
+
 sub has_selinux {
-    return get_var('SELINUX', has_selinux_by_default);
+    my $security_mac = get_var('SECURITY_MAC');
+    if (defined $security_mac) {
+        return $security_mac eq 'selinux';
+    } else {
+        return get_var('SELINUX', has_selinux_by_default);
+    }
 }
 
 =head2 has_yast_by_default
