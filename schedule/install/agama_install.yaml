@@ -1,6 +1,6 @@
-name:           leap16_agama_install
+name:          agama_install testsuite for openSUSE
 description:    >
-    This is prepare install opensuse-16.0 agama installer
+  Installs a system with interactive or unattended installation; does basic smoke tests for a given installed system
 conditional_schedule:
   opensuse_welcome:
     ARCH:
@@ -10,6 +10,14 @@ conditional_schedule:
         - installation/opensuse_welcome
       ppc64le:
         - installation/opensuse_welcome
+  mandatory_access_control:
+    SECURITY_MAC:
+      '+undefined':
+        - console/check_selinux_fails
+      selinux:
+        - console/check_selinux_fails
+      apparmor:
+        - yam/validate/validate_apparmor
 schedule:
   - installation/bootloader_start
   - installation/agama
