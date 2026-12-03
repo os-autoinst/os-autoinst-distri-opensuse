@@ -501,6 +501,11 @@
       <package>multipath-tools</package>
     </packages>
     % }
+    % if ($check_var->('VERSION', '12-SP3') and $get_var->('FLAVOR') =~ m/TERADATA/) {
+    <remove-packages config:type="list">
+      <package>kdump</package>
+    </remove-packages>
+    % }
   </software>
   <services-manager>
     % if ($check_var->('DESKTOP', 'gnome')) {
