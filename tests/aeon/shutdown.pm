@@ -13,8 +13,7 @@ use utils;
 
 sub run {
     # Open GNOME Shell overview
-    send_key 'super' unless (check_screen 'gnome-shell-overview');
-    assert_screen 'gnome-shell-overview';
+    send_key_until_needlematch('gnome-shell-overview', 'super');
 
     # Initiate shutdown
     type_string 'shutdown';

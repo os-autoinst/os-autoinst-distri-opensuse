@@ -15,10 +15,7 @@ sub run {
     my $encryption_mode = get_var('AEON_ENCRYPTION_MODE', 'low');
 
     # Open GNOME Shell overview
-    unless (check_screen 'gnome-shell-overview') {
-        send_key 'super';
-        assert_screen 'gnome-shell-overview';
-    }
+    send_key_until_needlematch('gnome-shell-overview', 'super');
 
     # Initiate reboot
     type_string 'reboot';

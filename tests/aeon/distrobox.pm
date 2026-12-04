@@ -13,10 +13,7 @@ use utils;
 
 sub run {
     # Open GNOME Shell overview
-    unless (check_screen 'gnome-shell-overview') {
-        send_key 'super';
-        assert_screen 'gnome-shell-overview';
-    }
+    send_key_until_needlematch('gnome-shell-overview', 'super');
 
     # Start GNOME Console
     type_string 'console';
