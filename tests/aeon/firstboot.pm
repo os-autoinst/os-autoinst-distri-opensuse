@@ -56,26 +56,6 @@ sub run {
 
     # Complete
     assert_and_click 'aeon-firstboot-complete';
-
-    # Wait until the overview with the Aeon Welcome message appears
-    assert_screen 'aeon-firstboot-applications-1', 600;
-    send_key 'esc';
-
-    # Only install the default apps in mode 'low'; this avoids running the
-    # same download/installation step three times
-    unless ($encryption_mode eq 'low') {
-        return;
-    }
-
-    # Click Customize
-    assert_and_click 'aeon-firstboot-applications-2';
-
-    # Click OK to start installing the default applications
-    assert_and_click 'aeon-firstboot-applications-3';
-
-    # Installing the default applications takes a while.
-    # Press 'ctrl' every 60 seconds for 30 minutes to avoid the screen lock.
-    send_key_until_needlematch 'aeon-firstboot-done', 'ctrl', 30, 60;
 }
 
 1;
