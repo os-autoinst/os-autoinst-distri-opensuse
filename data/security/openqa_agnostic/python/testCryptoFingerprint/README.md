@@ -1,0 +1,175 @@
+# testCryptoFingerprint
+
+Records the crypto surface of a system and the key exchange that each crypto
+stack negotiates with default settings, so that changes show up as a diff
+instead of needing a hand-maintained list.
+
+| File | Purpose |
+|---|---|
+| `collect.py` | writes `fingerprint.json` (schema below) |
+| `probe_pqc.py` | runs loopback handshakes between stacks, writes `pqc_matrix.json` and `.md` |
+| `gotls.go` | helper for the Go `crypto/tls` probes |
+| `diff.py` | diffs two fingerprints or two matrices, with an approval file |
+| `expected.json` | which pairs must negotiate a post-quantum group, per FIPS mode |
+| `approvals.json` | accepted diff lines |
+| `crypto_fingerprint_test.py` | pytest suite run by `runtest` and by openQA |
+
+Everything is Python 3 stdlib. A missing tool is recorded as `{"missing": ...}`
+and only skips what needs it. A collector that fails is recorded as
+`{"error": ...}`, the other collectors still run, and `test_fingerprint_collected`
+fails.
+
+## Running it
+
+In openQA: `schedule/security/crypto_fingerprint.yaml` runs
+`security/oqa_agnostic/crypto_fingerprint` with FIPS off. With
+`FIPS_ENABLED=1` (exactly `1`: other values schedule nothing), it then enables
+FIPS kernel mode with `fips/fips_setup` and runs it again, and the second run
+diffs against the first. Results are stored in
+`/var/lib/crypto-fingerprint/<fips mode>/` and uploaded as `fips_off_*.json`
+and `fips_kernel_*.json`.
+
+The job must boot an image installed without FIPS, and must not set
+`FIPS_INSTALLATION`, which makes `fips/fips_setup` only check FIPS. On a FIPS
+image `fips/fips_setup` does nothing, both runs have FIPS on, and the module
+fails because there is no FIPS-off snapshot. `FIPS_ENV_MODE=1` makes the second
+run use FIPS env mode (`fips_env_*.json`), but `expected.json` has no section
+for env mode yet: add one from a verification run before scheduling it, or
+`test_expectations_defined` fails. Without `FIPS_ENABLED` (Tumbleweed, where
+FIPS is not supported) only the FIPS-off run happens.
+
+The FIPS mode is defined once, by `fips_mode()` in `collect.py`: kernel when
+`/proc/sys/crypto/fips_enabled` is 1, env when one of the `FIPS_ENV_VARS` is
+set, off otherwise. The test suite and `probe_pqc.py` import it, and the openQA
+module names its results after `python3 -I collect.py --print-mode`.
+
+Standalone, as root, with the agnosticTestRunner layout (`../lib/helper.sh`):
+
+    ./runtest
+
+Or the tools directly, also as a normal user:
+
+    python3 -I collect.py -o fp.json
+    python3 -I probe_pqc.py -o pqc.json --md pqc.md   # isolates itself in a private netns
+    python3 -I diff.py old.json new.json --approved approvals.json --scope 16.0-vs-16.1
+
+`probe_pqc.py` moves into a private user and network namespace that only has
+`lo`, so its servers cannot be reached from outside. The SSH probes run before
+that, because ssh rejects root-owned configs that appear as `nobody` inside the
+namespace. Pass `--no-netns` in containers and test VMs. The test suite does:
+an openQA SUT is a disposable VM behind QEMU user networking, so nothing from
+outside reaches its loopback servers anyway.
+
+## Fingerprint schema (v1)
+
+Top-level keys of `fingerprint.json`; every list is sorted unless noted.
+
+| Key | Content |
+|---|---|
+| `meta` | `schema`, `os`, `kernel`, `arch`, `fips` (`mode`: off/env/kernel, `kernel_fips_enabled`, `cmdline_fips`, `env`), `packages` (name: version-release) |
+| `openssl` | `providers` (name, status); `algorithms.<category>` (available from any provider) and `algorithms_by_provider.<category>.<provider>` for digest, cipher, kdf, mac, public-key, kem, signature, key-exchange, asymcipher; `tls13_groups`, `tls12_groups` (implemented groups, in OpenSSL order), `tls_signature_algorithms` |
+| `openssh` | `supported` (`ssh -Q` kex, cipher, mac, key, sig), `client_effective` and `server_effective` (`ssh -G` / `sshd -T`, preference order kept), `server_config_source` |
+| `gnutls` | `system` and `normal` (`gnutls-cli --priority @SYSTEM` / `NORMAL --list`, preference order kept), `all` (`gnutls-cli --list`) |
+| `gnupg` | `pubkey`, `cipher`, `hash`, `aead`, `compression` from `gpg --version` |
+| `proc_crypto` | `"<name> [<driver>]"`: every `/proc/crypto` field except `refcnt` |
+| `kernel_fips_disabled` | algorithms the kernel log reports as `is disabled due to FIPS` |
+| `crypto_policies` | `policy`, `backends.<file>` (`target`, `sha256`, non-comment `lines`) |
+| `postfix` | `defaults` (`postconf -d`) and `effective` TLS group parameters |
+| `stunnel` | `curves`, `ciphers`, ... from `stunnel -version` (declared defaults) |
+
+A section that could not be collected holds `{"missing": "<cmd>"}`,
+`{"rc": N, ...}` or `{"timeout": ...}` instead.
+
+`diff.py` ignores version-only fields (`meta.packages`, `*.version`, back-end
+hashes, `/proc/crypto` priorities) and `openssl.algorithms_by_provider` (in
+FIPS mode every algorithm moves from the default to the fips provider),
+compares lists as sets, and reports order
+changes only for lists where order is the preference (`*_effective`,
+`gnutls.system`, `gnutls.normal`).
+
+## PQC matrix
+
+`probe_pqc.py` records one result per client/server pair: `proto`, `client`,
+`server`, `observer`, `negotiated`, `pqc`, and on failure a `raw_tail`.
+
+- **TLS clients** connect to `openssl s_server -trace`. The ServerHello
+  key_share is the negotiated group, and the ClientHello part gives the key
+  shares the client offered (`detail`). The ServerHello is sent before the
+  client checks the certificate, so self-signed certificates are fine.
+- **TLS servers** are probed with `openssl s_client -trace`.
+- **SSH clients** connect to a one-shot `sshd -d` with every authentication
+  method disabled, and sshd logs `kex: algorithm: ...`.
+- **Control rows** (`[no system policy]`, `[-F none: upstream defaults]`)
+  show the upstream default without crypto-policies.
+
+`expected.json` lists, per FIPS mode, the pairs that must negotiate a
+post-quantum group. `known_gaps` maps a pair to `{VERSION_ID prefix or "*":
+reason}` and turns the failure into an xfail. Pairs that are not listed are
+only recorded. A FIPS mode without a section fails `test_expectations_defined`,
+and its pairs are skipped. A known gap whose pair negotiates PQC passes and is
+written to `known_gaps_fixed.txt`, which openQA shows as "Gap fixed": remove
+the gap from `expected.json`. It does not fail, so that the update with the fix
+does not turn red. `test_pair_names` fails on a pair name that `PAIRS` does not
+list, and `test_probed_pairs_listed` on a probed pair that it does not list.
+
+A probe that fails (no negotiated group) fails the test, unless its output
+matches a `known_probe_failures` entry (`pair: [{match: regex, reason}]`):
+then it is an xfail. Match on the exact error message, so that other failures
+of the same pair still fail.
+
+## Approvals
+
+`approvals.json` is a list of objects:
+
+    {"scope": "fips_off-vs-fips_*", "path": "openssl.algorithms.kem",
+     "op": "-", "value": ["X25519", "X448"], "reason": "not FIPS approved", "ref": "bsc#..."}
+
+`scope`, `path` and `value` are fnmatch patterns (case-sensitive), and `path`
+and `value` can also be lists of patterns. `op` is `+`, `-`, `~` or `*`
+(default). An approval applies when the `--scope` of the diff matches its
+scope. The test uses `fips_off-vs-fips_kernel` and `fips_off-vs-fips_env`, so
+kernel-only approvals (`proc_crypto`, `kernel_fips_disabled`) use the first
+and library approvals use `fips_off-vs-fips_*`. A `/proc/crypto` path contains
+the driver in brackets, which fnmatch reads as a character class: match it
+with `*` (`proc_crypto.stdrng *.selftest`).
+
+The `/proc/crypto` drivers and cryptd instances depend on the CPU, so their
+changes are approved as a whole, in kernel mode only. `test_kernel_algorithms_kept`
+checks the algorithm names instead: one that disappears in kernel mode must be
+listed in `kernel_fips_disabled` (an internal `__name` counts as `name`).
+
+An approved line is no longer reported; `--all` shows it with the reason, and
+the test uploads that output as `fips_diff.txt`. Known bugs and open questions
+are approved with their `ref`. An approval with a `ref` that matches nothing in
+its scope is reported as `! unused approval [ref]: ...`: the bug may be fixed,
+or the approval no longer matches. The note does not fail the test. Approve a
+whole subtree (`crypto_policies.*`) only when its effect is checked elsewhere.
+
+`diff.py` also diffs two `pqc_matrix.json` files, pair by pair
+(`pqc.pairs.<pair>`). The test does not use that; it is for comparisons
+outside openQA, such as the 16.0 and 16.1 matrices of two jobs.
+
+## Adding a collector
+
+1. Write a `collect_<name>()` function in `collect.py` that returns a dict.
+   Use `run()` for commands: it returns the output, or a dict that says why
+   the command could not run.
+2. Return capabilities, not versions: put versions in `meta.packages` (add the
+   package to `PACKAGES`). Sort lists unless the order is a preference.
+3. Add it to the dict in `main()` and describe it in the schema table above.
+4. If the order matters, add its path to `ORDERED` in `diff.py`; if a field
+   changes on every run, add it to `IGNORE`.
+
+## Adding a probe
+
+1. Add a method to `Probe` in `probe_pqc.py`. For a TLS client, call
+   `self.tls_vs_openssl_server("<client name>", lambda port: [cmd...])`; for a
+   TLS server, start it with `Server(...)` and call
+   `self.tls_openssl_client_vs("<server name>", port)`. Anything else calls
+   `self.record(...)` with the negotiated group.
+2. Add the method to `steps` in `main()`, the pair key
+   (`"<proto>: <client> -> <server>"`) to `PAIRS` in
+   `crypto_fingerprint_test.py`, and to `expect_pqc` in `expected.json` if it
+   must be post-quantum.
+3. If the probe needs a package, install it (optionally) in
+   `tests/security/oqa_agnostic/crypto_fingerprint.pm`.
