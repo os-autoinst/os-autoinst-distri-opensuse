@@ -208,6 +208,14 @@ subtest 'has_selinux' => sub {
     ok has_selinux, "check has_selinux for Tumbleweed with SELINUX=1";
     set_var('SELINUX', '0');
     ok !has_selinux, "check !has_selinux for Tumbleweed with SELINUX=0";
+
+    set_var('SELINUX', '1');
+    set_var('SECURITY_MAC', 'apparmor');
+    ok !has_selinux, "check !has_selinux for Tumbleweed with SECURITY_MAC=apparmor";
+
+    set_var('SECURITY_MAC', 'selinux');
+    ok has_selinux, "check has_selinux for Tumbleweed with SECURITY_MAC=selinux";
+
 };
 
 subtest 'has_yast_by_default' => sub {
