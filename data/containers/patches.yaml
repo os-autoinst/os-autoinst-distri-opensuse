@@ -50,13 +50,10 @@ buildx:
 compose:
   # https://github.com/docker/compose/pull/13214 - test: Set stop_signal to SIGTERM
   # https://github.com/docker/compose/pull/13564 - test: fix pull failure assertion for Docker v29
-  # https://github.com/docker/compose/pull/14524 - e2e: forward Docker TLS environment variables to the tests
   13214:
     max: "2.39.4"
   13564:
     max: "5.8.0"
-  14524:
-    min: "5.8.0"
 
 conmon:
   # https://github.com/containers/conmon/pull/579 is needed to enable tests
@@ -65,11 +62,7 @@ conmon:
 
 containerd:
   # https://github.com/containerd/containerd/pull/13149 - Skip TestExportAndImportMultiLayer on s390x
-  # https://github.com/containerd/containerd/pull/13151 - Skip more tests on s390x
   13149:
-    max: "2.4.0"
-  13151:
-    min: "2.0.0"
     max: "2.4.0"
 
 docker-py:
