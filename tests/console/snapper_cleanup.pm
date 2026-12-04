@@ -8,8 +8,8 @@
 # - In case of upgrade or BOOT_TO_SNAPSHOT not set
 #   - Run snapper setup-quota
 #   - snapper set-config NUMBER_LIMIT_IMPORTANT=4-10 SPACE_LIMIT=0.5
-# - Get initial cfg and save initial NUMBER_LIMIT, NUMBER_MIN_AGE and SPACE_LIMIT settings for later restore
-# - Remove non-important number snapshots so the test starts from a known state
+# - Get initial cfg and save initial NUMBER_LIMIT, NUMBER_LIMIT_IMPORTANT, NUMBER_MIN_AGE and SPACE_LIMIT settings for later restore
+# - Remove number snapshots so the test starts from a known state
 # - Set NUMBER_LIMIT to one iteration of pre/post pairs and SPACE_LIMIT a
 #   little above the current qgroup usage
 # - Create pre/post pairs that keep a scratch file of exclusive space each and
@@ -101,27 +101,29 @@ sub run {
         assert_script_run "snapper set-config NUMBER_LIMIT_IMPORTANT=4-10 SPACE_LIMIT=0.5";
     }
 
-    my ($number_limit_pre, $number_min_age_pre, $space_limit_pre);
+    my ($number_limit_pre, $number_limit_important_pre, $number_min_age_pre, $space_limit_pre);
 
-    # get initial cfg and save initial NUMBER_LIMIT, NUMBER_MIN_AGE and SPACE_LIMIT settings for later restore
+    # get initial cfg and save initial NUMBER_LIMIT, NUMBER_LIMIT_IMPORTANT, NUMBER_MIN_AGE and SPACE_LIMIT settings for later restore
     assert_script_run("snapper get-config");
     # Read the config file, the get-config table layout differs between snapper versions
-    foreach (split /\n/, script_output('grep -E "^(NUMBER_LIMIT|NUMBER_MIN_AGE|SPACE_LIMIT)=" /etc/snapper/configs/root')) {
+    foreach (split /\n/, script_output('grep -E "^(NUMBER_LIMIT|NUMBER_LIMIT_IMPORTANT|NUMBER_MIN_AGE|SPACE_LIMIT)=" /etc/snapper/configs/root')) {
         $number_limit_pre = $1 if (m/^NUMBER_LIMIT="?([-\d]+)"?\s*$/);
+        $number_limit_important_pre = $1 if (m/^NUMBER_LIMIT_IMPORTANT="?([-\d]+)"?\s*$/);
         $number_min_age_pre = $1 if (m/^NUMBER_MIN_AGE="?(\d+)"?\s*$/);
         $space_limit_pre = $1 if (m/^SPACE_LIMIT="?([^"\s]+)"?\s*$/);
     }
     die 'Could not read NUMBER_LIMIT, NUMBER_MIN_AGE and SPACE_LIMIT from /etc/snapper/configs/root'
       unless defined $number_limit_pre && defined $number_min_age_pre && defined $space_limit_pre;
     $self->{config_restore} = "NUMBER_LIMIT=$number_limit_pre NUMBER_MIN_AGE=$number_min_age_pre SPACE_LIMIT=$space_limit_pre";
+    $self->{config_restore} .= " NUMBER_LIMIT_IMPORTANT=$number_limit_important_pre" if defined $number_limit_important_pre;
     assert_script_run("snapper list");    # get initial list of snap's
 
-    # Start without non-important number snapshots, the end of the test removes them anyway.
+    # Start without number snapshots, the end of the test removes them anyway.
     # The cleanup with a NUMBER_LIMIT range is quota aware and adds all
     # snapshots with a cleanup algorithm to the snapper qgroup, which the
     # test then measures.
-    assert_script_run("snapper set-config NUMBER_LIMIT=0 NUMBER_MIN_AGE=0 && snapper cleanup number && "
-          . "snapper set-config NUMBER_LIMIT=2-$number_limit_upper && snapper cleanup number && rm -rf $scratch_dir && mkdir $scratch_dir", 300);
+    assert_script_run("snapper set-config NUMBER_LIMIT=0 NUMBER_LIMIT_IMPORTANT=0 NUMBER_MIN_AGE=0 && snapper cleanup number && "
+          . "snapper set-config NUMBER_LIMIT=2-$number_limit_upper NUMBER_LIMIT_IMPORTANT=0 && snapper cleanup number && rm -rf $scratch_dir && mkdir $scratch_dir", 300);
     my ($scratch_subvol, $root_subvol) = split /\s+/, script_output("btrfs inspect-internal rootid $scratch_dir; btrfs inspect-internal rootid /");
     die "$scratch_dir is in subvolume $scratch_subvol, not in the snapshotted subvolume $root_subvol" unless $scratch_subvol eq $root_subvol;
 
@@ -145,7 +147,7 @@ sub run {
     die 'SPACE_LIMIT never made snapper cleanup remove a snapshot' unless $self->{space_cleanups} || $self->{softfailed};
 
     # tidy up and restore default settings
-    assert_script_run("snapper set-config NUMBER_LIMIT=0; snapper cleanup number; rm -rfv $scratch_dir", 300);
+    assert_script_run("snapper set-config NUMBER_LIMIT=0 NUMBER_LIMIT_IMPORTANT=0; snapper cleanup number; rm -rfv $scratch_dir", 300);
     assert_script_run("snapper set-config $self->{config_restore}");
     assert_script_run("snapper get-config");    # final report
         # command 'snapper ls' runs timeout or it stucks because of display used space, so we have to disable it on tumbleweed, see poo#122557
@@ -171,7 +173,7 @@ sub restore_snapper_state {
     my @commands = (
         # A timed out 'snapper create' or 'dd' may still run on the serial terminal
         q{pkill -x snapper; pkill -x dd; timeout 60 sh -c 'while pgrep -x "snapper|dd" >/dev/null; do sleep 1; done'},
-        "snapper set-config NUMBER_LIMIT=0; snapper cleanup number; rm -rfv $scratch_dir",
+        "snapper set-config NUMBER_LIMIT=0 NUMBER_LIMIT_IMPORTANT=0; snapper cleanup number; rm -rfv $scratch_dir",
         "snapper set-config $self->{config_restore}",
     );
     for my $cmd (@commands) {
