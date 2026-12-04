@@ -83,6 +83,7 @@
       <li><a href="#is_quarterly_iso">is_quarterly_iso</a></li>
       <li><a href="#get_version_id">get_version_id</a></li>
       <li><a href="#has_selinux_by_default">has_selinux_by_default</a></li>
+      <li><a href="#has_selinux">has_selinux</a></li>
       <li><a href="#has_yast_by_default">has_yast_by_default</a></li>
       <li><a href="#has_yast">has_yast</a></li>
       <li><a href="#is_agama">is_agama</a></li>
@@ -412,6 +413,12 @@
 <h2 id="has_selinux_by_default">has_selinux_by_default</h2>
 
 <p>Returns true if the distro has SELinux as default MAC</p>
+
+<h2 id="has_selinux">has_selinux</h2>
+
+<pre><code>has_selinux;</code></pre>
+
+<p>Returns true if the system has SELinux enabled, will use <code>SECURITY_MAC</code> variable if defined, otherwise will use <code>SELINUX</code> variable or fall back to default value.</p>
 
 <h2 id="has_yast_by_default">has_yast_by_default</h2>
 
