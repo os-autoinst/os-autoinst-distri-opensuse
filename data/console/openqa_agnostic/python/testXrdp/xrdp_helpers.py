@@ -23,6 +23,9 @@ CHKPRIV = Path('/usr/share/xrdp/xrdp-chkpriv')
 TEST_USER = 'rdptest'
 HOST = '127.0.0.1'
 PORT = 3389
+# The X server the clients run on. FreeRDP 2's X11 client opens the
+# display before it parses its options, so /version and /help need it too.
+XVFB = ['xvfb-run', '-a', '-s', '-screen 0 1024x768x24']
 
 
 def run(cmd, input_text=None, timeout=60):
@@ -74,13 +77,13 @@ def freerdp_binary():
 
 
 def freerdp_major(binary):
-    result = run([binary, '/version'], timeout=20)
+    result = run(XVFB + [binary, '/version'], timeout=20)
     match = re.search(r'version\s+(\d+)\.', result.stdout or '')
     return int(match.group(1)) if match else 0
 
 
 def supports_option(binary, option):
-    result = run([binary, '/help'], timeout=20)
+    result = run(XVFB + [binary, '/help'], timeout=20)
     return option in (result.stdout or '')
 
 
@@ -253,7 +256,7 @@ def client_command(binary, major, password, args_from=False):
 
 def start_client(binary, major, password, args_from=False):
     argv, stdin_text = client_command(binary, major, password, args_from)
-    cmd = ['xvfb-run', '-a', '-s', '-screen 0 1024x768x24'] + argv
+    cmd = XVFB + argv
     output = tempfile.TemporaryFile()
     proc = subprocess.Popen(
         cmd,
@@ -314,9 +317,10 @@ class RdpEnv(object):
         self.password = secrets.token_urlsafe(18)
         self.backup_dir = Path('/var/lib/xrdp-agnostic-backup')
         self.freerdp = freerdp_binary()
-        self.major = freerdp_major(self.freerdp) if self.freerdp else 0
+        probe = self.freerdp and which('xvfb-run')
+        self.major = freerdp_major(self.freerdp) if probe else 0
         self.xrdp_version = rpm_version('xrdp') or ''
-        self.args_from = supports_option(self.freerdp, 'args-from') if self.freerdp else False
+        self.args_from = supports_option(self.freerdp, 'args-from') if probe else False
         self.was_active = False
         self.user_created = False
         self.setup_done = False
