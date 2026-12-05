@@ -4,7 +4,7 @@
 # test: nginx web server SSL post-quantum cryptography test using ML-DSA signature and ML-KEM key exchange algorithms
 # desc: Verifies that ML-DSA & ML-KEM post-quantum algorithms work through the nginx web server
 # steps:
-# - 1. Setup nginx
+# - 1. Setup nginx:
 #   - set up an nginx SSL virtual host that enforces TLS v1.3 and the 3 ML-KEM key exchange algorithms
 #     (see provided pqc-ssl.conf)
 #   - write a test page to the nginx document root
@@ -16,7 +16,8 @@
 #   - verify peer signature is the expected ML-DSA variant
 #   - fetch the test page with curl through TLS v1.3 connection, using the 3 ML-KEM algorithms
 #
-# Remark: SLH_DSA_* post-quantum signature algorithms do not work with TLS v1.3 because none of the SLH-DSA
+# Remark: >
+#         SLH_DSA_* post-quantum signature algorithms do not work with TLS v1.3 because none of the SLH-DSA
 #         variants are registered as TLS-SIGALGS (can be checked using openssl list -tls-signature-algorithms).
 #         Hence SLH_DSA_* algorithms cannot be tested at this time.
 #         See OpenSSL feature request: https://github.com/openssl/openssl/issues/28026
