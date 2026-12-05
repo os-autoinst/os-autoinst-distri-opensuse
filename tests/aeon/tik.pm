@@ -11,6 +11,8 @@ use Mojo::Base 'basetest';
 use testapi;
 
 sub run {
+    my $encryption_mode = get_var('AEON_ENCRYPTION_MODE', 'low');
+
     # Use the common password as passphrase
     my $encryption_passphrase = $testapi::password;
 
@@ -23,9 +25,8 @@ sub run {
     # press "Install Now"
     assert_and_click 'tik-welcome-2';
 
-    # ignore warning about tpm
-    assert_screen 'tik-warning-no-tpm';
-    send_key 'ret';
+    # select encryption mode
+    assert_and_click('tik-select-encryption-mode', point_id => $encryption_mode);
 
     # confirm disk erasure
     assert_and_click 'tik-confirm-erase-disk';
@@ -33,22 +34,24 @@ sub run {
     # deploy
     assert_screen 'tik-deploying-image';
 
-    # give the deployment some time, wait for the encryption info screen
-    assert_screen 'tik-set-encryption-passphrase-1', 600;
-    send_key 'ret';
+    # setup passphrase in medium encryption mode
+    if ($encryption_mode eq 'medium') {
+        assert_screen 'tik-set-encryption-passphrase-1', 600;
+        send_key 'ret';
 
-    # input a passphrase
-    assert_screen 'tik-set-encryption-passphrase-2';
-    type_string $encryption_passphrase;
-    send_key 'ret';
-    assert_screen 'tik-set-encryption-passphrase-3';
+        # input a passphrase
+        assert_screen 'tik-set-encryption-passphrase-2';
+        type_string $encryption_passphrase;
+        send_key 'ret';
+        assert_screen 'tik-set-encryption-passphrase-3';
 
-    # repeat the passphrase
-    type_string $encryption_passphrase;
-    send_key 'ret';
+        # repeat the passphrase
+        type_string $encryption_passphrase;
+        send_key 'ret';
+    }
 
     # confirm the encryption recovery key
-    assert_screen 'tik-encryption-recovery-key';
+    assert_screen 'tik-encryption-recovery-key', 600;
     send_key 'ret';
 
     # confirm reboot
