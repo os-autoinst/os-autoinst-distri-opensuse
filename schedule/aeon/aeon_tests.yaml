@@ -1,20 +1,24 @@
 name: aeon_tests
 description: >
-    Maintainer: jwharmannij@gmail.com
-    Test Aeon Desktop installation and basic functionality
+  Maintainer: jwharmannij@gmail.com
+  Test Aeon Desktop installation and basic functionality
 conditional_schedule:
   firstboot_apps:
     AEON_ENCRYPTION_MODE:
       low:
         - aeon/firstboot_apps
+      +undefined:
+        - aeon/firstboot_apps
   distrobox:
     AEON_ENCRYPTION_MODE:
       low:
         - aeon/distrobox
+      +undefined:
+        - aeon/distrobox
 schedule:
-    - aeon/tik
-    - aeon/firstboot
-    - '{{firstboot_apps}}'
-    - aeon/reboot
-    - '{{distrobox}}'
-    - aeon/shutdown
+  - aeon/tik
+  - aeon/firstboot
+  - '{{firstboot_apps}}'
+  - aeon/reboot
+  - '{{distrobox}}'
+  - aeon/shutdown
