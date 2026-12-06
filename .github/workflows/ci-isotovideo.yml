@@ -2,10 +2,15 @@
 name: isotovideo
 # yamllint disable-line rule:truthy
 on: [push, pull_request]
+
+permissions: {}
+
 jobs:
   test:
     runs-on: ubuntu-latest
     name: "CI: Running isotovideo test"
+    permissions:
+      contents: read
     steps:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v6
     - name: Run isotovideo tests

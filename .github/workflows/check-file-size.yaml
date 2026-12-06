@@ -2,6 +2,9 @@
 name: Check file size
 # yamllint disable-line rule:truthy
 on: [push, pull_request]
+
+permissions: {}
+
 jobs:
   check-file-size:
     runs-on: ubuntu-latest
