@@ -19,14 +19,21 @@ sub run {
 
     if (script_run('command -v update-alternatives')) {
         record_info('Skipped', 'update-alternatives is not installed');
-        return;
+        assert_script_run(": > $broken");
+    } else {
+        assert_script_run('update-alternatives --version');
+        assert_script_run('update-alternatives --get-selections');
+
+        # find broken links in /etc/alternatives
+        script_output("find /etc/alternatives -xtype l | tee $broken");
     }
 
-    assert_script_run('update-alternatives --version');
-    assert_script_run('update-alternatives --get-selections');
-
-    # find broken links in /etc/alternatives
-    script_output("find /etc/alternatives -xtype l | tee $broken");
+    # programs switched through libalternatives (alts) whose target doesn't resolve
+    if (script_run('command -v alts') == 0) {
+        # for the log only: alts -l exits 1 on warnings, such as Tumbleweed's vim gives
+        script_run('alts -l');
+        script_output("for p in \$(ls /usr/share/libalternatives); do test -x \"\$(alts -t \$p)\" || echo /usr/bin/\$p; done | tee -a $broken");
+    }
     if (script_run("test -s $broken") == 0) {
         shift->result('fail');
     }
