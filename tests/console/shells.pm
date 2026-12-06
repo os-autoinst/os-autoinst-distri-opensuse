@@ -23,7 +23,7 @@ use testapi qw(is_serial_terminal :DEFAULT);
 use Utils::Architectures;
 use package_utils 'install_package';
 use serial_terminal qw(select_user_serial_terminal select_serial_terminal);
-use version_utils qw(is_leap is_sle);
+use version_utils qw(is_leap);
 
 sub run() {
     select_serial_terminal();
@@ -35,7 +35,7 @@ sub run() {
     assert_script_run 'ksh -c "print hello" | grep hello' unless (is_leap('15.0+') and is_aarch64);
     assert_script_run 'tcsh -c "printf \'hello\n\'" | grep hello';
     assert_script_run 'csh -c "printf \'hello\n\'" | grep hello';
-    assert_script_run 'zsh -c "echo hello" | grep hello' unless (is_sle("16+"));
+    assert_script_run 'zsh -c "echo hello" | grep hello';
     assert_script_run 'sh -c "echo hello" | grep hello';
     tcsh_extra_tests();
 }
