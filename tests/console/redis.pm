@@ -113,7 +113,7 @@ sub upload_redis_logs {
     record_info("Upload logs for " . $args{redis_version});
     foreach my $role (values %ROLES) {
         my $logfile = $logfile_locations{$args{redis_version}}{$role};
-        upload_logs($logfile) if -e $logfile;
+        upload_logs($logfile) if script_run("test -e $logfile") == 0;
     }
 }
 
