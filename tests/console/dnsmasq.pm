@@ -40,11 +40,12 @@ sub run {
         'scc.suse.com' => 'status: NOERROR'
     );
 
+    # outside the loop, which redo restarts
+    my $count = 1;
     while (my ($query, $output) = each %records) {
         my $dig = script_output("dig \@127.0.0.1 $query");
         if ($dig !~ m/$output/) {
             # retry when query failed
-            my $count = 1;
             if ($dig =~ m/status: SERVFAIL/) {
                 die "query: $query returned status: SERVFAIL after ${count}th attempt" if $count > 19;
                 $count++;
@@ -54,6 +55,7 @@ sub run {
             }
             die "expected output not foud. query: $query, expected match: $output";
         }
+        $count = 1;
     }
 }
 
