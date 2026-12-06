@@ -1,10 +1,16 @@
 ---
 # yamllint disable-line rule:truthy
 on: [pull_request_target]
+
+permissions: {}
+
 jobs:
   checklist_job:
     runs-on: ubuntu-latest
     name: Checklist job
+    permissions:
+      contents: read
+      pull-requests: write
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v6
