@@ -21,7 +21,7 @@ use version_utils qw(is_sle is_tumbleweed);
 use package_utils qw(install_package uninstall_package);
 
 # https://jira.suse.com/browse/PED-11976
-my @redis_versions = is_sle('=15-SP7') ? ("valkey-compat-redis") : ("redis");
+my @redis_versions = is_sle('>=15-SP7') ? ("valkey-compat-redis") : ("redis");
 push(@redis_versions, 'redis7') unless is_sle('<=15-sp4') || is_sle('>15-sp6') || is_tumbleweed;
 my %ROLES = (
     MASTER => 'MASTER',
