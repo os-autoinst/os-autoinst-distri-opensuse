@@ -23,6 +23,7 @@ conditional_schedule:
         - console/python_pycairo
         - console/django
         - '{{python_liblouis}}'
+        - console/oqa_agnostic/python3_libnbd_agnostic
   version_specific:
     VERSION:
       15-SP7:
@@ -37,6 +38,7 @@ conditional_schedule:
         - console/python_pycairo
         - console/django
         - '{{python_liblouis}}'
+        - console/oqa_agnostic/python3_libnbd_agnostic
       15-SP6:
         - console/python3_new_version_check
         - console/python3_setuptools

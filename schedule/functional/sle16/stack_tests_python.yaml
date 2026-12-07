@@ -12,4 +12,5 @@ schedule:
   - console/python3_websocket_client
   - console/python_flake8
   - console/python_pycairo
+  - console/oqa_agnostic/python3_libnbd_agnostic
   - console/python_scientific

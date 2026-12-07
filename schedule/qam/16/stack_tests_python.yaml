@@ -15,4 +15,5 @@ schedule:
   - console/python_pycairo
   - console/python_liblouis
   - console/django
+  - console/oqa_agnostic/python3_libnbd_agnostic
   - console/python_scientific
