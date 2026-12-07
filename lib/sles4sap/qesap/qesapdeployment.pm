@@ -55,6 +55,7 @@ my @log_files = ();
 use constant QESAPDEPLOY_PREFIX => 'qesapdep';
 
 use constant QESAPDEPLOY_PY_DEFAULT_VER => '3.11';
+use constant QESAPDEPLOY_DEFAULT_DIR => '/root/qe-sap-deployment';
 use constant QESAP_CACHE_ROOT => '/root/qesap_cache';
 
 our @EXPORT = qw(
@@ -138,7 +139,7 @@ sub qesap_resolve_install_version {
     Returns the effective deployment code directory. When QESAP_INSTALL_VERSION
     names a release with a complete folder under QESAP_CACHE_ROOT,
     that cached folder is returned;
-    otherwise the value of QESAP_DEPLOYMENT_DIR (default /root/qe-sap-deployment).
+    otherwise the default deployment folder QESAPDEPLOY_DEFAULT_DIR (/root/qe-sap-deployment).
 
 =over
 
@@ -162,7 +163,7 @@ sub _qesap_deployment_dir {
         my $dir = QESAP_CACHE_ROOT . "/$version/qe-sap-deployment";
         return $dir if script_run("test -d '$dir/terraform'") == 0;
     }
-    return get_var('QESAP_DEPLOYMENT_DIR', '/root/qe-sap-deployment');
+    return QESAPDEPLOY_DEFAULT_DIR;
 }
 
 =head3 _qesap_get_paths
@@ -175,7 +176,7 @@ sub _qesap_deployment_dir {
 
 =item B<DEPLOYMENT_DIR> - optional override for deployment_dir (and the default
 derived terraform_dir). When omitted, _qesap_deployment_dir() is used, which
-prefers a complete cache folder over QESAP_DEPLOYMENT_DIR.
+prefers a complete cache folder over the default deployment folder.
 
 =item B<QESAP_RELEASE> - optional resolved qe-sap-deployment release (e.g. 2.6.15), or undef to skip the
 cache lookup entirely. Forwarded to _qesap_deployment_dir(). When omitted,
@@ -580,7 +581,9 @@ when not set, undef or empty, the repository is cloned from a branch instead.
 It is also forwarded to _qesap_get_paths() for the cache lookup.
 
 =item B<DEPLOYMENT_DIR> - optional target directory for the code. When omitted,
-the openQA variable QESAP_DEPLOYMENT_DIR is used as before.
+_qesap_deployment_dir() decides: the cached release folder on a hit,
+QESAPDEPLOY_DEFAULT_DIR otherwise. Paths pointing into the qesap cache are
+refused: the cache root and a version folder.
 
 =back
 =cut
@@ -593,15 +596,23 @@ sub _qesap_get_deployment_code {
     die "Missing mandatory terraform_dir from _qesap_get_paths()" unless $paths{'terraform_dir'};
     die "Missing mandatory deployment_dir from _qesap_get_paths()" unless ($paths{'deployment_dir'} && $paths{'deployment_dir'} =~ /\S/);
 
-    # deployment_dir get its value from QESAP_DEPLOYMENT_DIR, can be configured with arbitrary strings.
-    # This guard ensures that a typo or misconfiguration like QESAP_DEPLOYMENT_DIR=/ or /root will die
-    #  before running rm -rf.
+    # deployment_dir is either the fixed default folder, a cached release folder,
+    # or an explicit argument (the producer). The checks below ensure that a
+    # pathological value dies before running rm -rf.
     my $clean_deployment_dir = $paths{deployment_dir};
     $clean_deployment_dir =~ s/^\s+|\s+$//g;
     $clean_deployment_dir =~ s{/{2,}}{/}g;
     $clean_deployment_dir =~ s{/+$}{};
     $clean_deployment_dir = '/' if $clean_deployment_dir eq '';
     die "deployment_dir cannot be '/' or '/root': '$paths{deployment_dir}'" if ($clean_deployment_dir eq '/' || $clean_deployment_dir eq '/root');
+
+    # Never delete the cache root itself or a whole version folder. Paths inside
+    # a version folder are allowed: the producer bakes there, and deleting cached
+    # code on a consumer miss lands on the job's disposable overlay.
+    my $cache_root = QESAP_CACHE_ROOT;
+    my $refuse_delete = $clean_deployment_dir eq $cache_root
+      || $clean_deployment_dir =~ m{^\Q$cache_root\E/[^/]+$};
+    die "refusing to delete qesap cache content: '$paths{deployment_dir}'" if $refuse_delete;
 
     record_info('QESAP repo', 'Preparing qe-sap-deployment repository');
 

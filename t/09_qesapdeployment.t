@@ -129,30 +129,25 @@ subtest '[qesap_ansible_cmd] venv is a sibling of the deployment folder' => sub 
 
     my @cases = (
         {name => 'default deployment folder',
-            release => undef, deployment_dir => undef, cache_probe_ret => 1,
+            release => undef, cache_probe_ret => 1,
             expected => '/root/exec_venv'},
         {name => 'cached release baked with its own venv',
-            release => '2.6.15', deployment_dir => undef, cache_probe_ret => 0,
+            release => '2.6.15', cache_probe_ret => 0,
             expected => '/root/qesap_cache/2.6.15/exec_venv'},
         {name => 'cache miss falls back to the default folder',
-            release => '2.6.15', deployment_dir => undef, cache_probe_ret => 1,
+            release => '2.6.15', cache_probe_ret => 1,
             expected => '/root/exec_venv'},
-        {name => 'custom deployment folder keeps the sibling rule',
-            release => undef, deployment_dir => '/some/where/my-branch', cache_probe_ret => 1,
-            expected => '/some/where/exec_venv'},
     );
 
     set_var('QESAP_INSTALL_VERSION', undef);
     my $i = 0;
     foreach my $case (@cases) {
-        set_var('QESAP_DEPLOYMENT_DIR', $case->{deployment_dir});
         $cache_probe_ret = $case->{cache_probe_ret};
         qesap_ansible_cmd(provider => 'AZURE', cmd => 'uptime', qesap_release => $case->{release});
         is scalar @venvs, $i + 1, "$case->{name}: one venv command executed";
         is $venvs[$i], $case->{expected}, $case->{name};
         $i++;
     }
-    set_var('QESAP_DEPLOYMENT_DIR', undef);
 };
 
 subtest '[qesap_ansible_cmd] forwards qesap_release to the inventory' => sub {
@@ -239,11 +234,9 @@ subtest '[qesap_prepare_env] deployment code from default github' => sub {
 subtest '[qesap_prepare_env] deployment code symlinks' => sub {
     my @calls;
     my $qesap = create_qesap_prepare_env_deployment_code_mocks(\@calls);
-    set_var('QESAP_DEPLOYMENT_DIR', '/DORY');
 
     qesap_prepare_env(provider => 'DONALDUCK');
 
-    set_var('QESAP_DEPLOYMENT_DIR', undef);
     note("\n  -->  " . join("\n  -->  ", @calls));
     ok((any { /ln.*-sfn.*aws.*ec2/ } @calls), 'Link AWS to EC2');
     ok((any { /ln.*-sfn.*gcp.*gce/ } @calls), 'Link GCP to GCE');
@@ -252,12 +245,10 @@ subtest '[qesap_prepare_env] deployment code symlinks' => sub {
 subtest '[qesap_prepare_env] deployment code from fork' => sub {
     my @calls;
     my $qesap = create_qesap_prepare_env_deployment_code_mocks(\@calls);
-    set_var('QESAP_DEPLOYMENT_DIR', '/DORY');
     set_var('QESAP_INSTALL_GITHUB_REPO', 'WHALE');
 
     qesap_prepare_env(provider => 'DONALDUCK');
 
-    set_var('QESAP_DEPLOYMENT_DIR', undef);
     set_var('QESAP_INSTALL_GITHUB_REPO', undef);
     note("\n  -->  " . join("\n  -->  ", @calls));
     ok((any { /git.*clone.*https:\/\/WHALE.*/ } @calls), 'Clone from fork WHALE');
@@ -266,12 +257,10 @@ subtest '[qesap_prepare_env] deployment code from fork' => sub {
 subtest '[qesap_prepare_env] deployment code from branch' => sub {
     my @calls;
     my $qesap = create_qesap_prepare_env_deployment_code_mocks(\@calls);
-    set_var('QESAP_DEPLOYMENT_DIR', '/DORY');
     set_var('QESAP_INSTALL_GITHUB_BRANCH', 'TED');
 
     qesap_prepare_env(provider => 'DONALDUCK');
 
-    set_var('QESAP_DEPLOYMENT_DIR', undef);
     set_var('QESAP_INSTALL_GITHUB_BRANCH', undef);
     note("\n  -->  " . join("\n  -->  ", @calls));
     ok((any { /git.*clone.*--branch.*TED/ } @calls), 'Checkout expected branch');
@@ -463,7 +452,10 @@ subtest '[qesap_cache_releases] bakes venv per version' => sub {
     $qesap->redefine(record_info => sub { note(join(' ', 'RECORD_INFO -->', @_)); });
     $qesap->redefine(enter_cmd => sub { push @calls, $_[0]; });
     $qesap->redefine(assert_script_run => sub { push @calls, $_[0]; });
-    $qesap->redefine(script_run => sub { push @calls, $_[0]; return 0; });
+    $qesap->redefine(script_run => sub {
+            push @calls, $_[0];
+            return 0;
+    });
     $qesap->redefine(script_retry => sub { push @calls, $_[0]; return 0; });
     $qesap->redefine(_qesap_get_paths => sub {
             my (%args) = @_;
@@ -1031,7 +1023,7 @@ subtest '[qesap_cluster_logs] log collection runs in the deployment venv' => sub
 
     set_var('PUBLIC_CLOUD_PROVIDER', 'AZURE');
 
-    # Deployment code outside the cache: the venv sits next to QESAP_DEPLOYMENT_DIR
+    # Deployment code outside the cache: the venv sits next to the deployment folder
     set_var('QESAP_INSTALL_VERSION', undef);
     qesap_cluster_logs();
 
@@ -1408,7 +1400,7 @@ subtest '[qesap_prepare_env] _qesap_create_folder_tree/_qesap_get_file_paths def
     ok((any { qr/curl.*\/TORNADO -o \/root\/qe-sap-deployment\/scripts\/qesap\/MARLIN/ } @calls), 'Default location for the openQA conf.yaml templates');
 };
 
-subtest '[qesap_prepare_env] _qesap_create_folder_tree/_qesap_get_file_paths user specified deployment_dir' => sub {
+subtest '[qesap_prepare_env] QESAP_DEPLOYMENT_DIR is ignored' => sub {
     my %called_functions;
     my @mock_func = qw(_qesap_get_variables
       qesap_yaml_replace
@@ -1431,7 +1423,7 @@ subtest '[qesap_prepare_env] _qesap_create_folder_tree/_qesap_get_file_paths use
     set_var('QESAP_DEPLOYMENT_DIR', undef);
 
     note("\n  -->  " . join("\n  -->  ", @calls));
-    is $calls[0], "mkdir -p /SUN", "Custom deploy location is /SUN";
+    is $calls[0], 'mkdir -p /root/qe-sap-deployment', 'QESAP_DEPLOYMENT_DIR is ignored: default folder used';
 };
 
 sub create_qesap_prepare_env_mocks() {
