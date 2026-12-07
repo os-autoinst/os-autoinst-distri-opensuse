@@ -286,4 +286,118 @@ subtest '[destroy_orphaned_resources] ' => sub {
     undef_variables();
 };
 
+subtest '[get_orphaned_tfstate_files] Check command composition' => sub {
+    my $cleanup = Test::MockModule->new('sles4sap::sap_deployment_automation_framework::subscription_cleanup', no_auto => 1);
+    my $azcli = Test::MockModule->new('sles4sap::azure_cli', no_auto => 1);
+    my @calls;
+    $azcli->noop('assert_script_run');
+    $azcli->redefine(script_run => sub { push @calls, $_[0]; return 0; });
+    $azcli->redefine(script_output => sub {
+            return 'out.json' if grep /az.json/, $_[0];
+            return '[]' if grep /out.json/, $_[0]; }
+    );
+    $cleanup->redefine(get_current_job_id => sub { return '42'; });
+    $cleanup->redefine(get_job_info => sub { return {t_started => '1999-01-01T00:00:00'}; });
+    set_var('OPENQA_HOSTNAME', 'Ivory');
+
+    my $cleanup_result = sles4sap::sap_deployment_automation_framework::subscription_cleanup->new();
+    $cleanup_result->{results}{tfstate_files} = [];
+    $cleanup_result->get_orphaned_tfstate_files(storage_accounts => ['AccA', 'AccB']);
+
+    note("\n --> " . join("\n --> ", @calls));
+    ok((any { /storage blob list/ } @calls), 'Query blob list');
+    ok((any { /--container-name tfstate/ } @calls), 'Use "tfstate" container');
+    ok((any { /--account-name AccA/ } @calls), 'Query storage account AccA');
+    ok((any { /--account-name AccB/ } @calls), 'Query storage account AccB');
+    ok((any { /creationTime:properties\.creationTime/ } @calls), 'Include creation time in output');
+    ok((any { /microsoft\.compute\/virtualmachines/ } @calls), 'Query virtual machines');
+    ok((any { /tags\.deployment_id/ } @calls), 'Include "deployment_id" tag of virtual machines');
+
+    undef_variables();
+};
+
+subtest '[get_orphaned_tfstate_files] Check deletion list logic' => sub {
+    my $cleanup = Test::MockModule->new('sles4sap::sap_deployment_automation_framework::subscription_cleanup', no_auto => 1);
+    my $old = '1999-01-01T00:00:00+00:00';
+    my $young = strftime('%Y-%m-%dT%H:%M:%S+00:00', gmtime);
+    my @blobs = (
+        {name => 'ABC-SECE-1-INFRASTRUCTURE.terraform.tfstate', creationTime => $old},
+        {name => 'ABC-SECE-1-SID.terraform.tfstate', creationTime => $old},
+        {name => 'ABC-SECE-2-SID.terraform.tfstate', creationTime => $old},
+        {name => 'ABC-SECE-3-SID.terraform.tfstate', creationTime => $young},
+        {name => 'ABC-SECE-DEP05-INFRASTRUCTURE.terraform.tfstate', creationTime => $old},
+        {name => 'random_file.txt', creationTime => $old},
+    );
+    $cleanup->redefine(az_graph_query => sub { return {rc => 0, error => '', output => ['2']}; });
+    $cleanup->redefine(az_storage_blob_list => sub { return \@blobs; });
+    $cleanup->redefine(get_current_job_id => sub { return '42'; });
+    $cleanup->redefine(get_job_info => sub { return {t_started => '1999-01-01T00:00:00'}; });
+    set_var('OPENQA_HOSTNAME', 'Ivory');
+
+    my $cleanup_result = sles4sap::sap_deployment_automation_framework::subscription_cleanup->new();
+    $cleanup_result->{results}{tfstate_files} = [];
+    $cleanup_result->get_orphaned_tfstate_files(storage_accounts => ['AccA']);
+
+    my $files = $cleanup_result->{results}{tfstate_files};
+    note("\n tfstate files --> " . join("\n --> ", Dumper($files)));
+
+    ok((any { $_->{name} eq 'ABC-SECE-1-INFRASTRUCTURE.terraform.tfstate' } @$files), 'Old INFRASTRUCTURE file without VM is marked');
+    ok((any { $_->{name} eq 'ABC-SECE-1-SID.terraform.tfstate' } @$files), 'Old SID file without VM is marked');
+    ok((none { $_->{name} eq 'ABC-SECE-2-SID.terraform.tfstate' } @$files), 'Old file with existing VM is not marked');
+    ok((none { $_->{name} eq 'ABC-SECE-3-SID.terraform.tfstate' } @$files), 'File younger than retention time is not marked');
+    ok((none { $_->{name} eq 'ABC-SECE-DEP05-INFRASTRUCTURE.terraform.tfstate' } @$files), 'File with non numeric deployment ID is not marked');
+    ok((none { $_->{name} eq 'random_file.txt' } @$files), 'File with unexpected name is not marked');
+    ok((any { $_->{name} eq 'ABC-SECE-1-SID.terraform.tfstate' and $_->{storage_account} eq 'AccA' and $_->{deployment_id} eq '1' } @$files),
+        'Marked file has storage account and deployment ID');
+
+    undef_variables();
+};
+
+subtest '[destroy_orphaned_tfstate_files] Result per rc' => sub {
+    my $cleanup = Test::MockModule->new('sles4sap::sap_deployment_automation_framework::subscription_cleanup', no_auto => 1);
+    my (@deleted, @failok);
+    $cleanup->redefine(az_storage_blob_delete => sub {
+            my %args = @_;
+            push @deleted, $args{name};
+            push @failok, $args{failok};
+            return $args{name} eq 'ABC-SECE-1-SID.terraform.tfstate' ? 0 : 1;
+    });
+    $cleanup->redefine(get_current_job_id => sub { return '42'; });
+    $cleanup->redefine(get_job_info => sub { return {t_started => '1999-01-01T00:00:00'}; });
+    set_var('OPENQA_HOSTNAME', 'Ivory');
+
+    my $cleanup_result = sles4sap::sap_deployment_automation_framework::subscription_cleanup->new();
+    $cleanup_result->{results}{tfstate_files} = [
+        {name => 'ABC-SECE-1-SID.terraform.tfstate', storage_account => 'AccA', deployment_id => '1', creationTime => '1999-01-01T00:00:00+00:00', result => undef},
+        {name => 'ABC-SECE-2-SID.terraform.tfstate', storage_account => 'AccA', deployment_id => '2', creationTime => '1999-01-01T00:00:00+00:00', result => undef},
+        {name => 'ABC-SECE-3-SID.terraform.tfstate', storage_account => 'AccA', deployment_id => '3', creationTime => '1999-01-01T00:00:00+00:00', result => 'deleted'},
+    ];
+    $cleanup_result->destroy_orphaned_tfstate_files();
+    note("\n tfstate files --> " . join("\n --> ", Dumper($cleanup_result->{results}{tfstate_files})));
+
+    ok(($cleanup_result->{results}{tfstate_files}[0]->{result} eq 'deleted'), 'Blob reports as "deleted" with RC0');
+    ok(($cleanup_result->{results}{tfstate_files}[1]->{result} eq 'failed'), 'Blob reports as "failed" with RC1');
+    ok((none { $_ eq 'ABC-SECE-3-SID.terraform.tfstate' } @deleted), 'Already processed blob is not deleted again');
+    ok((@failok > 0 and not grep { !$_ } @failok), 'Delete is called with "failok" set to 1');
+
+    undef_variables();
+};
+
+subtest '[get_orphaned_tfstate_files] Missing storage_accounts croaks' => sub {
+    my $cleanup = Test::MockModule->new('sles4sap::sap_deployment_automation_framework::subscription_cleanup', no_auto => 1);
+    $cleanup->redefine(get_current_job_id => sub { return '42'; });
+    $cleanup->redefine(get_job_info => sub { return {t_started => '1999-01-01T00:00:00'}; });
+    set_var('OPENQA_HOSTNAME', 'Ivory');
+
+    my $cleanup_result = sles4sap::sap_deployment_automation_framework::subscription_cleanup->new();
+    $cleanup_result->{results}{tfstate_files} = [];
+
+    throws_ok { $cleanup_result->get_orphaned_tfstate_files() } qr/Missing mandatory argument: <storage_accounts>/,
+      'Croak without "storage_accounts"';
+    throws_ok { $cleanup_result->get_orphaned_tfstate_files(storage_accounts => 'AccA') } qr/Missing mandatory argument: <storage_accounts>/,
+      'Croak when "storage_accounts" is not an ARRAY ref';
+
+    undef_variables();
+};
+
 done_testing;
