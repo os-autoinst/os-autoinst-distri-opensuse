@@ -62,8 +62,9 @@ sub basic_test {
     assert_script_run "$runtime compose exec nginx /bin/sh -c 'echo Hello > /srv/www/htdocs/index.html'";
     assert_script_run 'curl -s http://127.0.0.1:8080/ | grep "Hello"';
 
-    assert_script_run "$runtime compose logs | tee $runtime-compose-logs.txt";
-    upload_logs "$runtime-compose-logs.txt";
+    my $log_file = "$runtime-compose-logs-" . ($rootless ? "user" : "root") . ".txt";
+    assert_script_run "$runtime compose logs | tee $log_file";
+    upload_logs $log_file;
 
     assert_script_run "$runtime compose down", 180;
 
