@@ -1,0 +1,52 @@
+name: tw_o3_smoke
+description: >
+    Short coverage schedule to validate the nfsdcld workaround: coverage_setup
+    instruments the targets, rpcbind triggers the nfsdcld busy loop, and the
+    downstream modules that previously failed (postgresql_server, git) must
+    now pass. Not for production coverage runs.
+    Maintainer: balogh
+vars:
+  BINARY_COVERAGE: 1
+  TIMEOUT_SCALE: 2
+schedule:
+  - installation/bootloader_start
+  - boot/boot_to_desktop
+  - console/system_prepare
+  - console/consoletest_setup
+  - coverage/coverage_setup
+  - console/rpcbind
+  - console/postgresql_server
+  - console/git
+test_data:
+  disks:
+    - name: vda
+      table_type: gpt
+  helper_packages:
+    - gzip
+    - iputils
+    - systemd
+    - wget
+  coverage_targets:
+    rpcbind:
+      - /usr/sbin/rpcbind
+      - /usr/bin/rpcinfo
+    nfs-client:
+      - /sbin/mount.nfs
+      - /usr/sbin/rpc.statd
+      - /usr/sbin/rpc.idmapd
+      - /usr/sbin/nfsdcld
+      - /usr/sbin/sm-notify
+      - /usr/libexec/nfsrahead
+    nfs-kernel-server:
+      - /usr/sbin/exportfs
+      - /usr/sbin/rpc.mountd
+      - /usr/sbin/rpc.nfsd
+      - /usr/sbin/nfsdctl
+    postgresql18-server:
+      - /usr/lib/postgresql18/bin/postgres
+      - /usr/lib/postgresql18/bin/initdb
+      - /usr/lib/postgresql18/bin/pg_ctl
+    postgresql18:
+      - /usr/lib/postgresql18/bin/psql
+      - /usr/lib/postgresql18/bin/dropdb
+    git-core: /usr/bin/git
