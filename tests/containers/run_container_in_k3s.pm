@@ -52,6 +52,7 @@ sub run {
 
     assert_script_run("curl -O " . data_url("containers/k8s_job_manifest.yaml"));
     file_content_replace("k8s_job_manifest.yaml", JOB_NAME => $job_name, IMAGE => $image, CMD => $cmd);
+    validate_script_output_retry(q[kubectl get --raw='/readyz'], qr/ok/i, retry => 5, delay => 30, timeout => 120, fail_message => "The k3s is in Not Ready state");
     assert_script_run("kubectl apply -f k8s_job_manifest.yaml", timeout => 600);
     wait_for_k8s_job_complete($job_name);
     my $pod = find_pods("job-name=$job_name");
