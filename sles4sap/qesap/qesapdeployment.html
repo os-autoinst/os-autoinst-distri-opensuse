@@ -124,7 +124,7 @@ optional qesap_release argument to the library functions, so that the version
 <pre><code>Returns the effective deployment code directory. When QESAP_INSTALL_VERSION
 names a release with a complete folder under QESAP_CACHE_ROOT,
 that cached folder is returned;
-otherwise the value of QESAP_DEPLOYMENT_DIR (default /root/qe-sap-deployment).</code></pre>
+otherwise the default deployment folder QESAPDEPLOY_DEFAULT_DIR (/root/qe-sap-deployment).</code></pre>
 
 <dl>
 
@@ -142,7 +142,7 @@ Unlike _qesap_get_file_paths(), this does not require QESAP_CONFIG_FILE.</code><
 
 <dl>
 
-<dt id="DEPLOYMENT_DIR---optional-override-for-deployment_dir-and-the-default-derived-terraform_dir-.-When-omitted-_qesap_deployment_dir-is-used-which-prefers-a-complete-cache-folder-over-QESAP_DEPLOYMENT_DIR"><b>DEPLOYMENT_DIR</b> - optional override for deployment_dir (and the default derived terraform_dir). When omitted, _qesap_deployment_dir() is used, which prefers a complete cache folder over QESAP_DEPLOYMENT_DIR.</dt>
+<dt id="DEPLOYMENT_DIR---optional-override-for-deployment_dir-and-the-default-derived-terraform_dir-.-When-omitted-_qesap_deployment_dir-is-used-which-prefers-a-complete-cache-folder-over-the-default-deployment-folder"><b>DEPLOYMENT_DIR</b> - optional override for deployment_dir (and the default derived terraform_dir). When omitted, _qesap_deployment_dir() is used, which prefers a complete cache folder over the default deployment folder.</dt>
 <dd>
 
 </dd>
@@ -327,7 +327,7 @@ and returns the parsed version string.</code></pre>
 <dd>
 
 </dd>
-<dt id="DEPLOYMENT_DIR---optional-target-directory-for-the-code.-When-omitted-the-openQA-variable-QESAP_DEPLOYMENT_DIR-is-used-as-before"><b>DEPLOYMENT_DIR</b> - optional target directory for the code. When omitted, the openQA variable QESAP_DEPLOYMENT_DIR is used as before.</dt>
+<dt id="DEPLOYMENT_DIR---optional-target-directory-for-the-code.-When-omitted-_qesap_deployment_dir-decides:-the-cached-release-folder-on-a-hit-QESAPDEPLOY_DEFAULT_DIR-otherwise.-Paths-pointing-into-the-qesap-cache-are-refused:-the-cache-root-and-a-version-folder"><b>DEPLOYMENT_DIR</b> - optional target directory for the code. When omitted, _qesap_deployment_dir() decides: the cached release folder on a hit, QESAPDEPLOY_DEFAULT_DIR otherwise. Paths pointing into the qesap cache are refused: the cache root and a version folder.</dt>
 <dd>
 
 </dd>
