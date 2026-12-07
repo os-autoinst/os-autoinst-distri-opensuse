@@ -47,6 +47,10 @@ sub start_service {
 sub stop_service {
     common_service_action($nfs_server, $service_type, 'stop');
     common_service_action('rpcbind.service', $service_type, 'stop');
+    # nfsdcld busy-loops after nfs-server stops on kernel 7.3.7+ and
+    # floods the serial console, breaking later modules. Stop it explicitly
+    # (bsc#1293799).
+    systemctl('stop nfsdcld.service', ignore_failure => 1);
 }
 
 sub check_enabled {
