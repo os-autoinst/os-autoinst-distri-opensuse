@@ -1,5 +1,6 @@
 image:
   repository: %LCM_REGISTRY%
+  tag: %LCM_TAG%
 
 extraVolumes:
 - name: registry-ca
