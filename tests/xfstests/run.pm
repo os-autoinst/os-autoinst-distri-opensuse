@@ -19,22 +19,18 @@ package run;
 
 use 5.018;
 use base 'opensusebasetest';
-use File::Basename;
 use testapi;
 use utils;
-use Utils::Backends 'is_pvm';
 use serial_terminal 'select_serial_terminal';
-use power_action_utils qw(power_action prepare_system_shutdown);
-use filesystem_utils qw(format_partition fetch_xfstests_blacklist_from_url generate_xfstests_list);
+use filesystem_utils qw(fetch_xfstests_blacklist_from_url generate_xfstests_list);
 use lockapi;
-use mmapi;
 use version_utils 'is_public_cloud';
 use LTP::utils;
 use LTP::WhiteList;
 use xfstests_utils;
 use package_utils 'install_available_packages';
 use Kernel::utils 'install_fio_debug_wrapper';
-use lockapi;
+use List::Util 'shuffle';
 
 # xfstests general variables
 # - XFSTESTS_RANGES: Set sub tests ranges. e.g. XFSTESTS_RANGES=xfs/100-199 or XFSTESTS_RANGES=generic/010,generic/019,generic/038
@@ -42,30 +38,14 @@ use lockapi;
 # - XFSTESTS_GROUPLIST: Include/Exclude tests in group(a classification by upstream). e.g. XFSTESTS_GROUPLIST='auto,!dangerous_online_repair'
 # - XFSTESTS: TEST_DEV type, and test in this folder and generic/ folder will be triggered. XFSTESTS=(xfs|btrfs|ext4)
 my $TEST_RANGES = get_required_var('XFSTESTS_RANGES');
-my $TEST_WRAPPER = '/opt/wrapper.sh';
 my $BLACKLIST = get_var('XFSTESTS_BLACKLIST');
 my $GROUPLIST = get_var('XFSTESTS_GROUPLIST');
-my $STATUS_LOG = '/opt/status.log';
-my $INST_DIR = '/opt/xfstests';
-my $LOG_DIR = '/opt/log';
-my $KDUMP_DIR = '/opt/kdump';
 my $FSTYPE = get_required_var('XFSTESTS');
 my $TEST_SUITE = get_var('TEST');
-my $ENABLE_KDUMP = check_var('NO_KDUMP', '1') ? 0 : 1;
-
-# variables set by previous steps
-my $TEST_DEV = get_var('XFSTESTS_TEST_DEV');
-my $SCRATCH_DEV = get_var('XFSTESTS_SCRATCH_DEV');
-my $SCRATCH_DEV_POOL = get_var('XFSTESTS_SCRATCH_DEV_POOL');
-my $LOOP_DEVICE = get_var('XFSTESTS_LOOP_DEVICE');
 
 # Debug variables
-# - INJECT_INFO: inject a line or more line into xfstests subtests for debugging.
-# - RAW_DUMP: set it a non-zero value to enable raw dump by dd the super block.
 # - XFSTESTS_DEBUG: enable collect more info by set 1 to files under /proc/sys/kernel/, more than 1 info split by space
 #     e.g. "hardlockup_panic hung_task_panic panic_on_io_nmi panic_on_oops panic_on_rcu_stall..."
-my $INJECT_INFO = get_var('INJECT_INFO', '');
-my $RAW_DUMP = get_var('RAW_DUMP', 0);
 my $DEBUG_INFO = get_var('XFSTESTS_DEBUG', '');
 
 # Sporadic debug: tests listed in DEBUG_SPORADIC_FAIL are looped in place (at
@@ -139,9 +119,7 @@ sub run {
     }
     my %black_list = (generate_xfstests_list($BLACKLIST), exclude_grouplist($TEST_RANGES, $GROUPLIST, $FSTYPE));
 
-    my $subtest_num = scalar @tests;
-    foreach my $index (0 .. $#tests) {
-        my $test = $tests[$index];
+    foreach my $test (@tests) {
         # trim testname
         $test =~ s/^\s+|\s+$//g;
         # Skip tests inside blacklist
@@ -154,20 +132,12 @@ sub run {
         # Change / to -, because openqa will see / as path and it'll fail to find run file in loadtest
         $test =~ s/\//-/;
         $targs->{name} = $test;
-        $targs->{last_one} = 0;
         # run_subtest.pm loops this test in place instead of running it once
         $targs->{sporadic} = 1 if $is_sporadic;
         $targs->{my_instance} = $args->{my_instance} if is_public_cloud;
-        if ($index == $subtest_num - 1) {
-            mutex_create 'last_subtest_run_finish';
-            $targs->{last_one} = 1;
-            autotest::loadtest("tests/xfstests/run_subtest.pm", name => $test, run_args => $targs);
-            mutex_lock 'last_subtest_run_finish';
-            autotest::loadtest 'tests/xfstests/generate_report.pm';
-        } else {
-            autotest::loadtest("tests/xfstests/run_subtest.pm", name => $test, run_args => $targs);
-        }
+        autotest::loadtest("tests/xfstests/run_subtest.pm", name => $test, run_args => $targs);
     }
+    autotest::loadtest('tests/xfstests/generate_report.pm');
 }
 
 sub test_flags {

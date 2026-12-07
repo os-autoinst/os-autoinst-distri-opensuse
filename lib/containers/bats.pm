@@ -394,6 +394,14 @@ sub setup_pkgs {
 
     @commands = ("### RUN AS root");
 
+    # k3s is preinstalled on the SLES 16+ container host image
+    # It binds host ports 80 and 443, which breaks tests that expect those ports free.
+    if (is_sle(">=16")) {
+        # This can fail on Latest 16.x where k3s doesn't come preinstalled
+        script_run "systemctl disable --now k3s";
+        script_run "k3s-killall.sh";
+    }
+
     install_bats if get_var("BATS_PACKAGE");
 
     enable_modules if is_sle("<16");

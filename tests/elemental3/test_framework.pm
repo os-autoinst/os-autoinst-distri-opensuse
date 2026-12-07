@@ -10,7 +10,7 @@ use testapi;
 use lockapi;
 use serial_terminal qw(select_serial_terminal);
 use package_utils qw(install_package);
-use transactional qw(trup_call);
+use transactional qw(trup_call trup_apply);
 use Utils::Git;
 
 sub run {
@@ -23,17 +23,20 @@ sub run {
 
     # This is a *dirty* workaround to fix this issue we encountered: https://bugzilla.suse.com/show_bug.cgi?id=1239721
     # TODO: update the MicroOS image or - even better - try to use SLMicro instead (but Golang seems to be missing...)
-    trup_call('--no-selfupdate run zypper -n --gpg-auto-import-keys refresh --force');
+    trup_call('--no-selfupdate run zypper -n --gpg-auto-import-keys refresh --force', timeout => $timeout);
 
     # Add git/go package(s)
+    # NOTE: apply the changes here and not in install_package(), because
+    #       install_package() uses the default timeout of trup_apply() (30 s)
+    #       and 'transactional-update apply' can be slower than that
     install_package(
         'git go kubernetes-client-provider',
         skip_trup => 0,
         timeout => $timeout,
-        trup_apply => 1,
         trup_continue => 1,
         trup_extra => ''
     );
+    trup_apply(timeout => $timeout);
 
     # Configure ssh options
     my $ssh_dir = '/root/.ssh';

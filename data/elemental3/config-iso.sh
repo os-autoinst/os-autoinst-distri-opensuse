@@ -36,6 +36,7 @@ OnSuccess=reboot.target
 [Service]
 Type=oneshot
 ExecStart=/usr/bin/elemental3ctl --debug install --create-boot-entry
+ExecStart=/bin/sh -c 'echo "OS installation performed on: \$(date -u)" >/root/os-installed.tag'
 Restart=on-failure
 RestartSec=5
 StartLimitBurst=3

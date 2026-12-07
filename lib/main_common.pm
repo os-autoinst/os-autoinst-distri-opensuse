@@ -2362,6 +2362,7 @@ sub load_system_prepare_tests {
     loadtest 'console/force_scheduled_tasks' unless is_jeos;
     # Check SELinux failures if SELinux is enabled
     loadtest 'console/check_selinux_fails' if has_selinux;
+    loadtest 'yam/validate/validate_apparmor' if !has_selinux && check_var('SECURITY_MAC', 'apparmor');
     loadtest 'security/cc/ensure_crypto_checks_enabled' if check_var('SYSTEM_ROLE', 'Common_Criteria');
     # Remove repos pointing to download.opensuse.org and add snaphot repo from o3
     replace_opensuse_repos_tests if is_repo_replacement_required;

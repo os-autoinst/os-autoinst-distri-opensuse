@@ -10,6 +10,14 @@ conditional_schedule:
                 - installation/opensuse_welcome
             xfce:
                 - installation/opensuse_welcome
+    mandatory_access_control:
+        SECURITY_MAC:
+            '+undefined':
+                - console/check_selinux_fails
+            selinux:
+                - console/check_selinux_fails
+            apparmor:
+                - yam/validate/validate_apparmor
 schedule:
     - yam/agama/boot_agama
     - yam/agama/agama_auto
@@ -26,6 +34,6 @@ schedule:
     - console/hostname
     - console/textinfo
     - console/consoletest_setup
-    - console/check_selinux_fails
+    - '{{mandatory_access_control}}'
     - shutdown/cleanup_before_shutdown
     - shutdown/shutdown

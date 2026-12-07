@@ -202,7 +202,8 @@ sub customize_cmd {
         # NOTE: maybe not the more elegant way to do this but it works
         # (and it can be improved later)
         # TODO: use a support-server to add a DNS server with internal LAN access?
-        assert_script_run('toolbox -- zypper -n in bind-utils');
+        # NOTE: the first toolbox call pulls the container image, this can be slow
+        assert_script_run('toolbox -- zypper -n in bind-utils', timeout => 600);
         my $static_hosts = '';
         foreach my $s (split(',', get_var('STATIC_HOSTS', ''))) {
             my $ip = script_output("toolbox -- dig +short ${s} | grep ^[1-9]") =~ s/\R//r;

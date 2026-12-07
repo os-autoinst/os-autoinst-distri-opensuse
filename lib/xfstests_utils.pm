@@ -8,40 +8,41 @@
 package xfstests_utils;
 
 use base Exporter;
-use Exporter;
 use 5.018;
 use strict;
 use warnings;
-use utils;
 use testapi;
+use utils;
 use base 'opensusebasetest';
 use File::Basename;
-use testapi;
-use utils;
 use Utils::Backends 'is_pvm';
 use serial_terminal 'select_serial_terminal';
 use power_action_utils qw(power_action prepare_system_shutdown);
-use filesystem_utils qw(format_partition generate_xfstests_list);
-use lockapi;
-use mmapi;
+use filesystem_utils 'format_partition';
 use version_utils 'is_public_cloud';
-use LTP::utils;
-use LTP::WhiteList;
+use Kernel::block_dev 'attach_loop_device';
 use bugzilla;
 
-# General variables, need to sync with tests/xfstests/run.pm
-my $TEST_WRAPPER = '/opt/wrapper.sh';
-my $STATUS_LOG = '/opt/status.log';
-my $INST_DIR = '/opt/xfstests';
-my $LOG_DIR = '/opt/log';
-my $KDUMP_DIR = '/opt/kdump';
-my $TEST_FOLDER = '/opt/test';
-my $SCRATCH_FOLDER = '/opt/scratch';
+# Paths on the SUT, shared by the xfstests test modules
+our $TEST_WRAPPER = '/opt/wrapper.sh';
+our $STATUS_LOG = '/opt/status.log';
+our $INST_DIR = '/opt/xfstests';
+our $LOG_DIR = '/opt/log';
+our $KDUMP_DIR = '/opt/kdump';
+our $TEST_FOLDER = '/opt/test';
+our $SCRATCH_FOLDER = '/opt/scratch';
 
 # Worker-side buffer for status log entries, survives VM snapshot rollbacks
 my @_worker_status_log;
 
 our @EXPORT = qw(
+  $TEST_WRAPPER
+  $STATUS_LOG
+  $INST_DIR
+  $LOG_DIR
+  $KDUMP_DIR
+  $TEST_FOLDER
+  $SCRATCH_FOLDER
   test_name
   log_add
   tests_from_category
@@ -50,10 +51,8 @@ our @EXPORT = qw(
   tests_from_ranges
   test_run
   save_kdump
-  shuffle
   copy_log
   copy_fsxops
-  dump_btrfs_img
   raw_dump
   collect_fs_status
   copy_all_log
@@ -129,63 +128,48 @@ sub tests_from_category {
     return @tests;
 }
 
+=head2 grouplist_tests
+
+Return the tests of one xfstests group (e.g. quick). If TEST_RANGES contain
+generic tests, take them from the generic folder, else from the filesystem type
+folder.
+
+=cut
+
+sub grouplist_tests {
+    my ($test_ranges, $group_name, $fstype) = @_;
+    my $test_folder = $test_ranges =~ /generic/ ? "generic" : $fstype;
+    my $cmd = "awk '/$group_name/' $INST_DIR/tests/$test_folder/group.list | awk '{printf \"$test_folder/\"}{printf \$1}{printf \",\"}' > tmp.group";
+    script_run($cmd);
+    $cmd = "awk '/$group_name/' $INST_DIR/tests/$fstype/group.list | awk '{printf \"$fstype/\"}{printf \$1}{printf \",\"}' >> tmp.group";
+    script_run($cmd) if ($test_folder eq "generic" and $test_ranges =~ /$fstype/);
+    return split(/,/, substr(script_output("cat tmp.group", 120, type_command => 1, proceed_on_failure => 1), 0, -1));
+}
+
 =head2 exclude_grouplist
 
-Return matched exclude tests from groups in XFSTESTS_GROUPLIST
-return structure - hash
-Group name start with ! will exclude in test, and expected to use to update blacklist
-If TEST_RANGES contain generic tests, then exclude tests from generic folder, else will exclude tests from filesystem type folder
+Return a hash of the tests to exclude: the groups in XFSTESTS_GROUPLIST that
+start with !
 
 =cut
 
 sub exclude_grouplist {
     my ($test_ranges, $grouplist, $fstype) = @_;
-    my %tests_list = ();
     return unless $grouplist;
-    my $test_folder = $test_ranges =~ /generic/ ? "generic" : $fstype;
-    my @group_list = split(/,/, $grouplist);
-    foreach my $group_name (@group_list) {
-        next if ($group_name !~ /^\!/);
-        $group_name = substr($group_name, 1);
-        my $cmd = "awk '/$group_name/' $INST_DIR/tests/$test_folder/group.list | awk '{printf \"$test_folder/\"}{printf \$1}{printf \",\"}' > tmp.group";
-        script_run($cmd);
-        $cmd = "awk '/$group_name/' $INST_DIR/tests/$fstype/group.list | awk '{printf \"$fstype/\"}{printf \$1}{printf \",\"}' >> tmp.group";
-        script_run($cmd) if ($test_folder eq "generic" and $test_ranges =~ /$fstype/);
-        $cmd = "cat tmp.group";
-        my %tmp_list = map { $_ => 1 } split(/,/, substr(script_output($cmd, 120, type_command => 1, proceed_on_failure => 1), 0, -1));
-        %tests_list = (%tests_list, %tmp_list);
-    }
-    return %tests_list;
+    return map { $_ => 1 } map { grouplist_tests($test_ranges, substr($_, 1), $fstype) } grep { /^!/ } split(/,/, $grouplist);
 }
 
 =head2 include_grouplist
 
-Return matched include tests from groups in XFSTESTS_GROUPLIST
-return structure - array
-Group name start without ! will include in test, and expected to use to update test ranges
-If TEST_RANGES contain generic tests, then include tests from generic folder, else will include tests from filesystem type folder
+Return a list of the tests to include: the groups in XFSTESTS_GROUPLIST that
+do not start with !
 
 =cut
 
 sub include_grouplist {
     my ($test_ranges, $grouplist, $fstype) = @_;
-    my @tests_list;
     return unless $grouplist;
-    my $test_folder = $test_ranges =~ /generic/ ? "generic" : $fstype;
-    my @group_list = split(/,/, $grouplist);
-    foreach my $group_name (@group_list) {
-        next if ($group_name =~ /^\!/);
-        my $cmd = "awk '/$group_name/' $INST_DIR/tests/$test_folder/group.list | awk '{printf \"$test_folder/\"}{printf \$1}{printf \",\"}' > tmp.group";
-        script_run($cmd);
-        $cmd = "awk '/$group_name/' $INST_DIR/tests/$fstype/group.list | awk '{printf \"$fstype/\"}{printf \$1}{printf \",\"}' >> tmp.group";
-        script_run($cmd) if ($test_folder eq "generic" and $test_ranges =~ /$fstype/);
-        $cmd = "cat tmp.group";
-        my $tests = substr(script_output($cmd, 120, type_command => 1, proceed_on_failure => 1), 0, -1);
-        foreach my $single_test (split(/,/, $tests)) {
-            push(@tests_list, $single_test);
-        }
-    }
-    return @tests_list;
+    return map { grouplist_tests($test_ranges, $_, $fstype) } grep { !/^!/ } split(/,/, $grouplist);
 }
 
 =head2 tests_from_ranges
@@ -261,22 +245,6 @@ sub save_kdump {
         assert_script_run("rm -f $removed");
     }
     return 1;
-}
-
-=head2 shuffle
-
-mess up the order of test queue
-
-=cut
-
-sub shuffle {
-    my @arr = @_;
-    srand(time());
-    for (my $i = $#arr; $i > 0; $i--) {
-        my $j = int(rand($i + 1));
-        ($arr[$i], $arr[$j]) = ($arr[$j], $arr[$i]);
-    }
-    return @arr;
 }
 
 =head2 copy_log
@@ -419,13 +387,9 @@ Reload loop device for xfstests
 
 sub reload_loop_device {
     my ($self, $fstype) = @_;
-    assert_script_run("losetup -fP $INST_DIR/test_dev");
+    attach_loop_device("$INST_DIR/test_dev");
     my $scratch_amount = script_output("ls $INST_DIR/scratch_dev* | wc -l", 60, type_command => 1, proceed_on_failure => 1);
-    my $scratch_num = 1;
-    while ($scratch_amount >= $scratch_num) {
-        assert_script_run("losetup -fP $INST_DIR/scratch_dev$scratch_num", 300);
-        $scratch_num += 1;
-    }
+    attach_loop_device("$INST_DIR/scratch_dev$_") foreach (1 .. $scratch_amount);
     script_run('losetup -a');
     format_partition("$INST_DIR/test_dev", $fstype);
 }
@@ -510,12 +474,12 @@ sub config_debug_option {
 =head2 test_run
 
 Run a single subtest with a timeout, write its log to file and add its status to
-the status log. Return a hash with name, status, time, output and timeout.
+the status log. Return a hash with name, status, time and timeout.
 
 =cut
 
 sub test_run {
-    my ($self, $test, $timeout, $fstype, $raw_dump, $scratch_dev, $scratch_dev_pool, $deep_clean, $inject_info, $enable_kdump, $cloud_instance) = @_;
+    my ($self, $test, $timeout, $fstype, $raw_dump, $scratch_dev, $scratch_dev_pool, $inject_info, $enable_kdump, $cloud_instance) = @_;
     my ($category, $num) = split(/\//, $test);
     my ($test_status, $test_start, $test_duration);
     my $run_options = '';
@@ -533,7 +497,7 @@ sub test_run {
     eval {
         $test_start = time();
         # Send kill signal 3 seconds after sending the default SIGTERM to avoid some tests refuse to stop after timeout
-        assert_script_run("timeout -k 3 " . ($timeout - 5) . " $TEST_WRAPPER '$test' $run_options $deep_clean $inject_info | tee $LOG_DIR/$category/$num; echo \${PIPESTATUS[0]} > $LOG_DIR/subtest_result_num", $timeout);
+        assert_script_run("timeout -k 3 " . ($timeout - 5) . " $TEST_WRAPPER '$test' $run_options $inject_info | tee $LOG_DIR/$category/$num; echo \${PIPESTATUS[0]} > $LOG_DIR/subtest_result_num", $timeout);
         $test_duration = time() - $test_start;
     };
     if ($@) {
@@ -551,25 +515,20 @@ sub test_run {
         elsif ($status_num == 22) {
             $test_status = 'SKIPPED';
         }
-        elsif ($status_num == 1) {
-            $test_status = 'FAILED';
-            copy_all_log($category, $num, $fstype, $raw_dump, $scratch_dev, $scratch_dev_pool, 0);
-        }
         else {
-            # Here maybe test terminated because of run out of time killed by timeout command or have some internal error
+            # 1: the test failed. 124 and 137: the timeout command stopped the
+            # test. Other values: wrapper error, e.g. 11 for an unknown output.
             $test_status = 'FAILED';
-            $test_timeout = 1;
+            $test_timeout = 1 if $status_num == 124 || $status_num == 137;
             copy_all_log($category, $num, $fstype, $raw_dump, $scratch_dev, $scratch_dev_pool, 0);
         }
     }
     # Add test status to STATUS_LOG file
     log_add($STATUS_LOG, $test, $test_status, $test_duration);
-    my $log_content = script_output("cat $LOG_DIR/subtest_result_num", 120, type_command => 1, proceed_on_failure => 1);
     return {
         name => $test,
         status => $test_status,
         time => $test_duration,
-        output => $log_content,
         timeout => $test_timeout,
     };
 }
