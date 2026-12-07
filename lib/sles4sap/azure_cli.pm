@@ -1114,14 +1114,15 @@ sub az_vm_create(%args) {
 
 =head2 az_vm_list
 
-    my $ret = az_vm_list(resource_group => 'openqa-rg', query => '[].name');
+    my $ret = az_vm_list(query => '[].name' [, resource_group => 'openqa-rg']);
 
-Get the info from all existing VMs within a Resource Group
+Get the info from all existing VMs within a Resource Group, or within the current subscription
+if B<resource_group> is not given.
 Return a decoded json hash according to the provided jmespath query
 
 =over
 
-=item B<resource_group> - existing resource group where to search for VMs
+=item B<resource_group> - existing resource group where to search for VMs. Optional.
 
 =item B<query> - valid jmespath https://jmespath.org/
 
@@ -1129,10 +1130,10 @@ Return a decoded json hash according to the provided jmespath query
 =cut
 
 sub az_vm_list(%args) {
-    croak('Argument < resource_group > missing') unless $args{resource_group};
     $args{query} //= '[].name';
 
-    my $az_args = "vm list -g $args{resource_group}";
+    my $az_args = 'vm list';
+    $az_args .= " -g $args{resource_group}" if $args{resource_group};
     my $result = az(az_args => $az_args, query => $args{query});
     return $result->{output};
 }
@@ -2232,7 +2233,7 @@ sub az_storage_blob_lease_acquire(%args) {
         container_name=>'somecontainer',
         storage_account_name=>'storageaccount',
         name=>'filename',
-        timeout => 120
+        timeout => 120 [, failok=>1]
     );
 
 Delete blob file specified by B<storage_account_name>, B<container_name> and B<name>. Returns az cli command exit code.
@@ -2246,6 +2247,8 @@ Delete blob file specified by B<storage_account_name>, B<container_name> and B<n
 =item B<name> Blob file name.
 
 =item B<timeout> az command timeout: default of `wait_serial` https://open.qa/api/testapi/#script_output
+
+=item B<failok> - Ignore error messages and return result. Default: False
 
 =back
 =cut
@@ -2263,7 +2266,7 @@ sub az_storage_blob_delete(%args) {
         "--name $args{name}"
     );
     my $out =
-      az(az_args => $az_cmd, timeout => $args{timeout});
+      az(az_args => $az_cmd, timeout => $args{timeout}, failok => $args{failok});
     return $out->{rc};
 }
 
