@@ -2110,6 +2110,8 @@ sub show_tasks_in_blocked_state {
         }
         # info will be sent to serial tty
         wait_serial(qr/sysrq\s*:\s+show\s+blocked\s+state/i);
+        # Always leave the shell idle, independent of logger availability.
+        script_run('true');
         script_run('logger "### End of show_tasks_in_blocked_state"') if $has_logger;
 
         # If the 'An error occured during the installation.' OK popup has popped up,
