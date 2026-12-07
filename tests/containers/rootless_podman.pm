@@ -123,25 +123,27 @@ sub verify_userid_on_container {
     record_info "host uid", "$huser_id";
     record_info "root default user", "rootless mode process runs with the default container user(root)";
     my $cid = script_output "podman run -d --rm --name test1 $image sleep infinity 2>/dev/null";
-    validate_script_output "podman top $cid user huser", sub { /root\s+1000/ };
+    validate_script_output "podman top $cid user huser", sub { /root\s+$huser_id\b/ };
     validate_script_output "podman top $cid capeff", sub { /setuid/i };
 
     record_info "non-root user", "process runs under the range of subuids assigned for regular user";
-    $cid = script_output "podman run -d --rm --name test2 --user 1000 $image sleep infinity 2>/dev/null";
-    my $id = $start_id + $huser_id - 1;
+    # a non-root uid inside the container, mapped into the user's subuid range
+    my $cuid = 1000;
+    $cid = script_output "podman run -d --rm --name test2 --user $cuid $image sleep infinity 2>/dev/null";
+    my $id = $start_id + $cuid - 1;
 
     # podman >= v4.4.0 lists username instead of uid
     # when using `user` descriptor with `podman top`, handle
-    # conditionally.
+    # conditionally. The name is the host's name for the uid.
     # https://github.com/os-autoinst/os-autoinst-distri-opensuse/pull/16567
-    my $huser_name = $testapi::username;
-    validate_script_output "podman top $cid user huser", sub { /${huser_name}\s+${id}|1000\s+${id}/ };
+    my $cuser = script_output "id -nu $cuid 2>/dev/null || echo $cuid";
+    validate_script_output "podman top $cid user huser", sub { /(\Q$cuser\E|$cuid)\s+$id\b/ };
     validate_script_output "podman top $cid capeff", sub { /none/ };
 
     record_info "root with keep-id", "the default user(root) starts process with the same uid as host user";
     $cid = script_output "podman run -d --rm --userns keep-id $image sleep infinity 2>/dev/null";
     # Remove once the softfail removed. it is just checks the user's mapped uid
-    validate_script_output "podman exec -it $cid cat /proc/self/uid_map", sub { /1000/ };
+    validate_script_output "podman exec -it $cid cat /proc/self/uid_map", sub { /\b$huser_id\b/ };
     # Check for bsc#1182428
     my $exp_user = $testapi::username;
     validate_script_output "podman top $cid user huser", sub { /$exp_user\s+$exp_user/ };
@@ -163,6 +165,7 @@ sub post_run_hook {
 
 sub post_fail_hook {
     my $self = shift;
+    select_serial_terminal;
     save_and_upload_log('cat /etc/{subuid,subgid}', "/tmp/permissions.txt");
     if (is_sle) {
         save_and_upload_log('ls -la /etc/zypp/credentials.d', "/tmp/credentials.d.perm.txt");
