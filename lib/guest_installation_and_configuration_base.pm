@@ -625,8 +625,12 @@ sub config_guest_osinfo {
         unless ($_supported =~ /(?:^|\s)\Q$_guest_osinfo\E(?:\s|$)/) {
             # Strip the minor version (e.g., sles16.1 -> sles16)
             $_guest_osinfo =~ s/\.\d+$//;
-            $_guest_osinfo = '' unless ($_supported =~ /(?:^|\s)\Q$_guest_osinfo\E(?:\s|$)/);
-            record_info("Reset osinfo to '$_guest_osinfo'", "The supported osinfo values are:\n$_supported");
+            $_guest_osinfo = (($_supported =~ /(?:^|\s)\Q$_guest_osinfo-unknown\E(?:\s|$)/) ? "$_guest_osinfo-unknown" : '')
+              unless ($_supported =~ /(?:^|\s)\Q$_guest_osinfo\E(?:\s|$)/);
+            ($_guest_osinfo eq '') ? record_info("Reset osinfo to empty", "Empty osinfo may cause failed installation", result => 'fail')
+              : (($_guest_osinfo =~ /unknown/) ? record_info("Reset osinfo to $_guest_osinfo", "Unknown osinfo may cause inferior performance", result => 'softfail')
+                : record_info("Reset osinfo to $_guest_osinfo"));
+            record_info("The supported osinfo values are:\n$_supported");
         }
         # Build virt-install --osinfo option string
         $self->{guest_osinfo_options} = ($_guest_osinfo ne '') ? "--osinfo $_guest_osinfo" : "";
