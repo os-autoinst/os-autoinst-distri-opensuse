@@ -27,6 +27,10 @@ sub run {
         $flag = 1;
     }
     systemctl("restart firewalld");
+    # On Tumbleweed (firewalld 2.5.x) firewalld.service is Type=simple, so
+    # systemctl returns before firewalld applies its ruleset and claims D-Bus.
+    # Wait for firewall-cmd --state to report running before flushing below.
+    script_retry('firewall-cmd --state', retry => 30, delay => 1, fail_message => 'firewalld did not reach running state');
 
     # create a customer rule 'tcp-mss-clamp'
     assert_script_run('curl -v -o tcp-mss-clamp ' .
