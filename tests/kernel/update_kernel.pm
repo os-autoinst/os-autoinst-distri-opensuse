@@ -20,6 +20,7 @@ use kernel;
 use klp;
 use power_action_utils 'power_action';
 use repo_tools qw(add_qa_head_repo);
+use registration qw(cleanup_registration register_product register_addons_cmd);
 use Utils::Architectures 'is_zvm';
 use Utils::Backends;
 use LTP::utils;
@@ -547,6 +548,17 @@ sub run {
         select_serial_terminal;
     } else {
         boot_to_console($self);
+    }
+
+    # Re-register the system if its SCC registration is invalid
+    if (is_sle && get_var('SCC_REGCODE')) {
+        my $status = script_output('SUSEConnect --status-text', proceed_on_failure => 1);
+        if ($status =~ /Invalid system credentials/) {
+            record_info('Registration status', $status . "\n\nRe-registering the system.");
+            cleanup_registration();
+            register_product();
+            register_addons_cmd() if get_var('SCC_ADDONS');
+        }
     }
 
     # Install requirements for SLE 16 staging tests
