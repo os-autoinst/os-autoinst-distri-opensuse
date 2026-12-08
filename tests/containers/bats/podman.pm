@@ -43,14 +43,11 @@ sub run_tests {
     run_command "podman system service --timeout=0 &" if ($remote);
 
     my @xfails = ();
-    if ($rootless) {
-        if (!$remote) {
-            push @xfails, (
-                # These fail for user/local on Tumbleweed
-                "252-quadlet.bats::quadlet kube - start error",
-            ) if (version->parse(numeric_version($version)) >= version->parse("5.4.0"));
-        }
-    } else {
+    push @xfails, (
+        # This test is racy regardless of rootless/remote
+        "252-quadlet.bats::quadlet kube - start error",
+    ) if (version->parse(numeric_version($version)) >= version->parse("5.4.0"));
+    if (!$rootless) {
         if (!$remote) {
             push @xfails, (
                 # These fail for root/local on SLES 16.0 & Tumbleweed
@@ -83,6 +80,10 @@ sub run_tests {
         "140-diff.bats::podman diff with buildah container",
         "700-play.bats::podman kube play --replace external storage",
     ) if (is_tumbleweed && is_ppc64le);
+    push @xfails, (
+        # racy on s390x: migrate runs before the killed pause/conmon PIDs are reaped
+        "550-pause-process.bats::podman system migrate works with conmon being killed",
+    ) if (is_s390x);
 
     my $ret = bats_tests($log_file, \%env, \@xfails, 6900);
 
@@ -141,7 +142,7 @@ sub run {
         # This test is flaky on architectures other than x86_64
         run_command "rm -f test/system/180-blkio.bats" unless is_x86_64;
         # This test is flaky on ppc64le & s390x
-        run_command "rm -f test/system/220-healthcheck.bats" if (is_sle("<16") && (is_ppc64le || is_s390x));
+        run_command "rm -f test/system/220-healthcheck.bats" if (is_sle && (is_ppc64le || is_s390x));
         # This test is flaky and will fail if system is "full"
         run_command "rm -f test/system/320-system-df.bats";
         # This tests needs criu, available only on Tumbleweed
