@@ -1,5 +1,26 @@
 ---
 name: qam-gnome
+conditional_schedule:
+  gnome_apps:
+    TRANSACTIONAL:
+      '1':
+        # Immutable: gnome-terminal, gnome-music, gedit
+        # are only in Package Hub and cannot be installed at runtime on a
+        # read-only root, so the modules testing them are not scheduled.
+        # ssh_default_term is not scheduled on immutable either.
+        - x11/gnome_control_center
+        - x11/firefox
+        - x11/nautilus
+      '+undefined': &default_gnome_apps
+        - x11/ssh_default_term
+        - x11/gnome_terminal
+        - x11/gnome_control_center
+        - x11/gnome_music
+        - x11/gedit
+        - x11/firefox
+        - x11/glxgears
+        - x11/nautilus
+      '0': *default_gnome_apps
 schedule:
 - boot/boot_to_desktop
 - console/system_prepare
@@ -8,14 +29,7 @@ schedule:
 - console/prepare_test_data
 - console/consoletest_setup
 - x11/desktop_runner
-- x11/ssh_default_term
-- x11/gnome_terminal
-- x11/gnome_control_center
-- x11/gnome_music
-- x11/gedit
-- x11/firefox
-- x11/glxgears
-- x11/nautilus
+- '{{gnome_apps}}'
 - x11/desktop_mainmenu
 - x11/reboot_gnome
 - shutdown/cleanup_before_shutdown
