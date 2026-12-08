@@ -189,7 +189,8 @@ Return 0 if no internal error.</code></pre>
 
 <h2 id="wait_hana_node_up-wait_hana_node_up-my_instance-timeout-900-ssh_keepalive-1">wait_hana_node_up wait_hana_node_up($my_instance, [timeout =&gt; 900, ssh_keepalive =&gt; 1]);</h2>
 
-<pre><code>Waits until &#39;is-system-running&#39; returns successfully on the target instance.</code></pre>
+<pre><code>Waits until &#39;is-system-running&#39; returns successfully on the target instance.
+Also returns on &#39;degraded&#39;, with a soft failure, if all the failed units are known cases.</code></pre>
 
 <dl>
 
