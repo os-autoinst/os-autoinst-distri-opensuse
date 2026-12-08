@@ -402,6 +402,7 @@ sub is_hana_resource_running {
     wait_hana_node_up($my_instance, [timeout => 900, ssh_keepalive => 1]);
 
     Waits until 'is-system-running' returns successfully on the target instance.
+    Also returns on 'degraded', with a soft failure, if all the failed units are known cases.
 
 =over
 
@@ -420,6 +421,10 @@ sub wait_hana_node_up {
     my $start_time = time();
     my $delay = $args{timeout} > 180 ? 5 : 1;
     my ($out, $duration, $exit_code);
+    # Failed units tolerated in 'degraded' state, with the soft failure for each
+    my %known_failed_units = (
+        'aidecheck.service' => 'bsc#1289744 - aidecheck.service failed at boot',
+    );
 
     # Make sure SSH port 22 is reachable or timeout
     while (($duration = time() - $start_time) < $args{timeout}) {
@@ -444,13 +449,21 @@ sub wait_hana_node_up {
         return if ($out =~ m/running/);
         if ($out =~ m/degraded/) {
             my $failed_service = $instance->ssh_script_output(
-                cmd => 'sudo systemctl --failed',
+                cmd => 'sudo systemctl --failed --no-legend --plain --no-pager',
                 timeout => 600,
                 proceed_on_failure => 1,
                 apply_graceful_timeout => 1);
             if ($out =~ /degraded/ && $failed_service =~ /guestregister/) {
                 record_soft_failure('bsc#1238152 - Restart guestregister service');
                 $instance->ssh_script_run(cmd => 'sudo systemctl restart guestregister.service', timeout => 600, apply_graceful_timeout => 1);
+            }
+            # The system reports 'degraded' only after the boot is complete.
+            # Stop the wait if all the failed units are known cases.
+            my @failed_units = map { (split)[0] } grep { /\S/ } split(/\n/, $failed_service);
+            my @unknown_units = grep { !exists $known_failed_units{$_} } @failed_units;
+            if (@failed_units && !@unknown_units) {
+                foreach my $reference (@known_failed_units{@failed_units}) { record_soft_failure($reference) }
+                return;
             }
         }
         record_info('WAIT_FOR_SYSTEM', "System state: $out");

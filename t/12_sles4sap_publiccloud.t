@@ -473,6 +473,30 @@ subtest "[wait_hana_node_up] with ssh_keepalive" => sub {
     ok($captured_opts[0] !~ /ServerAliveInterval/, "Keepalive options not injected in wait_hana_node_up by default");
 };
 
+subtest "[wait_hana_node_up] degraded with known failed units" => sub {
+    my $failed_units = "aidecheck.service loaded failed failed Aide Check\n";
+    my @soft_failures;
+    my $mock_instance = Test::MockObject->new();
+    $mock_instance->{public_ip} = '1.2.3.4';
+    $mock_instance->mock('ssh_script_output', sub {
+            my ($self, %args) = @_;
+            return 'degraded' if ($args{cmd} =~ /is-system-running/);
+            return $failed_units });
+
+    my $sles4sap_pc_mock = Test::MockModule->new('sles4sap::publiccloud', no_auto => 1);
+    $sles4sap_pc_mock->redefine(script_run => sub { return 0; });
+    $sles4sap_pc_mock->redefine(record_info => sub { note(join(' ', 'RECORD_INFO -->', @_)); });
+    $sles4sap_pc_mock->redefine(record_soft_failure => sub { push @soft_failures, $_[0]; });
+
+    # Case 1: only a known unit is failed
+    lives_ok { sles4sap::publiccloud::wait_hana_node_up($mock_instance, timeout => 10) } 'Known failed unit is tolerated';
+    is_deeply(\@soft_failures, ['bsc#1289744 - aidecheck.service failed at boot'], 'Soft failure recorded for the known unit');
+
+    # Case 2: an unknown unit is failed too
+    $failed_units .= "foo.service loaded failed failed Foo\n";
+    dies_ok { sles4sap::publiccloud::wait_hana_node_up($mock_instance, timeout => 10) } 'Unknown failed unit is not tolerated';
+};
+
 subtest "[stop_hana] missing online_string croaks" => sub {
     my $sles4sap_publiccloud = Test::MockModule->new('sles4sap::publiccloud', no_auto => 1);
     my $self = sles4sap::publiccloud->new();
