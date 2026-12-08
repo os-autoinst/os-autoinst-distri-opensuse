@@ -78,10 +78,14 @@ sub run {
             # The cloud-regionsrv-client-license-watcher package is only useful on Azure and GCE as they offer
             # the feature to switch from BYOS to PAYG and vice versa.  AWS doesn't have this capability yet.
             if (!is_ec2() && $instance->ssh_script_run('systemctl is-active guestregister-lic-watcher.timer') != 0) {
-                # guestregister-lic-watcher.timer replaces regionsrv-enabler-azure.timer on all images except Azure 12-SP5.
+                # guestregister-lic-watcher.timer replaces regionsrv-enabler-azure.timer from SLE 15 SP4 on;
+                # it is not preinstalled on SLE 12 SP5 (Azure 12-SP5 uses the legacy regionsrv-enabler-azure.timer).
                 if (is_sle("=12-SP5") && is_azure) {
                     $instance->ssh_assert_script_run('systemctl is-active regionsrv-enabler-azure.timer', fail_message => "neither guestregister-lic-watcher.timer nor regionsrv-enabler-azure.timer is not present");
                     $instance->ssh_assert_script_run('systemctl show guestregister-lic-watcher.timer | grep LoadState=not-found', fail_message => "guestregister-lic-watcher.timer must not be present when regionsrv-enabler-azure.timer is there");
+                } elsif (is_sle("=12-SP5")) {
+                    # guestregister-lic-watcher.timer is currently not in 12-SP5. The following catches the case when this timer is included but not active.
+                    $instance->ssh_assert_script_run('systemctl show guestregister-lic-watcher.timer | grep LoadState=not-found', fail_message => "guestregister-lic-watcher.timer is installed but not active");
                 } else {
                     die "guestregister-lic-watcher.timer is not active";
                 }
