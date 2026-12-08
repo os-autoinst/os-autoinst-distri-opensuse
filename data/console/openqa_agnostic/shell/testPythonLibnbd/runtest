@@ -1,0 +1,79 @@
+#!/bin/bash
+# METADATA_START
+# ---
+# test: python3-libnbd
+# steps:
+#   - import nbd and report the libnbd version
+#   - connect and verify get_size() and is_read_only()
+#   - pwrite/pread round-trip and flush
+#   - verify that data persists after the server restarts
+#   - verify that a read-only export rejects writes with EPERM
+#   - verify block_status holes and data on a sparse image
+#   - zero and trim a range and verify block_status after each
+#   - verify that errors raise nbd.Error with the correct errno
+#   - verify that shutdown() closes the connection and qemu-nbd cleans up
+# maintainer: QE Core <qe-core@suse.de>
+# ---
+# METADATA_END
+
+case "${1:-}" in
+    -h | --help)
+        echo "Usage: $0"
+        exit 0
+        ;;
+    -m | --metadata)
+        awk '/# METADATA_END/{exit} f{print substr($0,3)}; /# METADATA_START/{f=1}' "$0"
+        exit 0
+        ;;
+    -f | --files)
+        echo test_python_libnbd.py
+        exit 0
+        ;;
+esac
+
+set -u
+cd "$(dirname "$0")" || exit 1
+# Print "<command> <label>" for each python3 interpreter, once per version
+interpreters() {
+    local py ver seen=' '
+    for py in python3 $(compgen -c python3. | grep -E '^python3\.[0-9]+$' | sort -uV); do
+        command -v "$py" >/dev/null || continue
+        ver=$("$py" -c 'import sys; print("%d.%d" % sys.version_info[:2])' 2>/dev/null) || continue
+        case "$seen" in *" $ver "*) continue ;; esac
+        seen="$seen$ver "
+        echo "$py python$ver"
+    done
+}
+
+run_checks() {
+    local py label rc found=0
+    for tool in qemu-img qemu-nbd; do
+        if command -v "$tool" >/dev/null; then
+            echo "ok - $tool command available"
+        else
+            echo "not ok - $tool command available"
+            return
+        fi
+    done
+    while read -r py label; do
+        if ! "$py" -c 'import nbd' 2>/dev/null; then
+            echo "ok - $label: libnbd binding # SKIP no libnbd binding for $label"
+            continue
+        fi
+        found=1
+        "$py" test_python_libnbd.py --tap
+        rc=$?
+        [ "$rc" -eq 0 ] || echo "not ok - $label: test run exited with $rc"
+    done < <(interpreters)
+    [ "$found" -eq 1 ] || echo "not ok - an interpreter can import the nbd module"
+}
+
+# Number the TAP lines and print the plan at the end
+run_checks | awk '
+    BEGIN { print "testPythonLibnbd.tap .."; fflush() }
+    /^ok / { sub(/^ok /, "ok " ++n " ") }
+    /^not ok / { sub(/^not ok /, "not ok " ++n " ") }
+    { print; fflush() }
+    END { print "1.." n }
+' | tee results.tap
+exit 0
