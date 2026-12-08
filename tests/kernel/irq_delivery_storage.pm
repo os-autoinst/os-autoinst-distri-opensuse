@@ -16,6 +16,7 @@ use Utils::Logging 'save_and_upload_log';
 use Kernel::cpu qw(lscpu_info get_cpu_model get_cpu_map has_cpu_flag);
 use Kernel::irq qw(get_interrupts get_irq_total get_irq_per_cpu get_irq_remapped get_irqs_in_use get_device_irqs);
 use Kernel::block_dev qw(is_block_device record_storage_info get_block_dev_kernel_name get_block_dev_size get_block_dev_pci_device);
+use Kernel::sizes 'SZ_1G';
 
 my $logs = '/var/log/irq-delivery-storage';
 
@@ -50,8 +51,7 @@ sub get_disk_info {
     my ($dev) = @_;
     is_block_device($dev);
     my $name = get_block_dev_kernel_name($dev);
-    # TODO: provide size constants like SZ_1G of include/linux/sizes.h in the kernel (poo#208398)
-    die "$dev is smaller than 1 GiB" if get_block_dev_size($dev) < 1 << 30;
+    die "$dev is smaller than 1 GiB" if get_block_dev_size($dev) < SZ_1G;
     my $controller = get_block_dev_pci_device($dev);
     my @irqs = get_device_irqs($controller);
     record_info("Controller $name", "$dev\n$controller\nIRQs: " . join(',', @irqs));
