@@ -38,7 +38,8 @@ sub run {
     helm_install_chart($helm_chart, $helm_values, "kiosk", split_image_registry => 0);
 
     # Verify the firefox kiosk container started
-    select_console 'root-console';
+    assert_script_run("kubectl rollout status daemonset/kiosk --timeout=600s", timeout => 700);
+    select_console 'root-console', await_console => 0;
     assert_screen 'firefox_kiosk', 300;
     assert_and_click 'firefox_play_audio';
 
