@@ -100,7 +100,11 @@ sub run {
                 if ($log_content =~ /check_payg_byos.*Successful server query: BYOS/s) {
                     record_info('guestregister BYOS check', 'guestregister ran a BYOS/PAYG detection on boot and confirmed BYOS. No registration occurred.');
                 } else {
-                    die('/var/log/cloudregister is not empty');
+                    # guestregister.service is disabled on BYOS, so a log shipped in the image is never refreshed
+                    my @epochs = split ' ', $instance->ssh_script_output(cmd => 'stat -c %Y /var/log/cloudregister; grep btime /proc/stat | cut -d" " -f2');
+                    my ($mtime, $boot) = @epochs[-2, -1];
+                    die('/var/log/cloudregister is not empty') unless $mtime && $boot && $mtime < $boot;
+                    record_info('stale cloudregister log', 'cloudregister log was last written before boot. Nothing registered during this boot.');
                 }
             }
             rotate_cloudregister_log($instance);
