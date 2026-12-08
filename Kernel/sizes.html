@@ -1,0 +1,31 @@
+<?xml version="1.0" ?>
+<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd">
+<html xmlns="http://www.w3.org/1999/xhtml">
+<head>
+<title>lib/Kernel/sizes.pm</title>
+<meta http-equiv="content-type" content="text/html; charset=utf-8" />
+<link rel='stylesheet' href='../style.css' />
+</head>
+
+<body>
+
+
+
+<ul id="index"><li><a href="../index.html"><i>&lt;= Back to file list</i></a></li>
+  <li><a href="#SYNOPSIS">SYNOPSIS</a></li>
+</ul><h1>lib/Kernel/sizes.pm</h1>
+
+<h1 id="SYNOPSIS">SYNOPSIS</h1>
+
+<pre><code>use Kernel::sizes qw(SZ_4K SZ_1G);
+
+die &quot;$dev is smaller than 1 GiB&quot; if get_block_dev_size($dev) &lt; SZ_1G;</code></pre>
+
+<p>Size constants with the same names and values as in include/linux/sizes.h of the kernel. Use them instead of expressions like <code>1 &lt;&lt; 30</code>.</p>
+
+
+</body>
+
+</html>
+
+
