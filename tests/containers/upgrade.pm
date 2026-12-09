@@ -51,7 +51,10 @@ sub setup_containers {
     my $user = $rootless ? "--user" : "";
 
     if ($runtime eq "docker") {
-        assert_script_run "dockerd-rootless-setuptool.sh install" if $rootless;
+        if ($rootless) {
+            rootless_docker_workaround;
+            assert_script_run "dockerd-rootless-setuptool.sh install";
+        }
         systemctl "$user start docker.service";
     } else {
         systemctl "$user start podman.socket";

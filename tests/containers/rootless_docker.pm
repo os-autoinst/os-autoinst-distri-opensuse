@@ -49,6 +49,7 @@ sub run {
     select_user_serial_terminal;
 
     # https://docs.docker.com/engine/security/rootless/
+    rootless_docker_workaround;
     assert_script_run "dockerd-rootless-setuptool.sh install";
     assert_script_run "systemctl --user enable --now docker";
     record_info("docker info", script_output("docker info"));

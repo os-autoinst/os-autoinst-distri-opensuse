@@ -12,7 +12,7 @@ use Mojo::Base 'containers::basetest';
 use testapi;
 use serial_terminal qw(select_serial_terminal select_user_serial_terminal);
 use utils;
-use containers::common qw(install_packages);
+use containers::common qw(install_packages rootless_docker_workaround);
 use Utils::Logging 'save_and_upload_log';
 use containers::bats qw(bats_post_hook);
 
@@ -142,6 +142,7 @@ sub run {
     select_user_serial_terminal;
 
     # https://docs.docker.com/engine/security/rootless/
+    rootless_docker_workaround;
     assert_script_run "dockerd-rootless-setuptool.sh install";
     systemctl "--user enable --now docker";
 
