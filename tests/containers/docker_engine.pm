@@ -130,9 +130,16 @@ sub run {
     push @xfails, (
         "github.com/moby/moby/v2/integration/image::TestAPIImageHistoryCrossPlatform",
     ) if (is_sle("<16"));
-    # This may fail on SLES 15 due to older version of rootlesskit (1.1.1)
+    # These tests fail on Docker v29.9.2 because they need --detach-netns (rootlesskit v2+) to reach the host's loopback
     push @xfails, (
+        "github.com/moby/moby/v2/integration/container::TestLinksEtcHostsContentMatch",
         "github.com/moby/moby/v2/integration/container::TestNetworkLoopbackNat",
+        "github.com/moby/moby/v2/integration/image::TestImageImportBadSrc",
+        "github.com/moby/moby/v2/integration/image::TestImageImportBadSrc/encoded_path_via_trimmed_URL",
+        "github.com/moby/moby/v2/integration/image::TestImageImportBadSrc/missing_file_via_full_URL",
+        "github.com/moby/moby/v2/integration/image::TestImageImportBadSrc/missing_file_via_trimmed_URL",
+        "github.com/moby/moby/v2/integration/image::TestImagePullStoredDigestForOtherRepo",
+        "github.com/moby/moby/v2/integration/image::TestImagePullWithExistingSnapshot",
     ) if (is_sle("<16") && get_var("ROOTLESS"));
     # Fails with "assertion failed: error is not nil: fork/exec /lib64/ld-linux-x86-64.so.2: no such file or directory"
     push @xfails, (
