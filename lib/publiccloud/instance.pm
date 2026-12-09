@@ -570,6 +570,42 @@ sub wait_for_sudo {
     $self->ssh_script_retry('sudo -n true', ssh_opts => $ssh_opts, retry => $retry, delay => $delay, fail_message => "sudo still requires a password after $timeout seconds");
 }
 
+=head2 wait_for_ssh_stable
+
+    wait_for_ssh_stable([probes => 3] [, delay => 5] [, timeout => 120]);
+
+Wait until SSH answers C<probes> times in a row, with C<delay> seconds between
+the probes, and die if this does not happen within C<timeout> seconds.
+Each failed probe is logged with the elapsed time, and the success records how
+long the port needed to become stable.
+
+Use it after a suspend and resume: the instance can answer one connection and
+then drop traffic again for tens of seconds, so the next ssh command fails with
+exit code 255 (poo#211443).
+
+=cut
+
+sub wait_for_ssh_stable {
+    my ($self, %args) = @_;
+    my $probes = $args{probes} // 3;
+    my $delay = $args{delay} // 5;
+    my $timeout = $args{timeout} // 120;
+    # ControlPath=none probes the plain TCP/sshd path and never hands a dead master connection to the caller
+    my $ssh_opts = $self->ssh_opts() . ' -o ControlPath=none';
+    my $start = time();
+    my $ok = 0;
+
+    while ($ok < $probes) {
+        my $rc = $self->ssh_script_run(cmd => 'true', ssh_opts => $ssh_opts, quiet => 1);
+        $ok = (defined $rc && $rc == 0) ? $ok + 1 : 0;
+        diag(sprintf('SSH probe failed after %d s (rc=%s)', time() - $start, $rc // 'undef')) unless $ok;
+        last if ($ok >= $probes);
+        die(sprintf('SSH to %s not stable after %d s', $self->public_ip, $timeout)) if (time() - $start >= $timeout);
+        sleep($delay);
+    }
+    record_info('SSH STABLE', sprintf('SSH answered %d probes in a row after %d s', $probes, time() - $start));
+}
+
 =head2 isok
 
     isok($exit_code);

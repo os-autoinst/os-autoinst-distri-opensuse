@@ -32,7 +32,7 @@ sub run {
     my $prev_boot = $instance->ssh_script_output("cat /proc/sys/kernel/random/boot_id");
 
     # Save the current time for the journalctl print later
-    $instance->ssh_assert_script_run('sudo chronyc -a makestep');
+    $instance->ssh_script_retry('sudo chronyc -a makestep', retry => 6, delay => 10);
     my $start_time = $instance->ssh_script_output('date +"%Y-%m-%d %H:%M:%S"');
     my $start_time_s = time();
 
@@ -44,9 +44,12 @@ sub run {
     $provider->resume_instance($instance);
     $instance->update_instance_ip();
     $instance->wait_for_ssh(scan_ssh_host_key => 1);
+    # After a resume the instance can answer once and then drop traffic again for tens of seconds,
+    # so wait until the port stays reachable before running anything else (poo#211443)
+    $instance->wait_for_ssh_stable();
 
     # Print the journalctl messages happening during the hibernation period
-    $instance->ssh_assert_script_run('sudo chronyc -a makestep');
+    $instance->ssh_script_retry('sudo chronyc -a makestep', retry => 6, delay => 10);
     my $stop_time = $instance->ssh_script_output('date +"%Y-%m-%d %H:%M:%S"');
     my $stop_time_s = time();
     record_info('DURATION', 'The sleep & restore process took: ' . ($stop_time_s - $start_time_s) . ' seconds.');

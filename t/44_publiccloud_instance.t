@@ -302,6 +302,29 @@ subtest '[wait_for_sudo] probes sudo over a non-multiplexed connection' => sub {
     like($args{ssh_opts}, qr/ControlPath=none/, 'does not reuse an existing ssh master connection');
 };
 
+subtest '[wait_for_ssh_stable] tolerates a flapping connection' => sub {
+    my $instmod = Test::MockModule->new('publiccloud::instance', no_auto => 1);
+    my @rcs = (0, 255, 0, 0, 0);
+    my @ssh_opts;
+    $instmod->redefine(ssh_script_run => sub { my ($self, %args) = @_; push @ssh_opts, $args{ssh_opts}; return shift @rcs; });
+    $instmod->redefine(diag => sub { });
+    $instmod->redefine(record_info => sub { note(join(' ', 'RECORD_INFO -->', @_)) });
+    my $inst = publiccloud::instance->new(public_ip => '10.0.0.1', username => 'u');
+
+    lives_ok { $inst->wait_for_ssh_stable() } 'survives one failed probe';
+    is(scalar @ssh_opts, 5, 'probes until three consecutive successes');
+    like($ssh_opts[0], qr/ControlPath=none/, 'does not reuse an existing ssh master connection');
+};
+
+subtest '[wait_for_ssh_stable] dies when the connection never stabilises' => sub {
+    my $instmod = Test::MockModule->new('publiccloud::instance', no_auto => 1);
+    $instmod->redefine(ssh_script_run => sub { return 255; });
+    $instmod->redefine(diag => sub { });
+    my $inst = publiccloud::instance->new(public_ip => '10.0.0.1', username => 'u');
+
+    throws_ok { $inst->wait_for_ssh_stable(timeout => 0) } qr/not stable/, 'dies after the timeout';
+};
+
 # Mock the three steps of wait_for_ssh and record, in call order, what each one
 # received. Returns the list of recorded calls and keeps the mock alive in $mod.
 sub mock_wait_for_ssh_steps {
