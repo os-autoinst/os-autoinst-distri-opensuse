@@ -166,7 +166,7 @@ sub install_dependencies
     if ($collection eq 'bpf') {
         # build
         # SLE 15-SP7 workaround for bsc#1290612
-        push @deps, is_sle('=15-SP7') ? qw(clang13 lld13 llvm13-devel) : qw(clang llvm-devel lld);
+        push @deps, is_sle('=15-SP7') ? qw(gcc-c++ clang19 lld19 llvm19-devel) : qw(clang llvm-devel lld);
         push @deps, qw(python3-docutils rsync);
         # runtime
         push @deps, qw(iptables);
