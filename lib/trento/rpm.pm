@@ -209,7 +209,7 @@ sub trento_rpm_setup_cypress {
     my $web_dir = WEB_DIR;
     my $node_dir = NODE_DIR;
 
-    zypper_call('in git-core xz tar unzip xauth xorg-x11-server-Xvfb mozilla-nss-tools libgtk-3-0 libnotify4 libXss1 libXtst6 libgbm1 libasound2 mozilla-nss libatk-1_0-0 libatk-bridge-2_0-0 libcups2 libxkbcommon0 libdrm2');
+    zypper_call('in git-core xz tar unzip xauth xorg-x11-server-Xvfb mozilla-nss-tools libgtk-3-0 libnotify4 libXss1 libXtst6 libgbm1 libasound2 mozilla-nss libatk-1_0-0 libatk-bridge-2_0-0 libcups2 libxkbcommon0 libdrm2 fontconfig dejavu-fonts');
 
     assert_script_run(join(' ', 'git clone --depth 1 --filter=blob:none --sparse',
             "--branch $web_ref https://github.com/trento-project/web.git $web_dir"), timeout => 300);
