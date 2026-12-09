@@ -35,6 +35,13 @@ sub run {
         # Keep teardown() reachable even if boot diagnostics upload fails, to avoid leaking cloud resources.
         eval { $provider->upload_boot_diagnostics() };
         record_info('boot diagnostics failed', $@, result => 'fail') if $@;
+        # GCE metadata shows whether the SSH key reached the instance (ssh-keys item)
+        eval {
+            my $instance_id = is_gce() ? $provider->get_terraform_output('.vm_name.value[0]') : undef;
+            my $metadata = $instance_id ? $provider->describe_instance($instance_id, '.[0].metadata.items') : undef;
+            record_info('instance metadata', $metadata) if $metadata;
+        };
+        record_info('instance metadata failed', $@, result => 'fail') if $@;
         $provider->teardown();
     } else {
         die('The $provider object is not available. We are not able to destroy the testing infrastructure.');
