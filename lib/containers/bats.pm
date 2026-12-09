@@ -221,6 +221,12 @@ sub configure_rootless_docker {
     record_info "rootlesskit go version", script_output(q(go version -m $(command -v rootlesskit)));
     record_info "rootlesskit version", script_output("rootlesskit --version");
 
+    # Workaround for bsc#1294130 - rootless docker v29.9.x doesn't work with rootlesskit v1.1.1
+    if (is_sle("<16")) {
+        run_command q(mkdir -p $HOME/.config/systemd/user/docker.service.d);
+        run_command q(printf '[Service]\nEnvironment=DOCKERD_ROOTLESS_ROOTLESSKIT_DETACH_NETNS=false\n' > $HOME/.config/systemd/user/docker.service.d/override.conf);
+    }
+
     # https://docs.docker.com/engine/security/rootless/
     run_command "dockerd-rootless-setuptool.sh install";
     run_command "systemctl --user enable --now docker";
