@@ -22,7 +22,7 @@ sub run {
     zypper_call('info nftables', log => 'zypper_info.log');
     assert_script_run("if systemctl is-active -q iptables; then systemctl stop iptables; fi");
     my $flag = 0;
-    if (script_run(("grep 'NftablesTableOwner=yes' /etc/firewalld/firewalld.conf") == 0)) {
+    if (script_run("grep 'NftablesTableOwner=yes' /etc/firewalld/firewalld.conf") == 0) {
         assert_script_run("sed -i -r \'s/^NftablesTableOwner=yes/NftablesTableOwner=no/g\' /etc/firewalld/firewalld.conf");
         $flag = 1;
     }
