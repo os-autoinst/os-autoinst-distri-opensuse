@@ -428,4 +428,32 @@ subtest '[create_image_version] target regions' => sub {
     _unset('PUBLIC_CLOUD_ALTERNATE_REGIONS');
 };
 
+subtest '[on_terraform_apply_timeout] deletes the resource group of the failed deployment' => sub {
+    my @cmds;
+    my $provider = publiccloud::azure->new();
+    my $azure = Test::MockModule->new('publiccloud::azure', no_auto => 1);
+    my $pc = Test::MockModule->new('publiccloud::provider', no_auto => 1);
+    $azure->redefine(script_run => sub { push @cmds, shift; return 0 });
+    $pc->redefine(get_terraform_output => sub { 'openqa-suse-de-abc' });
+
+    $provider->on_terraform_apply_timeout();
+
+    is_deeply(\@cmds, ['timeout 600 az group delete --yes --name openqa-suse-de-abc'], 'deletes the group and waits for the deletion');
+};
+
+subtest '[on_terraform_apply_timeout] respects PUBLIC_CLOUD_NO_CLEANUP' => sub {
+    my @cmds;
+    set_var('PUBLIC_CLOUD_NO_CLEANUP', 1);
+    my $provider = publiccloud::azure->new();
+    my $azure = Test::MockModule->new('publiccloud::azure', no_auto => 1);
+    my $pc = Test::MockModule->new('publiccloud::provider', no_auto => 1);
+    $azure->redefine(script_run => sub { push @cmds, shift; return 0 });
+    $pc->redefine(get_terraform_output => sub { 'openqa-suse-de-abc' });
+
+    $provider->on_terraform_apply_timeout();
+
+    is(scalar(@cmds), 0, 'nothing is deleted');
+    _unset('PUBLIC_CLOUD_NO_CLEANUP');
+};
+
 done_testing;

@@ -546,6 +546,8 @@ sub terraform_apply {
         # shortage of the zone that has it, so $out_of_resources covers all zone attempts.
         last unless ($out_of_resources);
         record_info('REGION UNAVAILABLE', "Region '$region' has no resources available for instance type '$instance_type'");
+        # Drop the partially applied deployment before retrying elsewhere.
+        $self->on_terraform_apply_timeout();
     }
 
     unless (defined $ret) {
