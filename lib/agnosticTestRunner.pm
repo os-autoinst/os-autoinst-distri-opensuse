@@ -20,7 +20,7 @@ use Mojo::DOM;
 use registration 'add_suseconnect_product', 'get_addon_fullname';
 use package_utils 'install_package';
 use utils 'zypper_call';
-use version_utils 'is_sle';
+use version_utils qw(is_sle is_transactional);
 
 sub new {
     my ($class, $args) = @_;
@@ -76,10 +76,18 @@ sub _install_python_deps {
     eval { install_package('python3-pytest', trup_reboot => 1) };
     if ($@) {
         record_info('pkg fallback', "zypper cannot install python3-pytest, using pip3");
-        install_package('python3-pip');
-        my $pip_cmd = 'pip3 install pytest';
+        my $pip_cmd = 'python3 -m pip install pytest';
         $pip_cmd .= ' --break-system-packages' if _python_version() >= 12;
-        assert_script_run($pip_cmd, timeout => 120);
+        if (is_transactional) {
+            # SL Micro has no python3-pip package, but python3-base ships ensurepip.
+            # /usr is read-only and /usr/local is a separate subvolume that a snapshot
+            # does not see, so install for root into ~/.local, which persists
+            assert_script_run('python3 -m ensurepip --user');
+            assert_script_run("$pip_cmd --user", timeout => 120);
+        } else {
+            install_package('python3-pip');
+            assert_script_run($pip_cmd, timeout => 120);
+        }
     }
 }
 
@@ -146,6 +154,8 @@ sub run_test {
     # pytest name is 'pytest', thus two agnostic tests in one job collide and
     # one of them can stay without a result. Set a unique name for each test.
     my $env = $self->{language} eq 'python' ? "PYTEST_ADDOPTS='-o junit_suite_name=${name}_pytest' " : '';
+    # pytest is installed into ~/.local on transactional systems
+    $env .= 'PATH=$HOME/.local/bin:$PATH ' if $self->{language} eq 'python' && is_transactional;
     my $command = 'cd ' . $self->{test_dir} . ' && chmod +x ' . $run_script
       . ' && ( set -o pipefail; ' . $env . $run_script . " 2>&1 | tee $output_log )"
       . ' && mv ' . $result_src . ' ' . $self->{result_file};

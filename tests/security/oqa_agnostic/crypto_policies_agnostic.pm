@@ -5,7 +5,8 @@
 #
 # Package: crypto-policies crypto-policies-scripts bind gnutls mozilla-nss mozilla-nss-tools openssl
 # Summary: Switch crypto-policies, reboot and check sshd, BIND, GnuTLS and NSS
-# - Install the packages needed by the test
+# - Install the packages needed by the test. SL Micro does not ship bind, so
+#   it is not installed there and the BIND checks are skipped (SKIP_BIND=1)
 # - For each policy (LEGACY, BSI, FUTURE, CNSA-1.0, DEFAULT): set it, reboot,
 #   then run the crypto-policies pytest suite from
 #   data/security/openqa_agnostic/python/testCryptoPolicies with
@@ -23,6 +24,7 @@ use testapi;
 use serial_terminal 'select_serial_terminal';
 use power_action_utils 'power_action';
 use Utils::Backends 'is_pvm';
+use version_utils 'is_sle_micro';
 use package_utils 'install_package';
 use agnosticTestRunner;
 use utils 'reconnect_mgmt_console';
@@ -37,7 +39,9 @@ my %runner_args = (
 sub run {
     my ($self) = @_;
     select_serial_terminal;
-    install_package('crypto-policies crypto-policies-scripts bind gnutls mozilla-nss mozilla-nss-tools openssl', trup_reboot => 1);
+    my $no_bind = is_sle_micro;
+    my $bind = $no_bind ? '' : 'bind';
+    install_package("crypto-policies crypto-policies-scripts $bind gnutls mozilla-nss mozilla-nss-tools openssl", trup_reboot => 1);
     # a reboot on transactional systems leaves the VGA root console selected
     select_serial_terminal;
 
@@ -51,6 +55,7 @@ sub run {
         next if $policy eq 'CNSA-1.0' && !policy_shipped($policy);
         $self->set_policy($policy);
         assert_script_run("export CRYPTO_POLICY=$policy");
+        assert_script_run('export SKIP_BIND=1') if $no_bind;
         # openQA names the external result after the pytest suite, which the
         # runner derives from "name": use one name per policy, but keep the
         # test directory that setup() downloaded. The openQA XUnit parser

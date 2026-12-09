@@ -15,6 +15,7 @@
 #     CRYPTO_POLICY is set, then only that policy is checked)
 #   - check the active policy and that sshd and named are running
 #   - BIND - validate the root DNS signature, query rndc, query a local zone
+#     (skipped when SKIP_BIND=1 is set)
 #   - GnuTLS - create a P-384 CA and server certificate signed with SHA-384,
 #     handshake gnutls-cli to gnutls-serv; with CNSA-1.0 check that ECDHE
 #     with P-384 and AES-256-GCM are used
@@ -24,7 +25,7 @@
 # author: <frantisek.simorda@suse.com>
 # maintainer: QE Security <none@suse.de>
 # expected: all tests pass
-# platform: SLE 16.1 (also immutable), Tumbleweed
+# platform: SLE 16.1 (also immutable), Tumbleweed, SL Micro 6.2 (no BIND checks)
 # tags: security crypto-policies bind gnutls nss poo#208152 poo#210675
 # ---
 # METADATA_END
@@ -38,7 +39,10 @@ TEST_FILES=(test_crypto_policies.py)
 handle_args "$0" "$@"
 
 ensure_root
-for cmd in update-crypto-policies systemctl certtool gnutls-serv gnutls-cli certutil openssl rpm rndc delv host named; do
+commands=(update-crypto-policies systemctl certtool gnutls-serv gnutls-cli certutil openssl rpm)
+# SL Micro does not ship BIND, the caller sets SKIP_BIND=1 there
+[ -n "$SKIP_BIND" ] || commands+=(rndc delv host named)
+for cmd in "${commands[@]}"; do
     ensure_command_available "$cmd"
 done
 
