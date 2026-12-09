@@ -25,7 +25,8 @@ subtest '[export boundary] exported vs internal helpers' => sub {
         is_byos is_ondemand is_ec2 is_ec2_xen is_azure is_gce
         is_container_host is_hardened is_cloudinit_supported
         get_python_exec get_ssh_key_algo get_ssh_private_key_path pc_data_url
-        additional_repos calculate_custodian_ttl check_dns
+        additional_repos calculate_custodian_ttl check_dns rotate_cloudregister_log
+        CLOUDREGISTER_ARCHIVE
         )) {
         ok(__PACKAGE__->can($exported), "$exported is exported into caller");
     }
@@ -314,6 +315,124 @@ subtest '[register_addons_in_pc] discriminates the no-enabled-repos cause' => su
     qr/registered system \(bsc#1245651\)/, 'registered system is named as the cause';
 
     _unset(qw/SCC_ADDONS/);
+};
+
+subtest '[is_undetermined_registration] bsc#1275998 log pair' => sub {
+    my $log = '';
+    my $mock_instance = sub {
+        my $inst = Test::MockObject->new;
+        $inst->mock(ssh_script_run => sub {
+                my (undef, $cmd) = @_;
+                return ($log =~ /undetermined/ ? 0 : 1) if $cmd =~ /grep -qE/;
+                return ($log =~ /Registration failed/ ? 0 : 1) if $cmd =~ /grep -qF/;
+                return 1;
+        });
+        return $inst;
+    };
+
+    $log = "Registration of sle-module-containers/15.7/x86_64 succeeded\n";
+    ok(!publiccloud::utils::is_undetermined_registration($mock_instance->()), 'clean registration is not the bug');
+    $log = "Module registration status for sle-module-containers/15.7/x86_64 undetermined\n";
+    ok(!publiccloud::utils::is_undetermined_registration($mock_instance->()), 'undetermined alone is not the bug');
+    $log = "Registration failed(repository), see /var/log/cloudregister for details\n";
+    ok(!publiccloud::utils::is_undetermined_registration($mock_instance->()), 'registration failure alone is not the bug');
+    $log .= "Module registration status for sle-module-containers/15.7/x86_64 undetermined\n";
+    ok(publiccloud::utils::is_undetermined_registration($mock_instance->()), 'the log pair is the bug');
+};
+
+subtest '[recover_undetermined_registration] bounded re-registration' => sub {
+    my $utils = Test::MockModule->new('publiccloud::utils', no_auto => 1);
+    my @softfails;
+    $utils->redefine(record_soft_failure => sub { push @softfails, $_[0] });
+    $utils->redefine(record_info => sub { note(join(' ', 'RECORD_INFO -->', @_)) });
+    $utils->redefine(is_byos => sub { 0 });
+    set_var('SCC_REGCODE', 'regcode');
+
+    my ($log, $status, $drop_pair) = ('', 'Not Registered', 0);
+    my (@registers, @uploads);
+    my $mock_instance = sub {
+        my $inst = Test::MockObject->new;
+        $inst->mock(ssh_script_run => sub {
+                my (undef, @a) = @_;
+                my $cmd = @a == 1 ? $a[0] : $a[1];    # positional or (cmd => ...)
+                return ($log =~ /undetermined/ ? 0 : 1) if $cmd =~ /grep -qE/;
+                return ($log =~ /Registration failed/ ? 0 : 1) if $cmd =~ /grep -qF/;
+                return 1 if $cmd =~ /test -s/;
+                push @registers, $cmd;
+                $log = '' if $drop_pair;
+                return 0;
+        });
+        $inst->mock(ssh_script_output => sub { return $status });
+        $inst->mock(upload_log => sub { my (undef, undef, %args) = @_; push @uploads, $args{log_name}; return 0 });
+        return $inst;
+    };
+
+    $log = "Registration of sle-module-containers/15.7/x86_64 succeeded\n";
+    publiccloud::utils::recover_undetermined_registration($mock_instance->());
+    is(scalar @softfails, 0, 'no soft failure without the log pair');
+    is(scalar @registers, 0, 'no re-registration without the log pair');
+
+    $log = "Module registration status for sle-module-containers/15.7/x86_64 undetermined\nRegistration failed(repository)\n";
+    $status = 'Activated';
+    lives_ok { publiccloud::utils::recover_undetermined_registration($mock_instance->()) } 'recovers on the first attempt';
+    is(scalar @softfails, 1, 'exactly one soft failure recorded');
+    is(scalar @registers, 2, 'registration is reset and run again');
+    is(scalar @uploads, 1, 'the broken log of the attempt is uploaded');
+    like($registers[0], qr/^sudo registercloudguest --clean$/, 'registration is reset before the retry');
+    like($registers[1], qr/^sudo registercloudguest /, 'system is registered again');
+    unlike($registers[1], qr/--force-new|--smt-/, 'no --force-new and no SMT flags by default');
+
+    set_var($_, 'value') for qw(PUBLIC_CLOUD_SMT_IP PUBLIC_CLOUD_SMT_FQDN PUBLIC_CLOUD_SMT_FP);
+    @softfails = @registers = @uploads = ();
+    publiccloud::utils::recover_undetermined_registration($mock_instance->());
+    like($registers[1], qr/--smt-ip value --smt-fqdn value --smt-fp value/, 'SMT flags are passed to the retry');
+    _unset(qw/PUBLIC_CLOUD_SMT_IP PUBLIC_CLOUD_SMT_FQDN PUBLIC_CLOUD_SMT_FP/);
+
+    @softfails = @registers = @uploads = ();
+    publiccloud::utils::recover_undetermined_registration($mock_instance->(), program => 'SUSEConnect');
+    is(scalar @registers, 1, 'SUSEConnect is run once');
+    unlike($registers[0], qr/--clean|--force-new/, 'SUSEConnect gets no registercloudguest options');
+
+    @softfails = @registers = @uploads = ();
+    $status = 'Not Registered';
+    throws_ok { publiccloud::utils::recover_undetermined_registration($mock_instance->()) } qr/still not registered after 5 attempts/, 'gives up after five attempts';
+    is(scalar @registers, 10, 'clean and registration for each of five attempts');
+
+    @softfails = @registers = @uploads = ();
+    $drop_pair = 1;
+    throws_ok { publiccloud::utils::recover_undetermined_registration($mock_instance->()) } qr/still not registered after 5 attempts/, 'a differently worded failure does not stop the retries';
+    is(scalar @registers, 10, 'all attempts are made');
+    $drop_pair = 0;
+    $log = "Module registration status for sle-module-containers/15.7/x86_64 undetermined\nRegistration failed(repository)\n";
+
+    @softfails = @registers = @uploads = ();
+    set_var('PUBLIC_CLOUD_REGISTRATION_ATTEMPTS', 2);
+    throws_ok { publiccloud::utils::recover_undetermined_registration($mock_instance->()) } qr/still not registered after 2 attempts/, 'PUBLIC_CLOUD_REGISTRATION_ATTEMPTS bounds the retries';
+    is(scalar @registers, 4, 'clean and registration for each of two attempts');
+    _unset(qw/PUBLIC_CLOUD_REGISTRATION_ATTEMPTS/);
+
+    _unset(qw/SCC_REGCODE/);
+};
+
+subtest '[rotate_cloudregister_log] moves a non-empty log into the archive' => sub {
+    my @calls;
+    my $rc = 1;
+    my $mock_instance = sub {
+        my $inst = Test::MockObject->new;
+        $inst->mock(ssh_script_run => sub { my (undef, $cmd) = @_; push @calls, $cmd; return $rc; });
+        $inst->mock(ssh_assert_script_run => sub { my (undef, $cmd) = @_; push @calls, $cmd; return 0; });
+        return $inst;
+    };
+
+    rotate_cloudregister_log($mock_instance->());
+    is(scalar @calls, 1, 'empty or missing log is not rotated');
+
+    @calls = ();
+    $rc = 0;
+    rotate_cloudregister_log($mock_instance->());
+    is(scalar @calls, 4, 'non-empty log is moved, recreated and archived');
+    like($calls[1], qr/sudo mv \/var\/log\/cloudregister \/var\/log\/cloudregister\d+/, 'log is moved aside');
+    like($calls[3], qr/sudo tar --append --file=\/var\/log\/cloudregister_logs\.tar/, 'rotated log is archived');
 };
 
 subtest '[check_dns] resolv.conf and a host, retries and optional failure' => sub {

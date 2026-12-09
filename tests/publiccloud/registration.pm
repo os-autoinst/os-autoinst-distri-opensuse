@@ -28,9 +28,10 @@ sub run {
     check_dns($args->{my_instance}, die => !check_var('PUBLIC_CLOUD_SLES4SAP', '1'));
     # Unified instance registration for BYOS and OnDemand. Run registercloudguest unconditionally when PUBLIC_CLOUD_FORCE_REGISTRATION is set.
     if (is_byos() || get_var('PUBLIC_CLOUD_FORCE_REGISTRATION')) {
-        registercloudguest($args->{my_instance});
+        registercloudguest($args->{my_instance}, soft_fail => 1);
     } elsif (is_ondemand()) {
         $args->{my_instance}->wait_for_guestregister();
+        publiccloud::utils::recover_undetermined_registration($args->{my_instance});
     }
 
 

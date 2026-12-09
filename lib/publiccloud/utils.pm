@@ -32,6 +32,10 @@ use publiccloud::zypper ();
 # Indicating if the openQA port has been already allowed via SELinux policies
 my $openqa_port_allowed = 0;
 
+# Rotated cloudregister logs, uploaded by post_fail_hook
+use constant CLOUDREGISTER_ARCHIVE => '/var/log/cloudregister_logs.tar';
+my $registration_log_rotations = 0;
+
 our @EXPORT = qw(
   additional_repos
   deregister_addon
@@ -52,6 +56,8 @@ our @EXPORT = qw(
   registercloudguest
   register_addon
   register_addons_in_pc
+  rotate_cloudregister_log
+  CLOUDREGISTER_ARCHIVE
   gcloud_install
   get_ssh_key_algo
   get_ssh_private_key_path
@@ -219,8 +225,15 @@ sub deregister_addon {
     record_info('SUSEConnect time', 'The command SUSEConnect -d ' . get_addon_fullname($addon) . ' took ' . (time() - $cmd_time) . ' seconds.');
 }
 
+# SMT flags from PUBLIC_CLOUD_SMT_IP/FQDN/FP, empty unless all three are set
+sub _custom_smt {
+    my ($ip, $fqdn, $fp) = map { get_var($_) } qw(PUBLIC_CLOUD_SMT_IP PUBLIC_CLOUD_SMT_FQDN PUBLIC_CLOUD_SMT_FP);
+    return '' unless $ip && $fqdn && $fp;
+    return "--smt-ip $ip --smt-fqdn $fqdn --smt-fp $fp";
+}
+
 sub registercloudguest {
-    my ($instance) = @_;
+    my ($instance, %args) = @_;
     my $regcode = get_required_var('SCC_REGCODE');
     my $suseconnect = get_var("PUBLIC_CLOUD_SCC_ENDPOINT", "registercloudguest");
 
@@ -230,19 +243,89 @@ sub registercloudguest {
         die 'cloud-regionsrv-client should be installed' if !is_container_host;
     }
 
-    my $custom_smt = '';
-    if ((my $smt_ip = get_var('PUBLIC_CLOUD_SMT_IP')) && (my $smt_fqdn = get_var('PUBLIC_CLOUD_SMT_FQDN')) && (my $smt_fp = get_var('PUBLIC_CLOUD_SMT_FP'))) {
-        $custom_smt = "--smt-ip $smt_ip --smt-fqdn $smt_fqdn --smt-fp $smt_fp";
-    }
+    my $custom_smt = _custom_smt();
 
     my $cmd_time = time();
-    $instance->ssh_assert_script_run(cmd => "sudo $suseconnect $custom_smt -r $regcode", timeout => 420);
+    my $rc = $instance->ssh_script_run(cmd => "sudo $suseconnect $custom_smt -r $regcode", timeout => 420);
+    return recover_undetermined_registration($instance, program => $suseconnect) if ($rc && $args{soft_fail} && is_undetermined_registration($instance));
+    die "$suseconnect failed with return code $rc" if $rc;
     record_info('registration time', 'The registration took ' . (time() - $cmd_time) . ' seconds.');
 
     # If the SSH master socket is active, exit it, so the next SSH command will (re)login
     if (script_run('ssh -O check ' . $instance->username . '@' . $instance->public_ip) == 0) {
         assert_script_run('ssh -O exit ' . $instance->username . '@' . $instance->public_ip);
     }
+}
+
+=head2 rotate_cloudregister_log
+
+    rotate_cloudregister_log($instance);
+
+Move a non-empty /var/log/cloudregister to the next numbered file and append
+it to CLOUDREGISTER_ARCHIVE.
+=cut
+
+sub rotate_cloudregister_log {
+    my $i = shift;
+    my $logfile = '/var/log/cloudregister';
+
+    # nothing to rotate, either empty or non-existing
+    return if ($i->ssh_script_run("test -s $logfile"));
+
+    # rotate and add the rotated file into archive
+    $i->ssh_assert_script_run(sprintf('sudo mv %s %s%d', $logfile, $logfile, ++$registration_log_rotations));
+    $i->ssh_assert_script_run("sudo touch $logfile");
+    $i->ssh_assert_script_run(sprintf('sudo tar --append --file=%s %s%d', CLOUDREGISTER_ARCHIVE, $logfile, $registration_log_rotations));
+}
+
+=head2 is_undetermined_registration
+
+    is_undetermined_registration($instance);
+
+Return true when /var/log/cloudregister holds both the "undetermined" module
+warning and the "Registration failed(repository)" error (bsc#1275998).
+"undetermined" is registercloudguest's own wording for a module whose
+SUSEConnect error it cannot classify (registercloudguest.py, register_modules).
+=cut
+
+sub is_undetermined_registration {
+    my ($instance) = @_;
+    # A module SUSEConnect could not classify leaves a stale returncode behind
+    my $undetermined = $instance->ssh_script_run(q{sudo grep -qE 'Module registration status for .* undetermined' /var/log/cloudregister}) == 0;
+    # The same run then tears the registration down and reports it as a repository failure
+    my $failed = $instance->ssh_script_run(q{sudo grep -qF 'Registration failed(repository)' /var/log/cloudregister}) == 0;
+    return $undetermined && $failed;
+}
+
+=head2 recover_undetermined_registration
+
+    recover_undetermined_registration($instance);
+
+Soft-fail bsc#1275998, keep the log of the broken run and register the system
+again, up to PUBLIC_CLOUD_REGISTRATION_ATTEMPTS times. Each attempt starts
+with registercloudguest --clean because the teardown leaves no usable
+credentials. Die when the system stays unregistered.
+=cut
+
+sub recover_undetermined_registration {
+    my ($instance, %args) = @_;
+    return unless is_undetermined_registration($instance);
+    record_soft_failure('bsc#1275998 cloud-regionsrv-client deregisters the system after an undetermined module');
+    my $program = $args{program} // get_var('PUBLIC_CLOUD_SCC_ENDPOINT', 'registercloudguest');
+    my $regcode = is_byos() ? '-r ' . get_required_var('SCC_REGCODE') : '';
+    my $attempts = get_var('PUBLIC_CLOUD_REGISTRATION_ATTEMPTS', 5);
+    my $cmd = "sudo $program " . _custom_smt() . " $regcode";
+    for my $attempt (1 .. $attempts) {
+        $instance->upload_log('/var/log/cloudregister', log_name => ($autotest::current_test->{name} // "registration") . "-bsc1275998-attempt$attempt.log.txt");
+        rotate_cloudregister_log($instance);
+        # the teardown leaves no usable credentials behind, so start from a clean state
+        $instance->ssh_script_run(cmd => "sudo $program --clean", timeout => 300) if $program eq 'registercloudguest';
+        $instance->ssh_script_run(cmd => $cmd, timeout => 600);
+        my $status = $instance->ssh_script_output(cmd => 'sudo SUSEConnect -s', proceed_on_failure => 1);
+        return if $status !~ /Not Registered/;
+        record_info("bsc#1275998 attempt $attempt", 'The system is still unregistered');
+    }
+    die "The system is still not registered after $attempts attempts";
 }
 
 =head2 check_dns

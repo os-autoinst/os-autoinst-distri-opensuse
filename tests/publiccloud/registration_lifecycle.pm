@@ -21,23 +21,8 @@ use publiccloud::ssh_interactive 'select_host_console';
 use 5.018;
 
 our $run_count = 0;
-my $archive = '/var/log/cloudregister_logs.tar';
 
 my $regcode_param = (is_byos()) ? "-r " . get_required_var('SCC_REGCODE') : '';
-
-sub rotate_cloudregister_log {
-    my $i = shift;
-    my $logfile = '/var/log/cloudregister';
-    state $counter = 0;
-
-    # nothing to rotate, either empty or non-existing
-    return if ($i->ssh_script_run("test -s $logfile"));
-
-    # rotate and add the rotated file into archive
-    $i->ssh_assert_script_run(sprintf('sudo mv %s %s%d', $logfile, $logfile, ++$counter));
-    $i->ssh_assert_script_run("sudo touch $logfile");
-    $i->ssh_assert_script_run(sprintf('sudo tar --append --file=%s %s%d', $archive, $logfile, $counter));
-}
 
 sub run {
     my ($self, $args) = @_;
@@ -266,7 +251,7 @@ sub post_fail_hook {
     if (exists($self->{my_instance})) {
         $self->{my_instance}->ssh_script_run("sudo chmod a+r /var/log/cloudregister", timeout => 0, quiet => 1);
         $self->{my_instance}->upload_log('/var/log/cloudregister', log_name => $autotest::current_test->{name} . '-cloudregister.log.txt');
-        $self->{my_instance}->upload_log($archive, log_name => $autotest::current_test->{name} . '-cloudregister_archives.tar');
+        $self->{my_instance}->upload_log(CLOUDREGISTER_ARCHIVE, log_name => $autotest::current_test->{name} . '-cloudregister_archives.tar');
     }
     if (is_azure()) {
         record_info('azuremetadata', $self->{my_instance}->ssh_script_output(cmd => "sudo /usr/bin/azuremetadata --api latest --subscriptionId --billingTag --attestedData --signature --xml"));
