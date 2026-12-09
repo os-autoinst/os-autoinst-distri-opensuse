@@ -1069,7 +1069,7 @@
         "type": "bug"
     },
     "bsc#1272527": {
-        "description": "pam_wtmpdb\\(login:session\\): (Update of logout time changed|update_logout: Updated) wrong number of rows, expected 1, got 0",
+        "description": "pam_wtmpdb\\(login:session\\): (Logout time is before login time|Update of logout time changed|update_logout: Updated)",
         "products": {
             "sle-micro": [
                 "6.0",
