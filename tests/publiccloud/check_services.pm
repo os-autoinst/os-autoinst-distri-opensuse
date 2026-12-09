@@ -16,6 +16,7 @@ use utils;
 use version_utils;
 use publiccloud::utils;
 use publiccloud::ssh_interactive 'select_host_console';
+use Utils::Architectures qw(is_aarch64);
 
 sub run {
     my ($self, $args) = @_;
@@ -29,6 +30,7 @@ sub run {
         guestregister => 'bsc#1264275 - guestregister.service fails to register the instance against the update infrastructure',
         aidecheck => 'bsc#1276228 - gcry_md_enable 3 failed in aidecheck.service',
     );
+    $known_failing_services{'audit-rules'} = 'bsc#1266383 - audit-rules.service fails to load b32 rules on aarch64' if is_aarch64;
     $known_failing_services{guestregister} = 'Custom ignore of guestregister via openQA variable' if (get_var('PUBLIC_CLOUD_IGNORE_UNREGISTERED'));
     my $failed_services_output = $instance->ssh_script_output(
         'sudo systemctl --failed --no-legend --plain --no-pager | awk "{print \\$1}"'
