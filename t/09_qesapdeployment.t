@@ -417,6 +417,7 @@ subtest '[qesap_cache_releases] bakes each version into the cache' => sub {
     $qesap->redefine(assert_script_run => sub { push @calls, $_[0]; });
     $qesap->redefine(script_run => sub { push @calls, $_[0]; return 0; });
     $qesap->redefine(script_retry => sub { push @calls, $_[0]; return 0; });
+    $qesap->redefine(_qesap_cache_providers => sub { push @calls, "cache_providers $_[0]"; });
     # Respect the deployment_dir override passed by qesap_cache_releases
     $qesap->redefine(_qesap_get_paths => sub {
             my (%args) = @_;
@@ -438,6 +439,8 @@ subtest '[qesap_cache_releases] bakes each version into the cache' => sub {
     ok((any { /curl.*github.com\/SUSE\/qe-sap-deployment\/archive\/refs\/tags\/v2\.7\.0\.tar\.gz.*-o \/tmp\/v2\.7\.0\.tar\.gz/ } @calls), 'Get release archive for 2.7.0');
     ok((any { /^rm -rf \/root\/qesap_cache\/2\.6\.15\/qe-sap-deployment$/ } @calls), 'First version baked under its cache folder');
     ok((any { /^rm -rf \/root\/qesap_cache\/2\.7\.0\/qe-sap-deployment$/ } @calls), 'Second version baked under its cache folder');
+    ok((any { /^cache_providers 2\.6\.15$/ } @calls), 'Provider plugins cached for 2.6.15');
+    ok((any { /^cache_providers 2\.7\.0$/ } @calls), 'Provider plugins cached for 2.7.0');
 };
 
 subtest '[qesap_cache_releases] rejects latest and non-numeric versions' => sub {
@@ -457,6 +460,7 @@ subtest '[qesap_cache_releases] bakes venv per version' => sub {
             return 0;
     });
     $qesap->redefine(script_retry => sub { push @calls, $_[0]; return 0; });
+    $qesap->noop('_qesap_cache_providers');
     $qesap->redefine(_qesap_get_paths => sub {
             my (%args) = @_;
             my $deploy = $args{deployment_dir} // '/BRUCE';
@@ -476,6 +480,161 @@ subtest '[qesap_cache_releases] bakes venv per version' => sub {
     ok((any { /python3\.11 -m venv \/root\/qesap_cache\/2\.6\.15\/exec_venv/ } @calls), 'Creates venv at per-version path');
     ok((any { /source \/root\/qesap_cache\/2\.6\.15\/exec_venv\/bin\/activate/ } @calls), 'Activates per-version venv');
     ok((any { /pip3\.11 install.*-r \/root\/qesap_cache\/2\.6\.15\/qe-sap-deployment\/requirements\.txt/ } @calls), 'Installs pip requirements from cached code');
+};
+
+my $qesap_release_lock = <<'EOL';
+# This file is maintained automatically by "tofu init".
+# Manual edits may be lost in future updates.
+
+provider "registry.opentofu.org/hashicorp/aws" {
+  version     = "5.92.0"
+  constraints = "~> 5.92.0"
+  hashes = [
+    "h1:RELEASEAWS=",
+  ]
+}
+
+  provider "registry.opentofu.org/hashicorp/local" {
+    version = "2.9.1"
+    hashes = [
+      "h1:RELEASELOCAL=",
+    ]
+  }
+
+provider "registry.opentofu.org/hashicorp/null" {
+  version     = "3.2.4"
+  constraints = "~> 3.2.4"
+  hashes = [
+    "h1:RELEASENULL=",
+  ]
+}
+EOL
+
+my $qesap_terraform_lock = <<'EOL';
+# This file is maintained automatically by "terraform init".
+# Manual edits may be lost in future updates.
+
+  provider "registry.terraform.io/hashicorp/aws" {
+    version = "5.92.0"
+    hashes = [
+      "h1:TERRAFORMAWS=",
+    ]
+  }
+
+provider "registry.terraform.io/hashicorp/local" {
+  version = "2.9.1"
+  hashes = [
+    "h1:TERRAFORMLOCAL=",
+  ]
+}
+
+provider "registry.terraform.io/hashicorp/null" {
+  version = "3.2.4"
+  hashes = [
+    "h1:TERRAFORMNULL=",
+  ]
+}
+
+  provider "registry.terraform.io/hashicorp/null" {
+    version = "3.2.4"
+    hashes = [
+      "h1:DUPLICATENULL=",
+    ]
+  }
+EOL
+
+subtest '[qesap_cache_releases] caches provider plugins per version' => sub {
+    my @calls;
+    my %saved_tmp_files;
+    my $qesap = Test::MockModule->new('sles4sap::qesap::qesapdeployment', no_auto => 1);
+    $qesap->redefine(record_info => sub { note(join(' ', 'RECORD_INFO -->', @_)); });
+    $qesap->redefine(assert_script_run => sub { push @calls, $_[0]; });
+    $qesap->redefine(script_output => sub {
+            push @calls, $_[0];
+            return ($_[0] =~ /_release\./) ? $qesap_release_lock : $qesap_terraform_lock;
+    });
+    $qesap->redefine(save_tmp_file => sub { $saved_tmp_files{$_[0]} = $_[1]; });
+    $qesap->redefine(autoinst_url => sub { return 'http://10.0.2.2/tests'; });
+    $qesap->redefine(upload_logs => sub { push @calls, "upload_logs $_[0]"; });
+    # The code download and the venv bake have their own subtests.
+    $qesap->noop(qw(_qesap_get_deployment_code _qesap_pip_install));
+
+    qesap_cache_releases('2.6.15');
+
+    note("\n  -->  " . join("\n  -->  ", @calls));
+    ok((any { /^mkdir -p \/root\/qesap_cache\/2\.6\.15\/plugin-cache$/ } @calls), 'Plugin cache folder created');
+
+    foreach my $provider (qw(aws azure gcp)) {
+        my $prov_dir = "/root/qesap_cache/2.6.15/qe-sap-deployment/terraform/$provider";
+        my $tf_init = qr/cd \Q$prov_dir\E && TF_PLUGIN_CACHE_DIR=\/root\/qesap_cache\/2\.6\.15\/plugin-cache terraform init -backend=false -no-color/;
+        my $tofu_init = qr/cd \Q$prov_dir\E && TF_PLUGIN_CACHE_DIR=\/root\/qesap_cache\/2\.6\.15\/plugin-cache tofu init -backend=false -no-color/;
+        ok((any { /$tf_init/ } @calls), "terraform init run in $provider");
+        ok((any { /$tofu_init/ } @calls), "tofu init run in $provider");
+        ok((any { /^cp \Q$prov_dir\E\/\.terraform\.lock\.hcl \/tmp\/qesap_cache_2\.6\.15_${provider}_release\.lock\.hcl$/ } @calls),
+            "Release lock saved for $provider");
+        ok((any { /^cp \/tmp\/qesap_cache_2\.6\.15_${provider}_release\.lock\.hcl \Q$prov_dir\E\/\.terraform\.lock\.hcl$/ } @calls),
+            "Release lock restored before tofu init for $provider");
+        is(scalar(grep { /^rm -rf \Q$prov_dir\E\/\.terraform$/ } @calls), 2, ".terraform removed before tofu init and at the end for $provider");
+
+        my $merged_file = "qesap_cache_2.6.15_${provider}_merged.lock.hcl";
+        ok(exists $saved_tmp_files{$merged_file}, "Merged lock file saved via save_tmp_file for $provider");
+        if (my $content = $saved_tmp_files{$merged_file}) {
+            is(scalar(() = $content =~ /provider "/g), 6, "Merged lock file keeps all six provider blocks for $provider");
+            ok(index($content, 'registry.opentofu.org/hashicorp/aws') < index($content, 'registry.terraform.io/hashicorp/aws'),
+                "Release blocks come first in the merged lock file for $provider");
+            foreach my $hash (qw(h1:RELEASEAWS= h1:RELEASELOCAL= h1:RELEASENULL= h1:TERRAFORMAWS= h1:TERRAFORMLOCAL= h1:TERRAFORMNULL=)) {
+                ok($content =~ /\Q$hash\E/, "Every provider block hash survives the merge for $provider ($hash)");
+            }
+            ok($content !~ /h1:DUPLICATENULL=/, "Indented duplicate provider block dropped for $provider");
+        }
+        ok((any { /^curl -fL "http:\/\/10\.0\.2\.2\/tests\/files\/$merged_file" -o "\Q$prov_dir\E\/\.terraform\.lock\.hcl"$/ } @calls),
+            "Merged lock file downloaded via curl for $provider");
+    }
+
+    my $pos = sub {
+        my ($re) = @_;
+        my $i = 0;
+        foreach (@calls) {
+            return $i if m{$re};
+            $i++;
+        }
+        return -1;
+    };
+    my $init_pos = sub {
+        my ($provider, $runner) = @_;
+        my $dir = quotemeta("/root/qesap_cache/2.6.15/qe-sap-deployment/terraform/$provider");
+        return $pos->(qr/cd $dir && TF_PLUGIN_CACHE_DIR=.*$runner init/);
+    };
+    ok($init_pos->('aws', 'terraform') < $init_pos->('aws', 'tofu'), 'terraform init before tofu init in aws');
+    ok($init_pos->('aws', 'tofu') < $init_pos->('azure', 'terraform'), 'aws fully baked before azure starts');
+    ok($init_pos->('azure', 'terraform') < $init_pos->('azure', 'tofu'), 'terraform init before tofu init in azure');
+    ok($init_pos->('gcp', 'terraform') < $init_pos->('gcp', 'tofu'), 'terraform init before tofu init in gcp');
+
+    is(scalar(grep { /^upload_logs \/tmp\/qesap_cache_2\.6\.15_\w+_init\.log$/ } @calls), 3, 'Init log uploaded per provider dir');
+    ok((any { /^test -d \/root\/qesap_cache\/2\.6\.15\/plugin-cache\/registry\.terraform\.io$/ } @calls), 'Sanity check on the registry.terraform.io subtree');
+    ok((any { /^test -d \/root\/qesap_cache\/2\.6\.15\/plugin-cache\/registry\.opentofu\.org$/ } @calls), 'Sanity check on the registry.opentofu.org subtree');
+    ok($pos->(qr/^test -d \/root\/qesap_cache\/2\.6\.15\/plugin-cache\/registry\.opentofu\.org$/) > $init_pos->('gcp', 'tofu'),
+        'Sanity checks run after the last bake');
+};
+
+subtest '[qesap_cache_releases] dies when a lock file has no provider block' => sub {
+    my @calls;
+    my $qesap = Test::MockModule->new('sles4sap::qesap::qesapdeployment', no_auto => 1);
+    $qesap->redefine(record_info => sub { note(join(' ', 'RECORD_INFO -->', @_)); });
+    $qesap->redefine(assert_script_run => sub { push @calls, $_[0]; });
+    # The release lock comes back empty: the merge must die instead of baking
+    # a silently incomplete lock file.
+    $qesap->redefine(script_output => sub {
+            push @calls, $_[0];
+            return ($_[0] =~ /_release\./) ? '' : $qesap_terraform_lock;
+    });
+    $qesap->redefine(save_tmp_file => sub { });
+    $qesap->redefine(autoinst_url => sub { return 'http://10.0.2.2/tests'; });
+    $qesap->redefine(upload_logs => sub { push @calls, "upload_logs $_[0]"; });
+    $qesap->noop(qw(_qesap_get_deployment_code _qesap_pip_install));
+
+    throws_ok { qesap_cache_releases('2.6.15') } qr/no provider blocks found in release lock file of aws/, 'Dies on a release lock without provider blocks';
+    ok(!(any { /^curl -fL.*merged\.lock\.hcl/ } @calls), 'No merged lock file written after the failure');
 };
 
 subtest '[qesap_get_roles_code] from default github' => sub {
