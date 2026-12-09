@@ -2,7 +2,7 @@
 <!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd">
 <html xmlns="http://www.w3.org/1999/xhtml">
 <head>
-<title>lib/x11utils.pm</title>
+<title>x11utils - Collection of helper methods for X11 tests</title>
 <meta http-equiv="content-type" content="text/html; charset=utf-8" />
 <link rel='stylesheet' href='./style.css' />
 </head>
@@ -12,12 +12,13 @@
 
 
 <ul id="index"><li><a href="./index.html"><i>&lt;= Back to file list</i></a></li>
-  <li><a href="#X11_UTILS">X11_UTILS</a></li>
+  <li><a href="#NAME">NAME</a></li>
   <li><a href="#SYNOPSIS">SYNOPSIS</a>
     <ul>
       <li><a href="#desktop_runner_hotkey">desktop_runner_hotkey</a></li>
-      <li><a href="#"></a></li>
+      <li><a href="#ensure_unlocked_desktop">ensure_unlocked_desktop</a></li>
       <li><a href="#ensure_fullscreen">ensure_fullscreen</a></li>
+      <li><a href="#update_x11_tty">_update_x11_tty</a></li>
       <li><a href="#update_x11_vt">update_x11_vt</a></li>
       <li><a href="#handle_login">handle_login</a></li>
       <li><a href="#handle_logout">handle_logout</a></li>
@@ -45,11 +46,15 @@
   </li>
 </ul><h1>lib/x11utils.pm</h1>
 
-<h1 id="X11_UTILS">X11_UTILS</h1>
+<h1 id="NAME">NAME</h1>
+
+<p>x11utils - Collection of helper methods for X11 tests</p>
 
 <h1 id="SYNOPSIS">SYNOPSIS</h1>
 
-<pre><code>use lib::x11utils;</code></pre>
+<pre><code>use x11utils;</code></pre>
+
+<p>Collection of helper methods for X11 tests, including login/logout, screen locking and unlocking, and desktop runner hotkey.</p>
 
 <h2 id="desktop_runner_hotkey">desktop_runner_hotkey</h2>
 
@@ -57,7 +62,7 @@
 
 <p>Returns the hotkey for the desktop runner according to the used desktop</p>
 
-<h2 id=""></h2>
+<h2 id="ensure_unlocked_desktop">ensure_unlocked_desktop</h2>
 
 <pre><code>ensure_unlocked_desktop();</code></pre>
 
@@ -69,11 +74,35 @@
 
 <p><code>tag</code> can contain a needle name and is optional, it defaults to yast2-windowborder</p>
 
+<h2 id="update_x11_tty">_update_x11_tty</h2>
+
+<pre><code>_update_x11_tty($tty)</code></pre>
+
+<p>Validates that a tty is correct and sets it as x11 console</p>
+
 <h2 id="update_x11_vt">update_x11_vt</h2>
 
 <pre><code>update_x11_vt()</code></pre>
 
-<p>From a graphical session, read $XDG_VTNR to update the VT of the &quot;x11&quot; openQA console.</p>
+<p>From a graphical session, get the value of <code>$XDG_VTNR</code> from the SUT to update the VT of the &quot;x11&quot; console, this is necessary because the VT can change during the test lifecycle; not all desktop environments guarantee the same VT for the graphical session.</p>
+
+<p>As <code>$serialdev</code> is not guaranteed to have the right permisions so the current user can write to it, the actual mechanism used to get the correct tty for X11 console varies depending on the value of <code>OFFLINE_SUT</code> but hinges on writing a temporary file <code>xdgvtnr</code>:</p>
+
+<dl>
+
+<dt id="Without-network-OFFLINE_SUT-1">Without network (<code>OFFLINE_SUT=1</code>)</dt>
+<dd>
+
+<p>After creating the file, uses <code>testapi::script_output</code> to read it.</p>
+
+</dd>
+<dt id="With-network-OFFLINE_SUT-0-or-not-set">With network (<code>OFFLINE_SUT=0</code> or not set)</dt>
+<dd>
+
+<p>Uploads the file to the command server, reads directly from the worker&#39;s ulog directory</p>
+
+</dd>
+</dl>
 
 <h2 id="handle_login">handle_login</h2>
 

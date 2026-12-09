@@ -18,7 +18,8 @@
       <li><a href="#save_and_upload_log">save_and_upload_log</a></li>
       <li><a href="#tar_and_upload_log">tar_and_upload_log</a></li>
       <li><a href="#save_and_upload_systemd_unit_log">save_and_upload_systemd_unit_log</a></li>
-      <li><a href="#"></a></li>
+      <li><a href="#save_ulog">save_ulog</a></li>
+      <li><a href="#read_ulog">read_ulog</a></li>
       <li><a href="#export_healthcheck_basic">export_healthcheck_basic</a></li>
       <li><a href="#select_log_console">select_log_console</a></li>
       <li><a href="#cleanup_known_coredumps">cleanup_known_coredumps</a></li>
@@ -61,15 +62,23 @@
 
 <p>Saves the journal of the systemd unit <code>$unit</code> to <code>journal_$unit.txt</code> and uploads it to openQA.</p>
 
-<h2 id=""></h2>
+<h2 id="save_ulog">save_ulog</h2>
 
-<p>save_ulog($out $filename);</p>
+<pre><code>$file = save_ulog($out $filename);
+$file-&gt;stat-&gt;size</code></pre>
 
 <p>Creates a file from a string, the file is then saved in the ulogs directory of the worker running isotovideo. This is particularily useful when the SUT has no network connection.</p>
 
-<p>example:</p>
+<p>Returns an instance of Mojo::File representing the saved file.</p>
 
-<p>$out = script_output(&#39;journalctl --no-pager -axb -o short-precise&#39;); $filename = &quot;my-test.txt&quot;;</p>
+<h2 id="read_ulog">read_ulog</h2>
+
+<pre><code>$file = read_ulog($filename);
+$file-&gt;stat-&gt;size</code></pre>
+
+<p>Reads a file saved in ulogs directory of the worker running isotovideo.</p>
+
+<p>Returns an instance of Mojo::File representing the read file.</p>
 
 <h2 id="export_healthcheck_basic">export_healthcheck_basic</h2>
 
