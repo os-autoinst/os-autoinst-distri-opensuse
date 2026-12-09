@@ -28,6 +28,7 @@
       <li><a href="#update_instance_ip">update_instance_ip</a></li>
       <li><a href="#wait_for_ssh_unreachable">wait_for_ssh_unreachable</a></li>
       <li><a href="#wait_for_sudo">wait_for_sudo</a></li>
+      <li><a href="#wait_for_ssh_stable">wait_for_ssh_stable</a></li>
       <li><a href="#isok">isok</a></li>
       <li><a href="#softreboot">softreboot</a></li>
       <li><a href="#stop">stop</a></li>
@@ -202,6 +203,14 @@ C&lt;apply_graceful_timeout&gt; - in case waiting longer than timeout normally s
 <p>Wait until the ssh user can run <code>sudo</code> without a password, polling <code>sudo -n true</code> every <code>delay</code> seconds for at most <code>timeout</code> seconds, and die if it never succeeds.</p>
 
 <p>Meant to be used right after <code>wait_for_ssh</code>: sshd can already be reachable while first-boot provisioning is still granting the user its sudo rights.</p>
+
+<h2 id="wait_for_ssh_stable">wait_for_ssh_stable</h2>
+
+<pre><code>wait_for_ssh_stable([probes =&gt; 3] [, delay =&gt; 5] [, timeout =&gt; 120]);</code></pre>
+
+<p>Wait until SSH answers <code>probes</code> times in a row, with <code>delay</code> seconds between the probes, and die if this does not happen within <code>timeout</code> seconds. Each failed probe is logged with the elapsed time, and the success records how long the port needed to become stable.</p>
+
+<p>Use it after a suspend and resume: the instance can answer one connection and then drop traffic again for tens of seconds, so the next ssh command fails with exit code 255 (poo#211443).</p>
 
 <h2 id="isok">isok</h2>
 
