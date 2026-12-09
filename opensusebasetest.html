@@ -85,9 +85,9 @@
 
 <h2 id="wait_grub">wait_grub</h2>
 
-<pre><code>wait_grub([bootloader_time =&gt; $bootloader_time] [,in_grub =&gt; $in_grub]);</code></pre>
+<pre><code>wait_grub([bootloader_time =&gt; $bootloader_time] [,in_grub =&gt; $in_grub] [,accept_already_booted =&gt; $accept_already_booted]);</code></pre>
 
-<p>Makes sure the bootloader appears. Returns successfully when reached the bootloader menu, ready to control it further or continue. The time waiting for the bootloader can be configured with <code>$bootloader_time</code> in seconds. Set <code>$in_grub</code> to 1 when the SUT is already expected to be within the grub menu.</p>
+<p>Makes sure the bootloader appears. Returns successfully when reached the bootloader menu, ready to control it further or continue. The time waiting for the bootloader can be configured with <code>$bootloader_time</code> in seconds. Set <code>$in_grub</code> to 1 when the SUT is already expected to be within the grub menu. Set <code>$accept_already_booted</code> to 1 to also accept a login prompt (<code>linux-login</code> or <code>displaymanager</code>) instead of the bootloader menu; returns a true value when the SUT was already booted so that callers skip the bootloader interaction.</p>
 
 <h2 id="wait_grub_to_boot_on_local_disk">wait_grub_to_boot_on_local_disk</h2>
 
@@ -109,9 +109,9 @@
 
 <h2 id="wait_boot">wait_boot</h2>
 
-<pre><code>wait_boot([bootloader_time =&gt; $bootloader_time] [, textmode =&gt; $textmode] [,ready_time =&gt; $ready_time] [,in_grub =&gt; $in_grub] [, nologin =&gt; $nologin] [, forcenologin =&gt; $forcenologin]);</code></pre>
+<pre><code>wait_boot([bootloader_time =&gt; $bootloader_time] [, textmode =&gt; $textmode] [,ready_time =&gt; $ready_time] [,in_grub =&gt; $in_grub] [, nologin =&gt; $nologin] [, forcenologin =&gt; $forcenologin] [, accept_already_booted =&gt; $accept_already_booted]);</code></pre>
 
-<p>Makes sure the bootloader appears and then boots to desktop or text mode correspondingly. Returns successfully when the system is ready on a login prompt or logged in desktop. Set <code>$textmode</code> to 1 when the text mode login prompt should be expected rather than a desktop or display manager. <code>wait_boot</code> also handles unlocking encrypted disks if needed as well as various exceptions during the boot process. Also, before the bootloader menu or login prompt various architecture or machine specific handlings are in place. The time waiting for the bootloader can be configured with <code>$bootloader_time</code> in seconds as well as the time waiting for the system to be fully booted with <code>$ready_time</code> in seconds. Set <code>$in_grub</code> to 1 when the SUT is already expected to be within the grub menu. <code>wait_boot</code> continues from there. <code>$forcenologin</code> makes this function behave as if the env var NOAUTOLOGIN was set.</p>
+<p>Makes sure the bootloader appears and then boots to desktop or text mode correspondingly. Returns successfully when the system is ready on a login prompt or logged in desktop. Set <code>$textmode</code> to 1 when the text mode login prompt should be expected rather than a desktop or display manager. <code>wait_boot</code> also handles unlocking encrypted disks if needed as well as various exceptions during the boot process. Also, before the bootloader menu or login prompt various architecture or machine specific handlings are in place. The time waiting for the bootloader can be configured with <code>$bootloader_time</code> in seconds as well as the time waiting for the system to be fully booted with <code>$ready_time</code> in seconds. Set <code>$in_grub</code> to 1 when the SUT is already expected to be within the grub menu. <code>wait_boot</code> continues from there. <code>$forcenologin</code> makes this function behave as if the env var NOAUTOLOGIN was set. Set <code>$accept_already_booted</code> to 1 when the SUT may have already booted past the bootloader (e.g. a preceding module blocked for minutes while the VM kept booting); in that case the GRUB menu is not required and the function proceeds directly to the login prompt. <code>$accept_already_booted</code> is honoured on the <code>is_bootloader_grub2</code> and <code>is_bootloader_grub2_bls</code> paths only.</p>
 
 <h2 id="enter_test_text">enter_test_text</h2>
 
