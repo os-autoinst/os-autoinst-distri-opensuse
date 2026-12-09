@@ -32,8 +32,9 @@ my $number_limit_upper = 2 * $n_scratch_prepost;
 # SPACE_LIMIT is set this far above the initial qgroup usage. Snapper checks
 # the usage right after deleting snapshots, while one scratch file is still
 # shared with a deleted snapshot, so it sees two scratch files after the
-# NUMBER_LIMIT cleanup. The margin must stay below that.
-my $space_margin_mb = 384;
+# NUMBER_LIMIT cleanup. The margin must stay well below the exclusive space
+# added by the test scratch files (~170+ MiB) to reliably trigger SPACE_LIMIT cleanup.
+my $space_margin_mb = 100;
 my $space_limit_bytes;
 
 sub get_space {
@@ -56,6 +57,9 @@ sub snapper_cleanup {
     my $snap_create = "snapper create --cleanup number --description $snap_desc --command '$fill_space'";
 
     assert_script_run("(set -e; for i in \$(seq $n_scratch_prepost); do $snap_create; done)", 500);
+    # Ensure dirty extents are committed to disk so that btrfs qgroup accounting
+    # reflects the newly created data when snapperd evaluates SPACE_LIMIT
+    assert_script_run("sync && btrfs filesystem sync /", 90);
     # cleanup created snapshots
     # softfail the test if hitting bsc#1206814, so that the subsequent test runs are not affected
     # snapperd refuses the cleanup while it compares the last pre/post pair in the background
