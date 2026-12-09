@@ -259,7 +259,7 @@ sub get_image_id {
 sub describe_instance {
     my ($self, $instance_id, $query) = @_;
 
-    return script_output("gcloud compute instances list --filter=\"name=( 'NAME' '$instance_id')\" --format json | jq -r '$query'", quiet => 1);
+    return script_output("gcloud compute instances list --filter=\"name=( 'NAME' '$instance_id')\" --format json | jq -Mr '$query'", quiet => 1);
 }
 
 sub get_state_from_instance {
