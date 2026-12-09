@@ -72,4 +72,14 @@ sub test_flags {
     };
 }
 
+sub post_fail_hook {
+    my ($self) = @_;
+
+    my $last = eval { script_output('tail -n 1 /var/tmp/ssh_sut.log', proceed_on_failure => 1) } // '';
+    force_soft_failure('bsc#1277324 - google-guest-agent does not write authorized_keys after the useradd/NSS race')
+      if (is_gce() && $last =~ /Permission denied \(publickey/);
+
+    $self->SUPER::post_fail_hook;
+}
+
 1;
