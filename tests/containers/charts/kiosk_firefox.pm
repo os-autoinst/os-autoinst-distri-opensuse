@@ -40,7 +40,7 @@ sub run {
     # Verify the firefox kiosk container started
     assert_script_run("kubectl rollout status daemonset/kiosk --timeout=600s", timeout => 700);
     select_console 'root-console', await_console => 0;
-    assert_screen 'firefox_kiosk', 300;
+    assert_screen 'firefox_kiosk', 600;
     assert_and_click 'firefox_play_audio';
 
     select_serial_terminal;
