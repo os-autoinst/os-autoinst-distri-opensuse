@@ -66,7 +66,7 @@ Top-level keys of `fingerprint.json`; every list is sorted unless noted.
 
 | Key | Content |
 |---|---|
-| `meta` | `schema`, `os`, `kernel`, `arch`, `fips` (`mode`: off/env/kernel, `kernel_fips_enabled`, `cmdline_fips`, `env`), `packages` (name: version-release) |
+| `meta` | `schema`, `os`, `kernel`, `arch`, `fips` (`mode`: off/env/kernel, `kernel_fips_enabled`, `cmdline_fips`, `env`), `packages` (name: version-release of every installed package built from a source package in `SOURCE_PACKAGES`; versions installed side by side are separated by a space) |
 | `openssl` | `providers` (name, status); `algorithms.<category>` (available from any provider) and `algorithms_by_provider.<category>.<provider>` for digest, cipher, kdf, mac, public-key, kem, signature, key-exchange, asymcipher; `tls13_groups`, `tls12_groups` (implemented groups, in OpenSSL order), `tls_signature_algorithms` |
 | `openssh` | `supported` (`ssh -Q` kex, cipher, mac, key, sig), `client_effective` and `server_effective` (`ssh -G` / `sshd -T`, preference order kept), `server_config_source` |
 | `gnutls` | `system` and `normal` (`gnutls-cli --priority @SYSTEM` / `NORMAL --list`, preference order kept), `all` (`gnutls-cli --list`) |
@@ -155,7 +155,8 @@ outside openQA, such as the 16.0 and 16.1 matrices of two jobs.
    Use `run()` for commands: it returns the output, or a dict that says why
    the command could not run.
 2. Return capabilities, not versions: put versions in `meta.packages` (add the
-   package to `PACKAGES`). Sort lists unless the order is a preference.
+   source package to `SOURCE_PACKAGES`). Sort lists unless the order is a
+   preference.
 3. Add it to the dict in `main()` and describe it in the schema table above.
 4. If the order matters, add its path to `ORDERED` in `diff.py`; if a field
    changes on every run, add it to `IGNORE`.

@@ -27,12 +27,13 @@ import sys
 import tempfile
 
 SCHEMA = 1
-PACKAGES = [
-    "openssl-3", "libopenssl3", "libopenssl-3-fips-provider", "openssh", "openssh-clients",
-    "openssh-server", "gnutls", "libgnutls30", "mozilla-nss", "mozilla-nss-tools", "libgcrypt20", "gpg2",
-    "crypto-policies", "stunnel", "postfix", "strongswan", "curl", "libssh4", "go",
-    "kernel-default", "liboqs", "oqs-provider", "leancrypto", "libleancrypto1",
-]
+# meta.packages lists every installed package built from these source packages.
+# Library package names carry the soname (libgnutls30, libssh4); source names don't
+SOURCE_PACKAGES = {
+    "crypto-policies", "curl", "gnutls", "go", "gpg2", "kernel-default", "leancrypto",
+    "libgcrypt", "liboqs", "libssh", "mozilla-nss", "openssh", "openssl-3", "oqs-provider",
+    "postfix", "strongswan", "stunnel",
+}
 OPENSSL_CATEGORIES = [
     "digest", "cipher", "kdf", "mac", "public-key", "kem", "signature", "key-exchange",
     "asymcipher",
@@ -89,14 +90,17 @@ def collect_meta():
     fips_enabled = fips_enabled.strip() if ok(fips_enabled) else None
     cmdline = read("/proc/cmdline")
     env = {v: os.environ[v] for v in FIPS_ENV_VARS if v in os.environ}
-    # rpm -q exits with the number of packages that are not installed: keep stdout anyway
-    rpm = subprocess.run(["rpm", "-q", "--qf", "%{NAME} %{VERSION}-%{RELEASE}\\n"] + PACKAGES,
-                         capture_output=True, text=True).stdout
-    packages = {}
-    for line in rpm.splitlines():
-        parts = line.split()
-        if len(parts) == 2:
-            packages[parts[0]] = parts[1]
+    rpm = run(["rpm", "-qa", "--qf", "%{NAME} %{VERSION}-%{RELEASE} %{SOURCERPM}\\n"], timeout=120)
+    packages = rpm
+    if ok(rpm):
+        versions = {}
+        for line in rpm.splitlines():
+            parts = line.split()
+            # <source>-<version>-<release>.src.rpm (kernels: .nosrc.rpm); gpg-pubkey has (none)
+            if len(parts) == 3 and parts[2].rsplit("-", 2)[0] in SOURCE_PACKAGES:
+                versions.setdefault(parts[0], []).append(parts[1])
+        # Several versions are installed side by side for the kernel
+        packages = {name: " ".join(sorted(v)) for name, v in versions.items()}
     return {
         "schema": SCHEMA,
         "os": {k: os_release.get(k) for k in ("ID", "VERSION_ID", "PRETTY_NAME")},
