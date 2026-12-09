@@ -40,6 +40,7 @@ use constant PLAYBOOK_LOG => '/var/log/trento-ansible-playbook.log';
 use constant WEB_URL => 'https://localhost';
 use constant WEB_DIR => '/root/trento-web';
 use constant NODE_DIR => '/opt/node';
+use constant CHROME_DIR => '/opt/chrome';
 use constant PHOTOFINISH_BIN => '/usr/local/bin/photofinish';
 
 =head2 trento_rpm_install_ansible_trento
@@ -189,12 +190,13 @@ sub trento_rpm_prepare_e2e {
     trento_rpm_setup_cypress();
 
 Install what the Trento Web Cypress tests need: system libraries for the
-Electron browser, Node.js, photofinish, and the test sources of
+browser, Chrome for Testing, Node.js, photofinish, and the test sources of
 C<trento-project/web>.
 The tests come from the Git tag equal to the version of the installed
 C<trento-web> package, or from the C<TRENTO_WEB_REF> setting when it is set.
 Node.js has the version of F<.tool-versions> in that tag, and photofinish the
 version of C<TRENTO_PHOTOFINISH_VERSION> (default C<v1.4.2>).
+Chrome for Testing has the version of F<test/e2e/.chrome-version> in that tag.
 The test CA is added to the NSS database that the browser uses.
 
 =cut
@@ -205,7 +207,7 @@ sub trento_rpm_setup_cypress {
     my $web_dir = WEB_DIR;
     my $node_dir = NODE_DIR;
 
-    zypper_call('in git-core xz tar xauth xorg-x11-server-Xvfb mozilla-nss-tools libgtk-3-0 libnotify4 libXss1 libXtst6 libgbm1 libasound2');
+    zypper_call('in git-core xz tar unzip xauth xorg-x11-server-Xvfb mozilla-nss-tools libgtk-3-0 libnotify4 libXss1 libXtst6 libgbm1 libasound2 mozilla-nss libatk-1_0-0 libatk-bridge-2_0-0 libcups2 libxkbcommon0 libdrm2');
 
     assert_script_run(join(' ', 'git clone --depth 1 --filter=blob:none --sparse',
             "--branch $web_ref https://github.com/trento-project/web.git $web_dir"), timeout => 300);
@@ -216,6 +218,12 @@ sub trento_rpm_setup_cypress {
     assert_script_run(join(' ', "mkdir -p $node_dir &&",
             "curl -fsSL https://nodejs.org/dist/v$node_version/node-v$node_version-linux-x64.tar.xz",
             "| tar -xJ --strip-components=1 -C $node_dir"), timeout => 300);
+
+    my $chrome_version = script_output("tr -d '[:space:]' < $web_dir/test/e2e/.chrome-version");
+    my $chrome_dir = CHROME_DIR;
+    assert_script_run(join(' ', "curl -fsSL -o /tmp/chrome.zip https://storage.googleapis.com/chrome-for-testing-public/$chrome_version/linux64/chrome-linux64.zip",
+            "&& unzip -q /tmp/chrome.zip -d $chrome_dir && rm /tmp/chrome.zip"), timeout => 300);
+    assert_script_run("$chrome_dir/chrome-linux64/chrome --version");
 
     assert_script_run(join(' ', "curl -fsSL https://github.com/trento-project/photofinish/releases/download/$photofinish_version/photofinish_linux_x86_64.tar.gz",
             '| tar -xz -C /usr/local/bin'), timeout => 120);
@@ -261,6 +269,7 @@ sub trento_rpm_run_cypress {
         "CYPRESS_login_user=$args{admin_user}",
         "CYPRESS_login_password='$args{admin_password}'",
         'npx cypress run',
+        '--browser ' . CHROME_DIR . '/chrome-linux64/chrome',
         '--config baseUrl=' . WEB_URL . ',retries=1',
         "--expose $expose",
         ($args{spec} ? "--spec '$args{spec}'" : ()),
