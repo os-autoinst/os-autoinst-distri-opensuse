@@ -281,6 +281,8 @@ sub trento_rpm_run_cypress {
         "--expose $expose",
         ($args{spec} ? "--spec '$args{spec}'" : ()),
         '> /var/log/trento-cypress.log 2>&1');
+    (my $shown_cmd = $cmd) =~ s/(CYPRESS_login_password=)'[^']*'/$1'***'/;
+    record_info('Cypress command', $shown_cmd);
     my $ret = script_run($cmd, timeout => 3600);
     upload_logs('/var/log/trento-cypress.log', failok => 1);
     my $junit_dir = JUNIT_DIR;
