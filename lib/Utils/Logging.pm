@@ -5,7 +5,7 @@
 
 =head1 Utils::Logging
 
-C<Utils::Logging> - Save logs directly on the worker for offline upload via ulogs 
+C<Utils::Logging> - Save logs directly on the worker for offline upload via ulogs
 
 =cut
 
@@ -31,6 +31,7 @@ our @EXPORT = qw(
   tar_and_upload_log
   save_and_upload_systemd_unit_log
   save_ulog
+  read_ulog
   export_healthcheck_basic
   select_log_console
   cleanup_known_coredumps
@@ -129,24 +130,45 @@ sub save_and_upload_systemd_unit_log {
     $self->save_and_upload_log("journalctl --no-pager -u $unit -o short-precise", "journal_$unit.txt");
 }
 
-=head2
+=head2 save_ulog
 
-save_ulog($out $filename);
+  $file = save_ulog($out $filename);
+  $file->stat->size
 
-Creates a file from a string, the file is then saved in the ulogs directory of the worker running isotovideo. 
+Creates a file from a string, the file is then saved in the ulogs directory of the worker running isotovideo.
 This is particularily useful when the SUT has no network connection.
 
-example: 
-
-$out = script_output('journalctl --no-pager -axb -o short-precise');
-$filename = "my-test.txt";
+Returns an instance of Mojo::File representing the saved file.
 
 =cut
 
 sub save_ulog {
     my ($out, $filename) = @_;
+    die "A filename must be specified" unless (defined $filename && length($filename) gt 0);
     mkdir('ulogs') if (!-d 'ulogs');
-    path("ulogs/$filename")->spew($out);    # save the logs to the ulogs directory on the worker directly
+    my $file = path("ulogs/$filename");
+    $file->spew($out);    # save the logs to the ulogs directory on the worker directly
+    diag sprintf("Saved %d bytes", $file->stat->size);
+    return $file;
+}
+
+=head2 read_ulog
+
+ $file = read_ulog($filename);
+ $file->stat->size
+
+Reads a file saved in ulogs directory of the worker running isotovideo.
+
+Returns an instance of Mojo::File representing the read file.
+
+=cut
+
+sub read_ulog {
+    my ($filename) = @_;
+    my $file = path("ulogs/$filename");
+    eval { $file->stat or die "ulogs/$filename: $!" };
+    return $file unless $@;
+    die $@;
 }
 
 =head2 export_healthcheck_basic

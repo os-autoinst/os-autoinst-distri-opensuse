@@ -3,6 +3,7 @@ use warnings;
 use Test::More;
 use Test::MockModule;
 use Test::Warnings;
+use Test::Exception;
 use Mojo::File qw(tempdir);
 use Utils::Logging;
 
@@ -34,6 +35,21 @@ subtest 'instance' => sub {
     like $i[0], qr/LC_ALL=C sort/, 'ssh command';
     is $i[1], '/tmp/sut_packages.txt|sut_packages.txt', 'upload_log';
     ok -e 'sut_packages.txt', 'moved';
+};
+
+subtest 'save and read ulog' => sub {
+    throws_ok { save_ulog('only contents') } qr/filename must be specified/, "save_ulog throws when no filename is defined";
+    throws_ok { read_ulog('does_not_exist') } qr/No such file or directory/, 'dies when the file does not appear in time';
+
+    my $saved_file = save_ulog("bar", "foo");
+    my $saved_file_size = $saved_file->stat->size;
+    my $saved_file_contents = $saved_file->slurp;
+    is $tmp->child('ulogs/foo')->stat->size, $saved_file_size, "File has correct size";
+
+    ok my $read_file = read_ulog('foo'), "Existing file can be read";
+    is $read_file->slurp, $saved_file_contents, 'File has the right contents';
+    is $read_file->stat->size, $saved_file_size, "Read file has the correct size";
+
 };
 
 chdir $orig;
