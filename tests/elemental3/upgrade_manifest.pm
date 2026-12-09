@@ -70,6 +70,10 @@ sub run {
     );
     record_info('Upgrade Plan', script_output("cat ${upgrade_file}"));
 
+    # Record the versions before the upgrade, to check them after it
+    my $versions_before = get_versions();
+    record_info('Versions before', format_versions($versions_before));
+
     # Apply upgrade plan. Keep the kubectl output in a file so the error
     # message is available in the logs when the apply fails
     my $apply_log = 'upgrade-manifest-apply.log';
@@ -131,9 +135,96 @@ sub run {
     die "Upgrade version mismatch: expected '${version}', got '${upgrade_version}'"
       unless ($upgrade_version eq $version);
 
+    # Check that all the components have been upgraded
+    my $versions_after = get_versions();
+    record_info('Versions after', format_versions($versions_after));
+    check_versions($versions_before, $versions_after);
+
     # Record upgrade status
     record_info('Upgrade done', "Upgrade to version '${upgrade_version}' done successfully!");
     record_info('Upgrade status', script_output('kubectl get release upgrade-manifest -o yaml 2>&1'));
+}
+
+# Get the versions of the components that the upgrade changes
+sub get_versions {
+    my %versions;
+
+    # OS: the snapshot used to boot, the kernel and the Elemental tools
+    $versions{os_snapshot} = script_output(q{grep -o 'snapshots/[0-9]*' /proc/cmdline | cut -d/ -f2});
+    $versions{kernel} = script_output('uname -r');
+    $versions{elemental} = script_output('elemental3ctl version');
+
+    # K8s: the kubelet version of each node, as '<node>=<version>' lines
+    $versions{k8s} = script_output(q{kubectl get nodes -o jsonpath='{range .items[*]}{.metadata.name}={.status.nodeInfo.kubeletVersion}{"\n"}{end}'});
+
+    # LCM: the controller image, and the version of all the Helm charts
+    $versions{lcm} = script_output(q{kubectl get deployment -n elemental-system elemental-lifecycle-manager -o jsonpath='{.spec.template.spec.containers[0].image}'});
+    $versions{charts} = script_output(q{kubectl get helmcharts -A -o custom-columns=NAME:.metadata.name,VERSION:.spec.version --no-headers | sort});
+
+    # Helm: the revision of each release, it changes even if the chart
+    # version does not, so it shows if a chart has been redeployed
+    $versions{helm} = script_output(q{kubectl get secrets -A -l owner=helm -o custom-columns=NAME:.metadata.name --no-headers | sort});
+
+    return \%versions;
+}
+
+sub format_versions {
+    my ($versions) = @_;
+    return join("\n", map { "$_:\n$versions->{$_}\n" } sort keys %$versions);
+}
+
+# Get the target version of a system-upgrade-controller plan created by LCM
+sub get_plan_version {
+    my ($prefix) = @_;
+    my $plans = script_output(q{kubectl get plans.upgrade.cattle.io -n cattle-system -o jsonpath='{range .items[*]}{.metadata.name}={.spec.version}{"\n"}{end}'});
+    my ($version) = $plans =~ /^\Q$prefix\E\S*=(\S+)$/m;
+    return $version // '';
+}
+
+sub check_versions {
+    my ($before, $after) = @_;
+    my @errors;
+
+    # OS: the node must boot on the new snapshot created by the OS upgrade.
+    # There is no OS version tag, but the Elemental tools version must change
+    push @errors, "OS: node still boots on snapshot $before->{os_snapshot}"
+      if ($after->{os_snapshot} eq $before->{os_snapshot});
+    push @errors, "OS: Elemental version is still $before->{elemental}"
+      if ($after->{elemental} eq $before->{elemental});
+
+    # K8s: all the nodes must run the target version of the K8s upgrade plan
+    my $k8s_target = get_plan_version('elemental-kubernetes-');
+    if ($k8s_target eq '') {
+        push @errors, 'K8s: no upgrade plan found';
+    } else {
+        foreach my $node (split(/\n/, $after->{k8s})) {
+            my ($name, $version) = split(/=/, $node);
+            push @errors, "K8s: node $name runs $version, expected $k8s_target"
+              unless ($version eq $k8s_target);
+        }
+    }
+
+    # Report the changes of all components, the LCM and Helm charts targets
+    # are only in the release manifest so they are logged but not compared
+    my $report = "OS target: " . get_plan_version('elemental-os-') . "\nK8s target: $k8s_target\n\n";
+    foreach my $key (sort keys %$after) {
+        my ($old, $new) = ($before->{$key}, $after->{$key});
+        if ($old eq $new) {
+            # Show the value only if it fits on one line
+            $report .= ($new =~ /\n/) ? "$key (unchanged)\n" : "$key (unchanged): $new\n";
+        } elsif ($old =~ /\n/ || $new =~ /\n/) {
+            # Multi-line value: only show the removed and added lines
+            my %old_lines = map { $_ => 1 } split(/\n/, $old);
+            my %new_lines = map { $_ => 1 } split(/\n/, $new);
+            $report .= "$key (changed):\n";
+            $report .= "  - $_\n" foreach (grep { !$new_lines{$_} } split(/\n/, $old));
+            $report .= "  + $_\n" foreach (grep { !$old_lines{$_} } split(/\n/, $new));
+        } else {
+            $report .= "$key (changed):\n  before: $old\n  after: $new\n";
+        }
+    }
+    record_info('Versions check', $report . (@errors ? "\nErrors:\n" . join("\n", @errors) : ''), result => (@errors ? 'fail' : 'ok'));
+    die join("\n", 'Upgrade did not update all components:', @errors) if @errors;
 }
 
 sub post_fail_hook {
