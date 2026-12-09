@@ -167,6 +167,8 @@ returns the output if the script exits with 0. Otherwise the test is set to fail
 sub ssh_script_output {
     my $self = shift;
     my %args = testapi::compat_args({cmd => undef}, ['cmd'], @_);
+    # The login banner is printed to stderr and script_output would capture it, so silence it (poo#203817)
+    $args{ssh_opts} = ($args{ssh_opts} // $self->ssh_opts()) . ' -o LogLevel=ERROR';
     my $ssh_cmd = $self->_prepare_ssh_cmd(%args);
     $self->_wrap_timeout(\%args, \$ssh_cmd) if $args{apply_graceful_timeout};
     delete($args{cmd});
