@@ -22,7 +22,7 @@ use Utils::Architectures qw(is_aarch64);
 our @EXPORT = qw(is_unreleased_sle install_podman_when_needed install_docker_when_needed install_containerd_when_needed
   test_container_runtime test_container_image
   install_buildah_when_needed activate_containers_module check_containers_connectivity
-  install_packages);
+  install_packages rootless_docker_workaround);
 
 sub is_unreleased_sle {
     # If "SCC_URL" is set, it means we are in not-released SLE host and it points to proxy SCC url
@@ -277,6 +277,14 @@ sub install_packages {
             zypper_call("in @pkgs");
         }
     }
+}
+
+# Workaround for bsc#1294130 - rootless docker v29.9.x doesn't work with rootlesskit v1.1.1
+# Call this as the user, before running "dockerd-rootless-setuptool.sh install"
+sub rootless_docker_workaround {
+    return unless is_sle("<16");
+    assert_script_run 'mkdir -p $HOME/.config/systemd/user/docker.service.d';
+    assert_script_run q(printf '[Service]\nEnvironment=DOCKERD_ROOTLESS_ROOTLESSKIT_DETACH_NETNS=false\n' > $HOME/.config/systemd/user/docker.service.d/override.conf);
 }
 
 1;

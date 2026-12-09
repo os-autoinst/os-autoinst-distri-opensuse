@@ -107,6 +107,8 @@ sub run {
         DOCKER_ROOTLESS => get_var("ROOTLESS", ""),
         TZ => "UTC",
     );
+    # Workaround for bsc#1294130 - rootless docker v29.9.x doesn't work with rootlesskit v1.1.1
+    $env{DOCKERD_ROOTLESS_ROOTLESSKIT_DETACH_NETNS} = "false" if (is_sle("<16") && get_var("ROOTLESS"));
 
     my @xfails = (
         # We don't yet support CDI

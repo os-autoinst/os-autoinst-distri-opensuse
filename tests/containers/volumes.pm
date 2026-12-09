@@ -11,6 +11,7 @@ use Mojo::Base 'containers::basetest';
 use testapi;
 use serial_terminal;
 use version_utils;
+use containers::common 'rootless_docker_workaround';
 use Utils::Backends qw(is_svirt);
 
 my $test_dir = "test_dir";
@@ -139,6 +140,7 @@ sub run {
     # while the docker-stable-rootless-extras is available on SLES 16.0+
     if ($runtime eq "docker") {
         return unless (is_tumbleweed || is_leap || is_sle && (is_sle('>=16') || is_sle('>=15-SP4') && !check_var("CONTAINERS_DOCKER_FLAVOUR", "stable")));
+        rootless_docker_workaround;
         assert_script_run "dockerd-rootless-setuptool.sh install";
         assert_script_run "systemctl --user enable --now docker";
     }

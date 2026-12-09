@@ -10,7 +10,7 @@
 use Mojo::Base 'containers::basetest';
 use testapi;
 use serial_terminal qw(select_serial_terminal select_user_serial_terminal);
-use containers::common qw(install_packages);
+use containers::common qw(install_packages rootless_docker_workaround);
 use utils;
 use Utils::Architectures qw(is_s390x);
 use Utils::Backends qw(is_hyperv);
@@ -74,6 +74,7 @@ sub run {
 
     # https://docs.docker.com/engine/security/rootless/
     if ($args->{runtime} eq "docker") {
+        rootless_docker_workaround;
         assert_script_run "dockerd-rootless-setuptool.sh install";
         systemctl "--user enable --now docker";
     }
