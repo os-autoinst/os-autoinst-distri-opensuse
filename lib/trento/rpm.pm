@@ -41,6 +41,7 @@ use constant WEB_URL => 'https://localhost';
 use constant WEB_DIR => '/root/trento-web';
 use constant NODE_DIR => '/opt/node';
 use constant CHROME_DIR => '/opt/chrome';
+use constant DEFAULT_CHROME_VERSION => '158.0.8127.91';
 use constant PHOTOFINISH_BIN => '/usr/local/bin/photofinish';
 
 =head2 trento_rpm_install_ansible_trento
@@ -196,7 +197,8 @@ The tests come from the Git tag equal to the version of the installed
 C<trento-web> package, or from the C<TRENTO_WEB_REF> setting when it is set.
 Node.js has the version of F<.tool-versions> in that tag, and photofinish the
 version of C<TRENTO_PHOTOFINISH_VERSION> (default C<v1.4.2>).
-Chrome for Testing has the version of F<test/e2e/.chrome-version> in that tag.
+Chrome for Testing has the version of C<TRENTO_CHROME_VERSION>, or the one of
+F<test/e2e/.chrome-version> in that tag, or C<158.0.8127.91> when the tag has no such file.
 The test CA is added to the NSS database that the browser uses.
 
 =cut
@@ -219,7 +221,8 @@ sub trento_rpm_setup_cypress {
             "curl -fsSL https://nodejs.org/dist/v$node_version/node-v$node_version-linux-x64.tar.xz",
             "| tar -xJ --strip-components=1 -C $node_dir"), timeout => 300);
 
-    my $chrome_version = script_output("tr -d '[:space:]' < $web_dir/test/e2e/.chrome-version");
+    my $chrome_version = get_var('TRENTO_CHROME_VERSION') // script_output(
+        "tr -d '[:space:]' < $web_dir/test/e2e/.chrome-version 2> /dev/null || echo " . DEFAULT_CHROME_VERSION);
     my $chrome_dir = CHROME_DIR;
     assert_script_run(join(' ', "curl -fsSL -o /tmp/chrome.zip https://storage.googleapis.com/chrome-for-testing-public/$chrome_version/linux64/chrome-linux64.zip",
             "&& unzip -q /tmp/chrome.zip -d $chrome_dir && rm /tmp/chrome.zip"), timeout => 300);
