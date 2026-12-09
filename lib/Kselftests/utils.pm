@@ -181,7 +181,9 @@ sub install_dependencies
         # build
         push @deps, qw(clang libcap-devel libnuma-devel libmnl-devel python3-PyYAML python3-jsonschema);
         # runtime
-        push @maybe_deps, qw(packetdrill libteam-tools wireshark iptables ipvsadm conntrack-tools jq tcpdump iperf iproute2 netcat-openbsd net-tools net-tools-deprecated ipv6toolkit netsniff-ng ndisc6 socat smcroute dropwatch);
+        push @maybe_deps, qw(packetdrill libteam-tools wireshark iptables ipvsadm conntrack-tools jq tcpdump iperf iproute2 netcat-openbsd net-tools net-tools-deprecated ipv6toolkit netsniff-ng ndisc6 socat smcroute);
+        # SLE 15-SP7 dropwatch (PackageHub) requires libsframe.so.2, unsatisfiable with binutils 2.47 (bsc#1290880)
+        push @maybe_deps, 'dropwatch' unless is_sle('=15-SP7');
     }
 
     install_package(join(' ', @deps), (@maybe_deps ? (trup_continue => 1) : ()));
