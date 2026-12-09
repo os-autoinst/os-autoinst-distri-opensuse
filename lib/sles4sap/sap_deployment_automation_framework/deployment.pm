@@ -1083,7 +1083,8 @@ sub collect_guestregister_logs {
         'systemctl status guestregister.service',
         'journalctl -u guestregister.service --no-pager',
         'grep -E "ERROR:|WARNING:|401|422|failed" /var/log/cloudregister || true',
-        'zypper lr -u || true'
+        'zypper lr -u || true',
+        'SUSEConnect -s || true'
     );
     my @output;
     for my $cmd (@commands) {
@@ -1117,6 +1118,7 @@ sub sdaf_upload_logs {
     my $crm_report_log = "/var/log/${hostname}_crm_report";
     my $packages_list = "/tmp/${hostname}_packages.list";
     my $iscsi_devs = "/tmp/${hostname}_iscsi_devices.list";
+    my $suseconnect_log = "/tmp/${hostname}_suseconnect.txt";
 
     record_info('Uploading crm report log');
     script_run("sudo crm report -E /var/log/ha-cluster-bootstrap.log $crm_report_log", timeout => 300);
@@ -1140,6 +1142,10 @@ sub sdaf_upload_logs {
     # iSCSI devices and their real paths
     script_run "ls -l /dev/disk/by-path/ > $iscsi_devs";
     upload_logs($iscsi_devs, failok => 1);
+
+    # SUSEConnect status
+    script_run "sudo SUSEConnect -s > $suseconnect_log";
+    upload_logs($suseconnect_log, failok => 1);
 
     # Uploading NW install logs
     record_info('Uploading NW ERS/SCS install logs');
