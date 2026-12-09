@@ -38,9 +38,11 @@ sub run {
     # Upload and import it to rpm
     assert_script_run("curl -o ${dir_prefix}openqa_test_rpm_pub.asc " . autoinst_url . "/data/rpm/openqa_test_rpm_pub.asc");
     assert_script_run('rpm --import ' . $dir_prefix . 'openqa_test_rpm_pub.asc');
-    # Pull and store aaa_base in zypper's cache
-    zypper_call 'in -fy --download-only aaa_base';
-    assert_script_run "mv `find /var/cache/zypp/packages/ | grep aaa_base | head -n1` ${dir_prefix}aaa_base.rpm";
+    # Pull and store aaa_base in zypper's cache. In coverage runs the image
+    # can be ahead of the repositories, and zypper download does not run the
+    # solver, so the mismatch direction does not matter.
+    zypper_call 'download aaa_base';
+    assert_script_run "mv `find /var/cache/zypp/packages/ -name 'aaa_base-[0-9]*.rpm' | head -n1` ${dir_prefix}aaa_base.rpm";
     # List all packages
     assert_script_run 'rpm -qa';
 
