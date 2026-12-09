@@ -108,6 +108,7 @@ subtest '[ssh_script_output] handles apply_graceful_timeout' => sub {
     my $timeout = 60;
     $inst->ssh_script_output(cmd => 'systemctl is-system-running', timeout => $timeout, apply_graceful_timeout => 1);
     like($seen_cmd, qr/^timeout --foreground -k 10s $timeout /, 'has timeout prefix with apply_graceful_timeout');
+    like($seen_cmd, qr/-o LogLevel=ERROR/, 'silences the ssh login banner');
     like($seen_cmd, qr/bob\@10\.0\.0\.9/, 'the instance IP in ssh command');
     is($seen_args{timeout}, $timeout + 20, "$timeout + 20 passes to script_output");
     ok(!exists $seen_args{apply_graceful_timeout}, 'apply_graceful_timeout gets deleted');
@@ -117,6 +118,7 @@ subtest '[ssh_script_output] handles apply_graceful_timeout' => sub {
     $inst->ssh_script_output(cmd => 'systemctl is-system-running', timeout => $timeout);
     unlike($seen_cmd, qr/^timeout /, 'no timeout prefix without apply_graceful_timeout');
     like($seen_cmd, qr/^ssh /, 'command starts with bare ssh');
+    like($seen_cmd, qr/-o LogLevel=ERROR/, 'silences the ssh login banner without timeout too');
     is($seen_args{timeout}, $timeout, "$timeout is not changed");
 };
 
