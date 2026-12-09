@@ -40,6 +40,7 @@ use constant PLAYBOOK_LOG => '/var/log/trento-ansible-playbook.log';
 use constant WEB_URL => 'https://localhost';
 use constant WEB_DIR => '/root/trento-web';
 use constant NODE_DIR => '/opt/node';
+use constant JUNIT_DIR => '/tmp/cypress-junit';
 use constant CHROME_DIR => '/opt/chrome';
 use constant DEFAULT_CHROME_VERSION => '158.0.8127.91';
 use constant PHOTOFINISH_BIN => '/usr/local/bin/photofinish';
@@ -253,7 +254,8 @@ C<spec> is an optional Cypress spec pattern relative to F<test/e2e>. All the
 tests run when it is empty.
 C<expose> is an optional string with more comma-separated values for the
 Cypress C<--expose> option.
-The screenshots of failed tests are uploaded as an archive.
+The JUnit XML reports are uploaded, and the screenshots of failed tests are
+uploaded as an archive.
 
 =cut
 
@@ -270,18 +272,21 @@ sub trento_rpm_run_cypress {
         "cd $dir &&",
         'NODE_EXTRA_CA_CERTS=' . TLS_DIR . '/ca.crt',
         'cypress_video=false',
-        'DEBUG=cypress:server:browsers*,cypress:launcher*',
-        'ELECTRON_ENABLE_LOGGING=1',
         "CYPRESS_login_user=$args{admin_user}",
         "CYPRESS_login_password='$args{admin_password}'",
         'npx cypress run',
         '--browser ' . CHROME_DIR . '/chrome-linux64/chrome',
+        '--reporter junit --reporter-options mochaFile=' . JUNIT_DIR . '/[hash].xml',
         '--config baseUrl=' . WEB_URL . ',retries=1',
         "--expose $expose",
         ($args{spec} ? "--spec '$args{spec}'" : ()),
         '> /var/log/trento-cypress.log 2>&1');
     my $ret = script_run($cmd, timeout => 3600);
     upload_logs('/var/log/trento-cypress.log', failok => 1);
+    my $junit_dir = JUNIT_DIR;
+    if (script_run("test -d $junit_dir") == 0) {
+        upload_logs($_, failok => 1) for split /\n/, script_output("ls $junit_dir/*.xml");
+    }
     if (script_run("test -d $dir/cypress/screenshots") == 0) {
         assert_script_run("tar -czf /tmp/cypress-screenshots.tar.gz -C $dir/cypress screenshots");
         upload_logs('/tmp/cypress-screenshots.tar.gz', failok => 1);
