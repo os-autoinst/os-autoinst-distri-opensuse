@@ -1,8 +1,8 @@
 ARG tag
 FROM $tag
 ARG pkgs
-RUN zypper --gpg-auto-import-keys ref -s
-RUN zypper install -y $pkgs
+RUN zypper --no-gpg-checks --gpg-auto-import-keys ref -s
+RUN zypper --no-gpg-checks install -y $pkgs
 RUN (cd /usr/lib/systemd/system/sysinit.target.wants/; for i in *; do [ $i == systemd-tmpfiles-setup.service ] || rm -f $i; done); \
 rm -f /usr/lib/systemd/system/multi-user.target.wants/*; \
 rm -f /etc/systemd/system/*.wants/*; \
