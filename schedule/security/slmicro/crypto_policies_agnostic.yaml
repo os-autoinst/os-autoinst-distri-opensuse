@@ -1,0 +1,24 @@
+name: crypto_policies_agnostic
+description: >
+    This is for the agnostic crypto-policies test on SL Micro.
+schedule:
+    - '{{boot_s390}}'
+    - '{{boot_non_s390}}'
+    - transactional/host_config
+    - console/suseconnect_scc
+    - transactional/install_updates
+    - security/crypto_policies/crypto_policies_setup
+    - security/oqa_agnostic/crypto_policies_agnostic
+    - console/journal_check
+conditional_schedule:
+    boot_s390:
+        ARCH:
+            s390x:
+                - installation/bootloader_start
+                - boot/boot_to_desktop
+    boot_non_s390:
+        ENCRYPTED_IMAGE:
+            0:
+                - microos/disk_boot
+            1:
+                - jeos/firstrun

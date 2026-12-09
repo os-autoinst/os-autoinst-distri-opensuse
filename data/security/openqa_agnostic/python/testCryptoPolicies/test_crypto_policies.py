@@ -34,6 +34,9 @@ Standalone use outside openQA::
 The run needs root, Python 3.6+, python3-pytest and the packages
 crypto-policies-scripts, bind, gnutls, mozilla-nss-tools and openssl. The
 policy is reset to DEFAULT and /etc/named.conf is restored at the end.
+
+SL Micro does not ship BIND. Set ``SKIP_BIND=1`` there: the BIND checks are
+skipped and named is not used.
 """
 
 import contextlib
@@ -50,7 +53,10 @@ EXPECTED_POLICY = os.environ.get("CRYPTO_POLICY")
 POLICIES = ((EXPECTED_POLICY,) if EXPECTED_POLICY
             else ("LEGACY", "BSI", "FUTURE", "CNSA-1.0", "DEFAULT"))
 POLICY_DIR = "/usr/share/crypto-policies/policies"
-SERVICES = ("sshd", "named")
+# Set by the caller on systems that do not ship BIND (SL Micro)
+SKIP_BIND = bool(os.environ.get("SKIP_BIND"))
+SERVICES = ("sshd",) if SKIP_BIND else ("sshd", "named")
+needs_bind = pytest.mark.skipif(SKIP_BIND, reason="BIND is not available on this system")
 
 ZONE_FILE = "/var/lib/named/master/example.com"
 ZONE_CONF = "/etc/named.d/example.com.conf"
@@ -185,6 +191,9 @@ def tstclnt_path():
 @pytest.fixture(scope="session")
 def bind_zone():
     """Serve a local example.com zone with named; restore everything at the end."""
+    if SKIP_BIND:
+        yield
+        return
     with open(NAMED_CONF) as handle:
         original_named_conf = handle.read()
     for path, content in ((ZONE_FILE, ZONE), (ZONE_CONF, ZONE_CONFIG)):
@@ -259,18 +268,21 @@ def test_services_running(policy, bind_zone):
         for name in failed)
 
 
+@needs_bind
 def test_bind_dnssec_validation(policy):
     """The BIND delv client validates the root DNS signature, named is not used."""
     result = run(["delv"], timeout=60)
     assert "fully validated" in result.stdout, result.stdout
 
 
+@needs_bind
 def test_bind_rndc_status(policy, bind_zone):
     """rndc (crypto key authentication) can talk to named."""
     result = run(["rndc", "status"], timeout=30)
     assert "server is up and running" in result.stdout, result.stdout
 
 
+@needs_bind
 def test_bind_local_zone(policy, bind_zone):
     """The local authoritative zone is answered."""
     result = run(["host", "foobar.example.com", "localhost"], timeout=30)
