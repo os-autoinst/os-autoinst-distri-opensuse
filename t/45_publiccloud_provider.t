@@ -454,6 +454,7 @@ subtest '[terraform_apply] Azure retries in the first alternate region and succe
             # az network query runs once per region attempt (primary + 1st alternate)
             'az network vnet subnet list' => [{output => 'subnet-Ferenginar'}, {output => 'subnet-Bajor'}],
         });
+    $mock->redefine(on_terraform_apply_timeout => sub { push @testapi_calls, 'cleanup' });
     Test::MockModule->new('publiccloud::instances', no_auto => 1)->redefine(set_instances => sub { });
     my $provider = publiccloud::provider->new(provider_client => publiccloud::azure_client->new());
 
@@ -465,6 +466,10 @@ subtest '[terraform_apply] Azure retries in the first alternate region and succe
         [map { /-var 'region=([^']+)'/ } grep { /\btofu plan\b/ } @testapi_calls],
         ['Ferengi', 'Bajoran'],
         'tofu plan run in the primary region, then the alternate, and stops there');
+    is_deeply(
+        [map { /^cleanup$/ ? 'cleanup' : /-var 'region=([^']+)'/ } grep { /^cleanup$/ || /\btofu plan\b/ } @testapi_calls],
+        ['Ferengi', 'cleanup', 'Bajoran'],
+        'the failed deployment is cleaned up between the two plan calls');
     # Check that "tofu plan" is using subnet from the az command, in the proper order
     is_deeply(    # -var 'subnet_id=subnet-0'
         [map { /-var 'subnet_id=([^']+)'/ } grep { /\btofu plan\b/ } @testapi_calls],

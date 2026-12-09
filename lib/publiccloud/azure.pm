@@ -532,7 +532,7 @@ sub terraform_apply {
 sub on_terraform_apply_timeout {
     my ($self) = @_;
     my $resource_group = $self->get_terraform_output('.resource_group_name.value[0]');
-    assert_script_run("az group delete --yes --no-wait --name $resource_group") unless get_var('PUBLIC_CLOUD_NO_CLEANUP');
+    script_run("timeout 600 az group delete --yes --name $resource_group", timeout => 660) unless get_var('PUBLIC_CLOUD_NO_CLEANUP');
 }
 
 sub upload_boot_diagnostics {
