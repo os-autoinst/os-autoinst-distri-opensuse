@@ -43,6 +43,26 @@ subtest 'whitelist_entry_match' => sub {
 };
 
 
+subtest last_bad => sub {
+    my $entry = {product => '^sle:15-SP7$', last_bad => '6.4.0-150700.53.90'};
+    my $env = {product => 'sle:15-SP7'};
+
+    is(LTP::WhiteList::_whitelist_entry_match($entry, $env), undef, 'No kernel in environment, entry does not match');
+
+    $env->{kernel} = '6.4.0-150700.53.87-default';
+    is_deeply(LTP::WhiteList::_whitelist_entry_match($entry, $env), $entry, 'Older kernel matches');
+
+    $env->{kernel} = '6.4.0-150700.53.90-default';
+    is_deeply(LTP::WhiteList::_whitelist_entry_match($entry, $env), $entry, 'Kernel equal to last_bad matches');
+
+    $env->{kernel} = '6.4.0-150700.53.93-64kb';
+    is(LTP::WhiteList::_whitelist_entry_match($entry, $env), undef, 'Newer kernel does not match, any flavor');
+
+    $env->{kernel} = '6.4.0-150700.53.100-default';
+    is(LTP::WhiteList::_whitelist_entry_match($entry, $env), undef, 'Numeric, not lexical, comparison');
+};
+
+
 subtest override_known_failures => sub {
     my $tmpfile = tempfile;
     set_var('LTP_KNOWN_ISSUES_LOCAL' => "$tmpfile");

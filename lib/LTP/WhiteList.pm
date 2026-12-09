@@ -11,6 +11,7 @@ use warnings;
 use testapi;
 use bmwqemu;
 use bugzilla;
+use version_utils 'package_version_cmp';
 use Encode;
 use Exporter;
 use File::Copy 'copy';
@@ -239,6 +240,14 @@ sub _whitelist_entry_match
         next unless defined $entry->{$attr};
         return undef unless defined $env->{$attr};
         return undef if ($env->{$attr} !~ m/$entry->{$attr}/);
+    }
+
+    # last_bad: the entry applies up to and including this kernel version-release
+    if (defined $entry->{last_bad}) {
+        return undef unless $env->{kernel};
+        # drop the flavor (-default, -rt, -64kb, ...) from `uname -r`
+        my $kver = $env->{kernel} =~ s/-[^-]*[a-z][^-]*$//r;
+        return undef if package_version_cmp($kver, $entry->{last_bad}) > 0;
     }
     return $entry;
 }
