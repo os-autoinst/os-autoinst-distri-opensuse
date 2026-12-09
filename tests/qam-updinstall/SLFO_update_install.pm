@@ -61,17 +61,27 @@ sub get_patch {
     return split(/\s+/, $patches);
 }
 
+sub gdm_installed {
+    my ($log) = @_;
+    return 1 if (is_transactional && script_run("grep -qE 'Installing: gdm-[0-9]' /var/tmp/$log 2>/dev/null") == 0);
+    return 0;
+}
+
 sub reboot_and_login {
+    my ($expect_graphical, $force_textmode) = @_;
     prepare_system_shutdown;
     assert_script_run("rm -f /etc/ima/ima-policy*") if (!script_run("ls /etc/ima/ima-policy*"));
     my $textmode = 1;
-    if (systemctl('is-enabled display-manager', ignore_failure => 1) == 0 && !is_s390x) {
+    if (!$force_textmode && (($expect_graphical || systemctl('is-enabled display-manager', ignore_failure => 1) == 0) && !is_s390x)) {
         $textmode = 0;
         power_action('reboot');
         set_var('DESKTOP', 'gnome', reload_needles => 1);
     }
     else {
         power_action('reboot');
+        # The rollback removes gdm and the system boots in text mode. Undo the
+        # graphical setting so that the next patch detects gdm at preinstall.
+        set_var('DESKTOP', 'textmode', reload_needles => 1) if check_var('DESKTOP', 'gnome');
     }
     opensusebasetest::wait_boot(opensusebasetest->new(), bootloader_time => 200, textmode => $textmode);
     select_serial_terminal;
@@ -159,7 +169,7 @@ sub run {
 
                 record_info 'Conflict rollback', "Rollback patch $patch with conflicting $single_package";
                 assert_script_run("snapper rollback $rollback_number");
-                reboot_and_login;
+                reboot_and_login(undef, 1);
                 disable_test_repositories($repos_count);
             }
         }
@@ -169,7 +179,9 @@ sub run {
         if (grep { /\S/ } @patch_conflicts) {
             zypper_call("--ignore-unknown in -l --force-resolution --solver-focus Update @patch_conflicts", exitcode => [0, 102, 103, 104], log => "prepare_$patch.log", timeout => 1500, tmpfs => 1);
             record_soft_failure "poo#1234 Preinstalled package is missing, check log prepare_${patch}." if (script_run("grep 'not found in package names' /var/tmp/prepare_${patch}.log") == 0);
-            reboot_and_login if is_transactional && script_run("grep -Fi 'Reboot as soon as possible' /var/tmp/prepare_${patch}.log") == 0;
+            if (is_transactional && script_run("grep -Fi 'Reboot as soon as possible' /var/tmp/prepare_${patch}.log") == 0) {
+                reboot_and_login(gdm_installed("prepare_${patch}.log"));
+            }
         }
         enable_test_repositories($repos_count);
 
@@ -184,13 +196,13 @@ sub run {
         }
 
         record_info 'Reboot after patch', "system is bootable after patch $patch";
-        reboot_and_login;
+        reboot_and_login(gdm_installed("zypper_$patch.log"));
 
         # no need to rollback last patch
         unless ($patch eq $patches[-1]) {
             record_info 'Rollback', "Rollback system before $patch";
             assert_script_run("snapper rollback $rollback_number");
-            reboot_and_login;
+            reboot_and_login(undef, 1);
         }
     }
 
