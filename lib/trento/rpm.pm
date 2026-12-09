@@ -221,8 +221,9 @@ sub trento_rpm_setup_cypress {
             "curl -fsSL https://nodejs.org/dist/v$node_version/node-v$node_version-linux-x64.tar.xz",
             "| tar -xJ --strip-components=1 -C $node_dir"), timeout => 300);
 
-    my $chrome_version = get_var('TRENTO_CHROME_VERSION') // script_output(
-        "tr -d '[:space:]' < $web_dir/test/e2e/.chrome-version 2> /dev/null || echo " . DEFAULT_CHROME_VERSION);
+    my $chrome_version = get_var('TRENTO_CHROME_VERSION');
+    my $chrome_file = "$web_dir/test/e2e/.chrome-version";
+    $chrome_version //= script_run("test -f $chrome_file") ? DEFAULT_CHROME_VERSION : script_output("tr -d '[:space:]' < $chrome_file");
     my $chrome_dir = CHROME_DIR;
     assert_script_run(join(' ', "curl -fsSL -o /tmp/chrome.zip https://storage.googleapis.com/chrome-for-testing-public/$chrome_version/linux64/chrome-linux64.zip",
             "&& unzip -q /tmp/chrome.zip -d $chrome_dir && rm /tmp/chrome.zip"), timeout => 300);
