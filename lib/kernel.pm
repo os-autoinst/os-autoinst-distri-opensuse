@@ -109,11 +109,12 @@ sub check_kernel_package {
     my $kernel_name = shift;
 
     enter_trup_shell(global_options => '-c') if is_transactional;
-    script_run("bash -O nullglob -c 'ls -1 /boot/vmlinu[xz]* /boot/[Ii]mage* /usr/lib/modules/*/[Ii]mage*'");
+    # systemd-boot stores kernel images under /boot/<distro>/<ver>/; the package-owned copy is /usr/lib/modules/<ver>/vmlinuz
+    script_run("bash -O nullglob -c 'ls -1 /boot/vmlinu[xz]* /boot/[Ii]mage* /usr/lib/modules/*/[Ii]mage* /usr/lib/modules/*/vmlinuz'");
     # Only check versioned kernels in livepatch tests. Some old kernel
     # packages install /boot/vmlinux symlink but don't set package ownership.
     my $glob = get_var('KGRAFT', 0) ? '-*' : '*';
-    my $cmd = "bash -O nullglob -c 'rpm -qf --qf \"%{NAME}\\n\" /boot/vmlinu[xz]$glob /boot/[Ii]mage$glob /usr/lib/modules/*/[Ii]mage$glob'";
+    my $cmd = "bash -O nullglob -c 'rpm -qf --qf \"%{NAME}\\n\" /boot/vmlinu[xz]$glob /boot/[Ii]mage$glob /usr/lib/modules/*/[Ii]mage$glob /usr/lib/modules/*/vmlinuz'";
     my $packs = script_output($cmd);
     exit_trup_shell if is_transactional;
 
