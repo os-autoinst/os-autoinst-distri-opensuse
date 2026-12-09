@@ -270,6 +270,8 @@ sub trento_rpm_run_cypress {
         "cd $dir &&",
         'NODE_EXTRA_CA_CERTS=' . TLS_DIR . '/ca.crt',
         'cypress_video=false',
+        'DEBUG=cypress:server:browsers*,cypress:launcher*',
+        'ELECTRON_ENABLE_LOGGING=1',
         "CYPRESS_login_user=$args{admin_user}",
         "CYPRESS_login_password='$args{admin_password}'",
         'npx cypress run',
