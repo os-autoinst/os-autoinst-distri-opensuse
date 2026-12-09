@@ -149,7 +149,9 @@ sub customize_cmd {
         file_content_replace(
             "$args{config_dir}/kubernetes/helm/values/elemental-lifecycle-manager.yaml",
             '--sed-modifier' => 'g',
-            '%LCM_REGISTRY%' => get_var('LCM_REGISTRY', 'registry.suse.com/elemental/elemental-lifecycle-manager')
+            '%LCM_REGISTRY%' => get_var('LCM_REGISTRY', 'registry.suse.com/elemental/elemental-lifecycle-manager'),
+            # Optional image tag, 'latest' if not set
+            '%LCM_TAG%' => get_var('LCM_TAG', 'latest')
         );
     }
 
