@@ -586,4 +586,4 @@ TRENTO_HELM_RELEASE | string | trento-server | Name of the Helm release
 TRENTO_INGRESS_URL | string | https://$TRENTO_SERVER_HOSTNAME | Base URL used to reach Trento through the ingress
 TRENTO_PHOTOFINISH_VERSION | string | v1.4.2 | Release of photofinish used by the Cypress tests of the RPM tests
 TRENTO_SERVER_HOSTNAME | string | localhost | Hostname used for the ingress and the TLS certificate
-TRENTO_WEB_REF | string | version of the installed trento-web | Git tag or branch of trento-project/web that provides the Cypress tests
+TRENTO_WEB_REF | string | main | Git tag or branch of trento-project/web that provides the Cypress tests

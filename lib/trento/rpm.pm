@@ -194,8 +194,8 @@ sub trento_rpm_prepare_e2e {
 Install what the Trento Web Cypress tests need: system libraries for the
 browser, Chrome for Testing, Node.js, photofinish, and the test sources of
 C<trento-project/web>.
-The tests come from the Git tag equal to the version of the installed
-C<trento-web> package, or from the C<TRENTO_WEB_REF> setting when it is set.
+The tests come from the C<main> branch of C<trento-project/web>, or from the
+Git ref in the C<TRENTO_WEB_REF> setting when it is set.
 Node.js has the version of F<.tool-versions> in that tag, and photofinish the
 version of C<TRENTO_PHOTOFINISH_VERSION> (default C<v1.4.2>).
 Chrome for Testing has the version of C<TRENTO_CHROME_VERSION>, or the one of
@@ -205,7 +205,7 @@ The test CA is added to the NSS database that the browser uses.
 =cut
 
 sub trento_rpm_setup_cypress {
-    my $web_ref = get_var('TRENTO_WEB_REF') // script_output(q{rpm -q --qf '%{VERSION}' trento-web | cut -d- -f1});
+    my $web_ref = get_var('TRENTO_WEB_REF', 'main');
     my $photofinish_version = get_var('TRENTO_PHOTOFINISH_VERSION', 'v1.4.2');
     my $web_dir = WEB_DIR;
     my $node_dir = NODE_DIR;
@@ -215,7 +215,7 @@ sub trento_rpm_setup_cypress {
     assert_script_run(join(' ', 'git clone --depth 1 --filter=blob:none --sparse',
             "--branch $web_ref https://github.com/trento-project/web.git $web_dir"), timeout => 300);
     assert_script_run("git -C $web_dir sparse-checkout set --no-cone /assets/ /test/e2e/ /test/fixtures/ /.photofinish.toml /.tool-versions");
-    record_info('Trento web tests', "Tests taken from the tag $web_ref");
+    record_info('Trento web tests', "Tests taken from the ref $web_ref");
 
     my $node_version = script_output(qq{awk '/^nodejs/ {print \$2}' $web_dir/.tool-versions});
     assert_script_run(join(' ', "mkdir -p $node_dir &&",
