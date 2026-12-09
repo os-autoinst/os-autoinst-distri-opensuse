@@ -203,6 +203,8 @@ sub run {
             record_info 'Rollback', "Rollback system before $patch";
             assert_script_run("snapper rollback $rollback_number");
             reboot_and_login(undef, 1);
+            # /etc is not snapshotted on transactional systems, so repos need to be re-enabled after rollback
+            enable_test_repositories($repos_count) if is_transactional;
         }
     }
 
