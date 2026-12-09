@@ -103,8 +103,10 @@ sub partially_build_ltp_from_git {
     install_build_deps($instance);
     prepare_ltp_git($instance, $ltp_dir, $ltp_prefix);
 
+    # There is a race condition in the make process. We still want to try at least once to build LTP in parallel mode
+    # and will switch back to single-core build if that fails.
     $instance->ssh_assert_script_run(
-        cmd => "cd $ltp_dir && make -j\$(getconf _NPROCESSORS_ONLN) modules && sudo make -j\$(getconf _NPROCESSORS_ONLN) modules-install",
+        cmd => "cd $ltp_dir && (make -j\$(getconf _NPROCESSORS_ONLN) modules || make modules) && sudo make modules-install",
         timeout => $ltp_subdir_build_timeout
     );
     record_info("LTP Partial Build Time", "Time taken build from source: " . (time() - $start) . " seconds");
