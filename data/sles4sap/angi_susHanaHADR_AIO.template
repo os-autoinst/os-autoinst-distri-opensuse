@@ -12,7 +12,7 @@ execution_order = 2
 provider = susChkSrv
 path = /usr/share/SAPHanaSR-angi/
 execution_order = 3
-action_on_lost=stop
+action_on_lost = stop
 
 [trace]
 ha_dr_sushanasr = info
