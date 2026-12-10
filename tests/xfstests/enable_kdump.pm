@@ -26,10 +26,11 @@ use Utils::Backends;
 use power_action_utils 'power_action';
 use kdump_utils;
 use testapi;
+use serial_terminal 'select_serial_terminal';
 
 sub run {
     my $self = shift;
-    select_console 'root-console';
+    select_serial_terminal;
 
     # Enable panic when softlockup happens
     assert_script_run('echo "kernel.softlockup_panic = 1" >> /etc/sysctl.conf');
@@ -43,7 +44,7 @@ sub run {
     power_action('reboot');
     reconnect_mgmt_console if is_pvm;
     $self->wait_boot(bootloader_time => 200);
-    select_console('root-console');
+    select_serial_terminal;
     die "Failed to enable kdump" unless kdump_is_active;
 }
 
