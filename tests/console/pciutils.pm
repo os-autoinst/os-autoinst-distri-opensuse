@@ -22,6 +22,12 @@ sub run {
     install_package('cpupower powertop pciutils', trup_reboot => 1);
     record_info('pciutis version:', script_output('rpm -q pciutils'));
 
+    # Run basic lspci and setpci tests on the first PCI device
+    assert_script_run('lspci -nn');
+    my ($dev, $vendor) = script_output('lspci -n | head -n1') =~ /^(\S+) [0-9a-f]{4}: ([0-9a-f]{4}):/ or die('No PCI device found by lspci');
+    assert_script_run("lspci -vvv -s $dev");
+    validate_script_output("setpci -s $dev VENDOR_ID.w", sub { m/^$vendor$/ });
+
     # Run basic powertop, sysinfo and cpupower tests
     assert_script_run('powertop --time=2 --html=/tmp/powertop_report');
     assert_script_run('test -s /tmp/powertop_report');
