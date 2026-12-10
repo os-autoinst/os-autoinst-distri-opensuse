@@ -16,7 +16,7 @@ sub run {
     my $arch = get_required_var('ARCH');
     my $k8s = get_required_var('K8S');
     my $k8s_version_prefix = get_required_var('K8S_VERSION_PREFIX');
-    my $totest_path = get_required_var('TOTEST_PATH');
+    my $totest_path = get_var('TOTEST_PATH');
     my $timeout = bmwqemu::scale_timeout(300);
     my $long_timeout = bmwqemu::scale_timeout(900);
 
@@ -47,14 +47,15 @@ sub run {
         assert_script_run("kubectl ${ns} rollout status deployment -l k8s-app=kube-dns", timeout => $timeout);
     }
 
-    my $uri = get_var('CONTAINER_IMAGE_TO_TEST', '');
-    $uri = get_artifact_uri(
+    # TODO: remove the TOTEST_PATH fallback
+    my $uri = get_var('CONTAINER_IMAGE_TO_TEST') || get_artifact_uri(
         url => $totest_path,
         arch => $arch,
         regex =>
           ".*${k8s}-manifest-\(${k8s_version_prefix}.*\)-\(.*\)"
-    ) if check_var('CONTAINER_IMAGE_TO_TEST', '');
-    my ($url, $version) = split(/:/, $uri);
+    );
+    my ($url, $version) = split_image_ref($uri);
+    die "No tag in manifest image '${uri}'" if ($version eq '');
     record_info('Upgrade URI', "url: ${url} / version: ${version}");
 
     # Add an upgrade plan

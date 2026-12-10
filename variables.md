@@ -560,6 +560,7 @@ Variable        | Type      | Default value | Details
 ---             | ---       | ---           | ---
 CLUSTER_TYPE | string | | Type of cluster to test (single-node, multi-node)
 CRYPTO_POLICY | string | fips | Cryptographic policy to use
+ELEMENTAL_IMAGE_TO_TEST | string | | Elemental CLI container image used by the customize command
 INSTALL_DISK | string | /dev/vda | Installation disk to use
 ISO_CMD_LINE | string | | Set kernel command line for ISO container test
 K8S | string | rke2 | Supported K8s distribution to test (RKE2, K3s)

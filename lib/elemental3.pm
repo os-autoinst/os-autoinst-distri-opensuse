@@ -25,6 +25,7 @@ our @EXPORT = qw(
   get_sysext
   get_values
   kubectl_cmd
+  split_image_ref
   wait_k8s_state
   wait_kubectl_cmd
   wait_nodes_ready
@@ -290,6 +291,25 @@ sub kubectl_cmd {
         retry => $retry,
         fail_message => "kubectl command '$args{cmd}' failed!"
     );
+}
+
+=head2 split_image_ref
+
+ my ($name, $tag) = split_image_ref( <image reference> );
+
+Split a container image reference into its name and its tag.
+A registry port (e.g. 'host:5000/repo:tag') stays in the name.
+Returns an empty tag if the reference has no tag.
+
+=cut
+
+sub split_image_ref {
+    my ($ref) = @_;
+
+    croak('Missing image reference!') unless (defined $ref && $ref ne '');
+
+    my ($name, $tag) = ($ref =~ m{^(.+?)(?::([^:/]+))?$});
+    return ($name, $tag // '');
 }
 
 =head2 wait_k8s_state

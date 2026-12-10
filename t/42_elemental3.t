@@ -253,6 +253,20 @@ subtest '[get_values]' => sub {
     throws_ok { get_values(%params) } qr/Could not find any file matching the regex/, 'croaks on no match';
 };
 
+# Test split_image_ref function
+subtest '[split_image_ref]' => sub {
+    dies_ok { split_image_ref() } 'Croak if no argument is provided';
+    dies_ok { split_image_ref('') } 'Croak if argument is empty';
+
+    is_deeply([split_image_ref('registry.example.com/my/image:1.2-3')],
+        ['registry.example.com/my/image', '1.2-3'], 'name and tag');
+    is_deeply([split_image_ref('registry.example.com:5000/my/image:1.2-3')],
+        ['registry.example.com:5000/my/image', '1.2-3'], 'registry port kept in name');
+    is_deeply([split_image_ref('registry.example.com:5000/my/image')],
+        ['registry.example.com:5000/my/image', ''], 'no tag with registry port');
+    is_deeply([split_image_ref('my/image')], ['my/image', ''], 'no tag');
+};
+
 # Test kubectl_cmd function
 subtest '[kubectl_cmd]' => sub {
     my $elemental3 = Test::MockModule->new('elemental3');
