@@ -1565,17 +1565,24 @@ sub qesap_ansible_script_output {
 
 =head3 _qesap_ansible_collect_logs
 
-  Collect all the logs listed by C<_qesap_cluster_log_cmds> from one host
-  into a single tarball created on the remote system and download it with
-  Ansible.
+  Run a log collection playbook on one host: the playbook collects the log
+  outputs into a tarball created on the remote system, which is then
+  downloaded with Ansible.
 
-    _qesap_ansible_collect_logs(provider => 'AZURE', host => 'hana[0]');
+    _qesap_ansible_collect_logs(provider => 'AZURE', host => 'hana[0]',
+        playbook => 'collect_logs.yaml', bundle => 'qesap_logs',
+        logs => [ _qesap_cluster_log_cmds(provider => 'AZURE') ]);
 
-  It uses playbook data/sles4sap/collect_logs.yaml
+  Playbooks with hardcoded commands (for example collect_hana_logs.yaml)
+  need no C<logs> variable, pass C<logs => []>.
+
+  The ansible-playbook invocation is typed on the SUT serial console, so the
+  -e payload must stay short: a ~2.4 KB payload overflows the console screen
+  buffer.
 
   1. ansible-playbook runs the playbook
-  2. the playbook collects every command output and every file in a work
-     directory on the remote host and creates a tarball there
+  2. the playbook collects every command output in a work directory on the
+     remote host and creates a tarball there
   3. qesap_ansible_fetch_file downloads the tarball locally
 
   Collecting the logs on the remote host keeps them out of the Ansible
@@ -1589,26 +1596,35 @@ sub qesap_ansible_script_output {
 
 =item B<HOST> - filter hosts in the inventory
 
+=item B<PLAYBOOK> - playbook file name in data/sles4sap/
+
+=item B<BUNDLE> - tarball base name without .tar.gz
+
+=item B<LOGS> - arrayref of {cmd, file} pairs for the C<logs> extra variable,
+for example the return of C<_qesap_cluster_log_cmds>. Pass an empty arrayref
+for playbooks with hardcoded commands.
+
 =back
 =cut
 
 sub _qesap_ansible_collect_logs {
     my (%args) = @_;
-    foreach (qw(provider host)) { croak "Missing mandatory $_ argument" unless $args{$_}; }
+    foreach (qw(provider host playbook bundle logs)) { croak "Missing mandatory $_ argument" unless $args{$_}; }
 
     my $inventory = qesap_get_inventory(provider => $args{provider});
-    my $playbook = 'collect_logs.yaml';
-    _qesap_ansible_get_playbook(playbook => $playbook);
+    _qesap_ansible_get_playbook(playbook => $args{playbook});
     my %paths = _qesap_get_paths();
 
-    my $file = "$args{host}-qesap_logs.tar.gz";
+    my $file = "$args{host}-$args{bundle}.tar.gz";
     # $args{host} is an Ansible host pattern (for example 'hana[0]').
     # Remove brackets and quotes to make a valid tarball name.
     $file =~ s/[\[\]"]//g;
-    my @logs = map { {cmd => $_->{Cmd}, file => $_->{Output}} } _qesap_cluster_log_cmds(provider => $args{provider});
-    my $variables = encode_json({logs => \@logs, bundle => "/tmp/$file"});
+    my @logs = @{$args{logs}};
+    my %vars = (bundle => "/tmp/$file");
+    $vars{logs} = \@logs if @logs;
+    my $variables = encode_json(\%vars);
 
-    my @ansible_cmd = ('ansible-playbook', $playbook, '-l', $args{host}, '-i', $inventory,
+    my @ansible_cmd = ('ansible-playbook', $args{playbook}, '-l', $args{host}, '-i', $inventory,
         '-u', 'cloudadmin', '-b', '--become-user', 'root', '-e', "'$variables'");
 
     # Log collection is best effort: never die, the caller decides what to do
@@ -1897,7 +1913,13 @@ sub _qesap_upload_supportconfig_logs {
 
 =head3 _qesap_cluster_log_cmds
 
-  List of commands to collect logs from a deployed cluster
+  List of commands to collect logs from a deployed cluster.
+  HANA runtime diagnostics (trace logs, replication state, process list)
+  are collected separately by the collect_hana_logs.yaml playbook, see
+  C<_qesap_ansible_collect_logs>.
+
+  Return a list of hashrefs with C<cmd> and C<file> keys, ready to be
+  passed as the C<logs> argument of C<_qesap_ansible_collect_logs>.
 
 =over
 
@@ -1916,52 +1938,52 @@ sub _qesap_cluster_log_cmds {
     # as already part of the supportconfig tarball.
     my @log_list = (
         {
-            Cmd => 'cat /var/tmp/hdbinst.log',
-            Output => 'hdbinst.log.txt',
+            cmd => 'cat /var/tmp/hdbinst.log',
+            file => 'hdbinst.log.txt',
         },
         {
-            Cmd => '(cd /var/tmp ; tar -zcf - hdb_* *.trc)',
-            Output => 'hdb_hdblcm_install.tar.gz',
+            cmd => '(cd /var/tmp ; tar -zcf - hdb_* *.trc)',
+            file => 'hdb_hdblcm_install.tar.gz',
         },
         {
-            Cmd => 'cat /var/tmp/hdblcm.log',
-            Output => 'hdblcm.log.txt',
+            cmd => 'cat /var/tmp/hdblcm.log',
+            file => 'hdblcm.log.txt',
         },
         {
-            Cmd => 'cat /var/log/zypper.log',
-            Output => 'zypper.log.txt',
+            cmd => 'cat /var/log/zypper.log',
+            file => 'zypper.log.txt',
         },
         {
-            Cmd => 'cat /var/log/zypp/history',
-            Output => 'zypp.history.txt',
+            cmd => 'cat /var/log/zypp/history',
+            file => 'zypp.history.txt',
         },
         {
-            Cmd => 'rpm -qa',
-            Output => 'rpm-qa.txt',
+            cmd => 'rpm -qa',
+            file => 'rpm-qa.txt',
         },
         {
-            Cmd => 'cat /tmp/hdblcm_before_jinja.cfg',
-            Output => 'hdblcm_before_jinja.cfg.txt'
+            cmd => 'cat /tmp/hdblcm_before_jinja.cfg',
+            file => 'hdblcm_before_jinja.cfg.txt'
         },
         {
-            Cmd => 'cat /tmp/hdblcm_template.j2',
-            Output => 'hdblcm_template.j2.txt'
+            cmd => 'cat /tmp/hdblcm_template.j2',
+            file => 'hdblcm_template.j2.txt'
         },
         {
-            Cmd => 'cat /tmp/hdblcm_processed_configfile.cfg',
-            Output => 'hdblcm_processed_configfile.cfg.txt'
+            cmd => 'cat /tmp/hdblcm_processed_configfile.cfg',
+            file => 'hdblcm_processed_configfile.cfg.txt'
         }
     );
     if ($args{provider} eq 'EC2') {
         push @log_list, {
-            Cmd => 'cat ~/.aws/config',
-            Output => 'aws_config.txt',
+            cmd => 'cat ~/.aws/config',
+            file => 'aws_config.txt',
         };
     }
     elsif ($args{provider} eq 'AZURE') {
         push @log_list, {
-            Cmd => 'cat /var/log/cloud-init.log',
-            Output => 'azure_cloud_init_log.txt',
+            cmd => 'cat /var/log/cloud-init.log',
+            file => 'azure_cloud_init_log.txt',
         };
     }
     return @log_list;
@@ -1973,8 +1995,10 @@ sub _qesap_cluster_log_cmds {
   This is about logs generated remotely on the two HANA nodes,
   `crm report` collection is part of this function.
 
-  Every host log is collected in a tarball created on the remote host
-  and downloaded with Ansible, see C<_qesap_ansible_collect_logs>.
+  Every host produces two tarballs, both created on the remote host and
+  downloaded with Ansible, see C<_qesap_ansible_collect_logs>:
+  <host>-qesap_logs.tar.gz with the install-time/cluster logs and
+  <host>-hana_logs.tar.gz with the HANA runtime diagnostics.
 
 =cut
 
@@ -1990,8 +2014,17 @@ sub qesap_cluster_logs {
             next;
         }
 
-        my $out = _qesap_ansible_collect_logs(provider => $provider, host => $host);
+        my $out = _qesap_ansible_collect_logs(provider => $provider, host => $host,
+            playbook => 'collect_logs.yaml', bundle => 'qesap_logs',
+            logs => [_qesap_cluster_log_cmds(provider => $provider)]);
         upload_logs($out, failok => 1);
+
+        # HANA runtime diagnostics: dedicated playbook with hardcoded commands,
+        # so its ansible-playbook invocation stays short enough for the serial
+        # console (see _qesap_ansible_collect_logs).
+        my $hana_out = _qesap_ansible_collect_logs(provider => $provider, host => $host,
+            playbook => 'collect_hana_logs.yaml', bundle => 'hana_logs', logs => []);
+        upload_logs($hana_out, failok => 1);
 
         # Upload crm report
         qesap_upload_crm_report(host => $host, provider => $provider, failok => 1);
