@@ -453,7 +453,7 @@ sub setup_pkgs {
         systemctl 'enable --now sshd';
         assert_script_run "ssh-keygen -t $algo -N '' -f ~/.ssh/id_$algo";
         assert_script_run "cat ~/.ssh/id_$algo.pub >> ~/.ssh/authorized_keys";
-        assert_script_run "ssh-keyscan localhost 127.0.0.1 ::1 | tee -a ~/.ssh/known_hosts";
+        assert_script_run "ssh-keyscan -t $algo localhost 127.0.0.1 ::1 | tee -a ~/.ssh/known_hosts";
         # Persist SSH connections
         # https://docs.docker.com/engine/security/protect-access/#ssh-tips
         my $ssh_config = <<'EOF';
