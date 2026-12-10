@@ -287,7 +287,7 @@ sub trento_rpm_run_cypress {
     upload_logs('/var/log/trento-cypress.log', failok => 1);
     my $junit_dir = JUNIT_DIR;
     if (script_run("test -d $junit_dir") == 0) {
-        upload_logs($_, failok => 1) for split /\n/, script_output("ls $junit_dir/*.xml");
+        upload_logs($_, failok => 1) for split /\n/, script_output("ls -1 $junit_dir/*.xml");
     }
     if (script_run("test -d $dir/cypress/screenshots") == 0) {
         assert_script_run("tar -czf /tmp/cypress-screenshots.tar.gz -C $dir/cypress screenshots");
