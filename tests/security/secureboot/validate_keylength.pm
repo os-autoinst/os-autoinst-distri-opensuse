@@ -26,19 +26,28 @@ sub run {
     assert_script_run 'curl -O ' . data_url('security/secureboot/parsesign.go');
     assert_script_run('go build parsesign.go');
     record_info '/boot/ directory:', script_output('ls -l /boot/');
-    $self->{image_name} = get_boot_image_name();
+    my $kver = script_output('uname -r');
+    $self->{image_name} = get_boot_image_name($kver);
     record_info 'Current kernel image and cmdline:', $self->{image_name} . ' ' . script_output 'cat /proc/cmdline';
+    # systemd-boot boots a copy of the kernel stored in the ESP, make sure it is the validated image
+    if (script_run("test -d /boot/sles/$kver") == 0) {
+        my %sums;
+        $sums{(split)[0]}++ for split /\n/, script_output("sha256sum $self->{image_name} /boot/sles/$kver/linux-*");
+        die "Kernel in the ESP differs from $self->{image_name}" if keys %sums != 1;
+    }
     my $expected_keylength = get_expected_keylength();
     validate_script_output('./parsesign ' . $self->{image_name}, sub { /Key size calculation: $expected_keylength bits/ });
     assert_script_run 'rm parsesign parsesign.go';    # cleanup
 }
 
 sub get_boot_image_name {
+    my $kver = shift;
     my $arch = get_required_var('ARCH');
+    # SLE 16.2 with systemd-boot has no unversioned link in /boot, only the versioned file
     my %kernel_paths = (
-        s390x => '/boot/image',
-        aarch64 => '/boot/Image',
-        x86_64 => '/boot/vmlinuz',
+        s390x => "/boot/image-$kver",
+        aarch64 => "/boot/Image-$kver",
+        x86_64 => "/boot/vmlinuz-$kver",
         ppc64le => '/boot/vmlinux',
     );
     return $kernel_paths{$arch} if exists $kernel_paths{$arch};
