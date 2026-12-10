@@ -198,7 +198,7 @@ The tests come from the C<main> branch of C<trento-project/web>, or from the
 Git ref in the C<TRENTO_WEB_REF> setting when it is set.
 Node.js has the version of F<.tool-versions> in that tag, and photofinish the
 version of C<TRENTO_PHOTOFINISH_VERSION> (default C<v1.4.2>).
-Chrome for Testing is installed unless C<TRENTO_CYPRESS_BROWSER> is C<electron>.
+Chrome for Testing is installed only when C<TRENTO_CYPRESS_BROWSER> is C<chrome>.
 It has the version of C<TRENTO_CHROME_VERSION>, or the one of
 F<test/e2e/.chrome-version> in that tag, or C<158.0.8127.91> when the tag has no such file.
 The test CA is added to the NSS database that the browser uses.
@@ -223,7 +223,7 @@ sub trento_rpm_setup_cypress {
             "curl -fsSL https://nodejs.org/dist/v$node_version/node-v$node_version-linux-x64.tar.xz",
             "| tar -xJ --strip-components=1 -C $node_dir"), timeout => 300);
 
-    if (get_var('TRENTO_CYPRESS_BROWSER', 'chrome') eq 'chrome') {
+    if (get_var('TRENTO_CYPRESS_BROWSER', 'electron') eq 'chrome') {
         my $chrome_version = get_var('TRENTO_CHROME_VERSION');
         my $chrome_file = "$web_dir/test/e2e/.chrome-version";
         $chrome_version //= script_run("test -f $chrome_file") ? DEFAULT_CHROME_VERSION : script_output("tr -d '[:space:]' < $chrome_file");
@@ -278,7 +278,7 @@ sub trento_rpm_run_cypress {
         "CYPRESS_login_user=$args{admin_user}",
         "CYPRESS_login_password='$args{admin_password}'",
         'npx cypress run',
-        '--browser ' . (get_var('TRENTO_CYPRESS_BROWSER', 'chrome') eq 'chrome' ? CHROME_DIR . '/chrome-linux64/chrome' : 'electron'),
+        '--browser ' . (get_var('TRENTO_CYPRESS_BROWSER', 'electron') eq 'chrome' ? CHROME_DIR . '/chrome-linux64/chrome' : 'electron'),
         '--reporter junit --reporter-options mochaFile=' . JUNIT_DIR . '/[hash].xml',
         '--config baseUrl=' . WEB_URL . ',retries=1',
         "--expose $expose",
