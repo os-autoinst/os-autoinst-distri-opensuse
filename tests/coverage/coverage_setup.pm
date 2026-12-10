@@ -111,7 +111,11 @@ sub run {
         # openQA asset-mirror one) baked in at a lower priority (higher number) that
         # only carries a curated package subset; ours must win so debuginfo actually
         # resolves against a repo that has it, not just one that was registered first.
-        assert_script_run "zypper ar -e -f -p 1 $url $name";
+        # devel:tools stays at the default priority: it only has to provide
+        # coverage-tools, and its newer builds of distribution packages
+        # (e.g. cpupower-debuginfo) must not replace the matching debuginfo.
+        my $prio = $name eq 'devtools' ? 99 : 1;
+        assert_script_run "zypper ar -e -f -p $prio $url $name";
     }
 
     # install coverage tools + debuginfo, and any helper packages
@@ -137,7 +141,8 @@ sub run {
         push @packages, $_;
     }
     push @packages, 'elfutils';
-    push @packages, 'coverage-tools' unless $gitref;
+    # 0.8.7 adds "install --strict", which refuses debuginfo from another build.
+    push @packages, q{'coverage-tools>=0.8.7'} unless $gitref;
     # Split into batches of 20 to avoid serial console buffer overflow
     my @pkg_chunks;
     my @_pkgs = @packages;
@@ -156,7 +161,22 @@ sub run {
         }
     }
 
-    # devel:tools is only needed for coverage-tools and perf. Remove it so
+    # "funkoverage install --strict" refuses a debug file from another build,
+    # but still shims a binary that has no debug file at all, which then
+    # reports only its exported symbols. Fail when the binary's build-id has
+    # no debug file.
+    my $check = "for b in @all_binaries; do\n";
+    $check .= q{  id=$(eu-readelf -n "$b" 2>/dev/null | sed -n 's/.*Build ID: //p')};
+    $check .= q{; [ -n "$id" ] && [ -e "/usr/lib/debug/.build-id/${id:0:2}/${id:2}.debug" ] || echo "$b"};
+    $check .= "\ndone\n";
+    write_sut_file('/tmp/coverage_debug_check.sh', $check);
+    my @no_debug = grep { length } split /\n/, script_output('bash /tmp/coverage_debug_check.sh');
+    if (@no_debug) {
+        upload_logs('/var/log/zypper.log', failok => 1);
+        die "no debug file matching the build-id of: @no_debug\nRefusing to record coverage without symbols.";
+    }
+
+    # devel:tools is only needed for coverage-tools. Remove it so
     # YaST-based tests do not stop on its key import dialog.
     script_run('zypper rr devtools') if $repositories{devtools};
     # Every later instrumented zypper call loads the large debug repo, about
@@ -199,21 +219,21 @@ sub run {
     # set capabilities to run eBPF programs without root privileges
     assert_script_run 'funkoverage setup';
 
-    # Wrap the binaries that will be instrumented for coverage.
-    # Split into batches to keep each command within the serial console
-    # input buffer. Some binaries may legitimately fail to shim (symlinks,
-    # already-shimmed, non-ELF); record failures visibly but continue.
+    # Wrap the binaries that will be instrumented for coverage. Split into
+    # batches to keep each command within the serial console input buffer.
+    # A binary that cannot be shimmed would silently contribute no data, so
+    # fail and upload the log instead of writing an incomplete report.
     my @bin_chunks;
-    my $failures = 0;
     while (@binaries) { push @bin_chunks, [splice(@binaries, 0, 15)] }
+    my @shim_failed;
     for my $chunk (@bin_chunks) {
-        my $cmd = 'funkoverage install ' . join(' ', @{$chunk}) . ' 2>&1 >> /tmp/fv_install.log';
-        if (script_run($cmd, timeout => 300) != 0) {
-            $failures++;
-            record_info('shim warning', "funkoverage install returned non-zero for batch: @{$chunk}", result => 'softfail');
-        }
+        my $cmd = 'funkoverage install --strict ' . join(' ', @{$chunk}) . ' >> /tmp/fv_install.log 2>&1';
+        push @shim_failed, @$chunk if script_run($cmd, timeout => 300) != 0;
     }
-    record_info('shim summary', "$failures of " . scalar(@bin_chunks) . " batches had failures") if $failures;
+    if (@shim_failed) {
+        upload_logs('/tmp/fv_install.log', failok => 1);
+        die "funkoverage install failed for: @shim_failed\nSee the uploaded fv_install.log; refusing to record incomplete coverage.";
+    }
 
     if (grep { /\/postgres$/ } @all_binaries) {
         if (raise_postgres_start_timeout()) {
