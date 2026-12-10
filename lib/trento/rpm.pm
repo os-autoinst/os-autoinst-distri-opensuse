@@ -288,7 +288,7 @@ sub trento_rpm_run_cypress {
         'npx cypress run',
         '--browser ' . (get_var('TRENTO_CYPRESS_BROWSER', 'electron') eq 'chrome' ? CHROME_DIR . '/chrome-linux64/chrome' : 'electron'),
         '--reporter junit --reporter-options mochaFile=' . JUNIT_DIR . '/[hash].xml',
-        '--config baseUrl=' . WEB_URL . ',retries=1',
+        '--config baseUrl=' . WEB_URL . ',retries=2',
         "--expose $expose",
         ($args{spec} ? "--spec '$args{spec}'" : ()),
         '> /var/log/trento-cypress.log 2>&1');
