@@ -43,9 +43,8 @@ sub tomcat_setup() {
     # we need to disable packagekit because it can block zypper sometimes later
     quit_packagekit if is_sle;
 
-    install_package("$tomcat ${tomcat}-webapps ${tomcat}-admin-webapps", trup_reboot => 1);
-    # tomcat10/11 are compiled to use libtcnative-2-0
-    install_package('libtcnative-2-0', trup_reboot => 1) if (check_var('TOMCAT_VER', '10') || check_var('TOMCAT_VER', '11'));
+    my $libtcnactive = is_sle('15+') ? 'libtcnative-2-0' : '';
+    install_package("$tomcat ${tomcat}-webapps ${tomcat}-admin-webapps $libtcnactive", trup_reboot => 1);
     assert_script_run("rpm -q $tomcat");
     record_info("libtcnative installations", script_output('rpm -q libtcnative-1-0 libtcnative-2-0', proceed_on_failure => 1));
 
