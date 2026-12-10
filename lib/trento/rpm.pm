@@ -51,10 +51,18 @@ use constant PHOTOFINISH_BIN => '/usr/local/bin/photofinish';
 
 Install ansible-trento. The package comes from the incident when the incident
 includes it, and from the released repositories otherwise.
+When C<TRENTO_ROLLING_REPO> is set, it is the URL of a C<.repo> file of the OBS
+rolling repository. The repository is added with priority 1, so the Trento
+packages come from it.
 
 =cut
 
 sub trento_rpm_install_ansible_trento {
+    if (my $repo_url = get_var('TRENTO_ROLLING_REPO')) {
+        zypper_call("--gpg-auto-import-keys ar $repo_url");
+        zypper_call('mr --priority 1 devel_sap_trento_factory');
+        zypper_call('--gpg-auto-import-keys ref');
+    }
     zypper_call('in ansible-trento');
     record_info('ansible-trento', script_output('rpm -q ansible-trento'));
 }
