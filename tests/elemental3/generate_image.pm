@@ -346,13 +346,11 @@ sub install_cmd {
 }
 
 sub run {
-    my $arch = get_required_var('ARCH');
     my $k8s = get_required_var('K8S');
     my $hddsize = get_var('HDDSIZEGB', '30');
     my $rootpwd = get_required_var('TEST_PASSWORD');
     my $img_filename = get_required_var('IMG_NAME');
-    # TODO: remove the TOTEST_PATH fallback
-    my $totest_path = get_var('TOTEST_PATH');
+    my $uri = get_required_var('CONTAINER_IMAGE_TO_TEST');
     my $template = get_var('TEMPLATE', 'default');
     my $timeout = 900;
     my $out_file;
@@ -377,83 +375,44 @@ sub run {
     my $hashpwd = script_output("openssl passwd -6 $rootpwd");
 
     # Create HDD image with different commands
-    if (check_var('TESTED_CMD', 'install')
-        || check_var('TESTED_CMD', 'build_installer_iso'))
-    {
-        my $kernel_type = get_required_var('KERNEL_TYPE');
-        my $kernel = "base-os-kernel-$kernel_type-";
-        my $uri = get_var('CONTAINER_IMAGE_TO_TEST') || get_artifact_uri(
-            url => $totest_path,
-            arch => $arch,
-            regex => ".*${kernel}\([0-9]*\\..*\)-\(.*\)"
-        );
+    $out_file = install_cmd(
+        config_dir => $tmpdir,
+        hddsize => $hddsize,
+        image => $uri,
+        img_filename => $img_filename,
+        rootpwd => $hashpwd,
+        timeout => $timeout,
+    ) if (check_var('TESTED_CMD', 'install'));
 
-        $out_file = install_cmd(
-            arch => $arch,
-            config_dir => $tmpdir,
-            hddsize => $hddsize,
-            image => $uri,
-            img_filename => $img_filename,
-            rootpwd => $hashpwd,
-            timeout => $timeout,
-        ) if (check_var('TESTED_CMD', 'install'));
+    $out_file = build_installer_cmd(
+        config_dir => $tmpdir,
+        image => $uri,
+        img_filename => $img_filename,
+        rootpwd => $hashpwd,
+        timeout => $timeout,
+        type => 'iso'
+    ) if (check_var('TESTED_CMD', 'build_installer_iso'));
 
-        $out_file = build_installer_cmd(
-            config_dir => $tmpdir,
-            image => $uri,
-            img_filename => $img_filename,
-            rootpwd => $hashpwd,
-            timeout => $timeout,
-            type => 'iso'
-        ) if (check_var('TESTED_CMD', 'build_installer_iso'));
-    }
+    $out_file = customize_cmd(
+        config_dir => $tmpdir,
+        elemental3_uri => get_required_var('ELEMENTAL_IMAGE_TO_TEST'),
+        hddsize => $hddsize,
+        img_filename => $img_filename,
+        k8s => $k8s,
+        manifest_uri => $uri,
+        rootpwd => $hashpwd,
+        template => $template,
+        timeout => $timeout
+    ) if (check_var('TESTED_CMD', 'customize')
+        || check_var('TESTED_CMD', 'customize_recovery'));
 
-    if (check_var('TESTED_CMD', 'customize')
-        || check_var('TESTED_CMD', 'customize_recovery'))
-    {
-        my $k8s = get_required_var('K8S');
-        my $k8s_version_prefix = get_required_var('K8S_VERSION_PREFIX');
-        my $uri = get_var('CONTAINER_IMAGE_TO_TEST') || get_artifact_uri(
-            url => $totest_path,
-            arch => $arch,
-            regex =>
-              ".*${k8s}-manifest-\(${k8s_version_prefix}.*\)-\(.*\)"
-        );
+    $out_file = extract_iso(
+        image => $uri,
+        img_filename => $img_filename,
+        timeout => $timeout
+    ) if (check_var('TESTED_CMD', 'extract_iso'));
 
-        my $elemental3_uri = get_var('ELEMENTAL_IMAGE_TO_TEST') || get_artifact_uri(
-            url => $totest_path,
-            arch => $arch,
-            regex => ".*elemental-\([0-9]\\..*\)-\(.*\)"
-        );
-
-        $out_file = customize_cmd(
-            config_dir => $tmpdir,
-            elemental3_uri => $elemental3_uri,
-            hddsize => $hddsize,
-            img_filename => $img_filename,
-            k8s => $k8s,
-            manifest_uri => $uri,
-            rootpwd => $hashpwd,
-            template => $template,
-            timeout => $timeout
-        );
-    }
-
-    if (check_var('TESTED_CMD', 'extract_iso')) {
-        my $kernel_type = get_required_var('KERNEL_TYPE');
-        my $kernel = "base-os-kernel-$kernel_type-iso-";
-        my $uri = get_var('CONTAINER_IMAGE_TO_TEST') || get_artifact_uri(
-            url => $totest_path,
-            arch => $arch,
-            regex => ".*${kernel}\([0-9]*\\..*\)-\(.*\)"
-        );
-
-        $out_file = extract_iso(
-            image => $uri,
-            img_filename => $img_filename,
-            timeout => $timeout
-        );
-    }
+    die("TESTED_CMD '" . get_var('TESTED_CMD', '') . "' not supported!") unless ($out_file);
 
     # Upload OS image
     upload_asset("$out_file", 1);

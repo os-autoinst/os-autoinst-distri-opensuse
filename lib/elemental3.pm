@@ -10,8 +10,6 @@ package elemental3;
 use strict;
 use warnings;
 use Mojo::Base qw(Exporter);
-use Mojo::UserAgent;
-use Mojo::DOM;
 use testapi;
 use Carp qw(croak);
 use serial_terminal qw(select_serial_terminal);
@@ -21,9 +19,7 @@ our @EXPORT = qw(
   collect_k8s_logs
   elemental3_cmd
   elemental3ctl_cmd
-  get_artifact_uri
   get_sysext
-  get_values
   kubectl_cmd
   split_image_ref
   wait_k8s_state
@@ -149,52 +145,6 @@ sub elemental3ctl_cmd {
     );
 }
 
-=head2 get_artifact_uri
-
- get_artifact_uri( url => <value>, regex => <value>, [arch => <value>,] [dir => <value>,] [prefix => <value>]);
-
-Get URI from registry file.
-
-=cut
-
-sub get_artifact_uri {
-    my (%args) = @_;
-
-    croak('Missing required argument!') unless (%args);
-
-    # Define directory to use
-    $args{dir} //= '/containers';
-    $args{url} .= $args{dir};
-
-    # Define prefix regex to use
-    $args{prefix} //= "\\.$args{arch}-.*\\.tar\\.registry\\.txt\$";
-    $args{regex} .= $args{prefix};
-
-    my ($fn, $version, $build) = get_values(
-        url => $args{url},
-        regex => $args{regex}
-    );
-
-    # For chart file we don't need to do more
-    return ("$args{url}/$fn") if ($args{dir} =~ m/charts/);
-
-    # Update the regex for container image
-    my $regex = "pull\\s+\(.*:${version}-${build}\)";
-
-    # Open webpage
-    my $res = Mojo::UserAgent->new->get("$args{url}/${fn}")->result;
-    if ($res->is_success) {
-        # Return the found URI
-        return ($1) if ($res->body =~ m/${regex}/);
-    }
-    else {
-        croak("Cannot get '$args{url}/${fn}': " . $res->message);
-    }
-
-    # If we reach this point, no match was found
-    croak("Could not find any URI matching the regex in '$args{url}'");
-}
-
 =head2 get_sysext
 
  get_sysext( tmpdir => <value>, uri => <value> [, timeout => <value> ] );
@@ -230,42 +180,6 @@ sub get_sysext {
 
     # Return systemd-sysexts file name
     return ($overlay_dir);
-}
-
-=head2 get_values
-
- get_values( url => <value>, regex => <value> );
-
-Get values from filelist webpage based on provided regex.
-
-=cut
-
-sub get_values {
-    my (%args) = @_;
-
-    croak('Missing required argument!') unless (%args);
-
-    # If needed add '/' at the end of the URL as without it connection will fail
-    $args{url} .= '/' unless $args{url} =~ m{/\z};
-
-    # Open webpage
-    my $res = Mojo::UserAgent->new->get($args{url})->result;
-    if ($res->is_success) {
-        # Extract information from the webpage
-        my $dom = Mojo::DOM->new($res->body);
-
-        # Get the first more recent occurence found
-        foreach (${dom}->find('a[href]')->reverse->each) {
-            my @matches = ($_->{href} =~ /$args{regex}/);
-            return ($_->text, @matches) if (@matches);
-        }
-    }
-    else {
-        croak("Cannot get '$args{url}': " . $res->message);
-    }
-
-    # If we reach this point, no match was found
-    croak("Could not find any file matching the regex in '$args{url}'");
 }
 
 =head2 kubectl_cmd

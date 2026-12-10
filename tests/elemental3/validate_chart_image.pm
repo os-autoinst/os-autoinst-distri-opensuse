@@ -41,42 +41,14 @@ sub run {
     # No GUI, easier and quicker to use the serial console
     select_serial_terminal();
 
-    # TODO: remove the TOTEST_PATH fallback
-    if (my $ref = get_var('CONTAINER_IMAGE_TO_TEST')) {
-        my $chart = get_oci_chart($ref);
+    my $chart = get_oci_chart(get_required_var('CONTAINER_IMAGE_TO_TEST'));
 
-        # Basic test of the Helm chart
-        assert_script_run("tar tzf ${chart}.tgz | grep -qx '${chart}/Chart.yaml'");
+    # Basic test of the Helm chart
+    assert_script_run("tar tzf ${chart}.tgz | grep -qx '${chart}/Chart.yaml'");
 
-        # Record chart version and files list
-        record_info("${chart} version", script_output("tar xzOf ${chart}.tgz ${chart}/Chart.yaml | grep -E '^(name|version|appVersion):'"));
-        record_info("${chart} files", script_output("tar tzf ${chart}.tgz"));
-        return;
-    }
-
-    my $tested_chart = get_required_var('TESTED_CHART');
-    my $totest_path = get_required_var('TOTEST_PATH');
-    my @charts;
-    if ($tested_chart =~ /lcm/) {
-        foreach my $chart ('lifecycle-manager-crds', 'lifecycle-manager') {
-            push @charts, get_artifact_uri(
-                url => $totest_path,
-                dir => '/charts',
-                regex => ".*${chart}-\([0-9]\\..*\)",
-                prefix => "\\.tgz\$"
-            );
-        }
-    }
-
-    # Basic test of Helm chart images
-    foreach my $uri (@charts) {
-        my ($chart) = ($uri =~ m{([^/]+)\.tgz$}) or die "Cannot get chart name from '${uri}'";
-        assert_script_run("curl -sf -o ${chart}.tgz $uri");
-        assert_script_run("tar tzf ${chart}.tgz | grep Chart.yaml");
-
-        # Record files list
-        record_info("$chart files", script_output("tar tzf ${chart}.tgz"));
-    }
+    # Record chart version and files list
+    record_info("${chart} version", script_output("tar xzOf ${chart}.tgz ${chart}/Chart.yaml | grep -E '^(name|version|appVersion):'"));
+    record_info("${chart} files", script_output("tar tzf ${chart}.tgz"));
 }
 
 sub test_flags {

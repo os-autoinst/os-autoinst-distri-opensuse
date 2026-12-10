@@ -572,7 +572,6 @@ SYSEXT_IMAGES_TO_TEST | string | | Define the systemd system extensions to test
 TEMPLATE | string | default | Template to use to build the OS image
 TEST_GROUP | string | qetestgroup | Test group to create and use
 TEST_USER | string | qetest | Test user to create and use
-TOTEST_PATH | string | | Path where the ToTest artifacts could be found
 
 ### Trento specific variables
 

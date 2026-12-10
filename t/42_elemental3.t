@@ -4,8 +4,6 @@ use Test::Exception;
 use Test::MockModule;
 use Test::More;
 use Test::Warnings;
-use Mojo::Message::Response;
-use Mojo::Transaction::HTTP;
 use List::Util qw(any);
 use testapi;
 
@@ -129,59 +127,6 @@ subtest '[elemental3ctl_cmd]' => sub {
     ok(!(any { /--volume \/testoverlay/ } @calls), 'overlay_dir not mounted when not specified');
 };
 
-# Test get_artifact_uri function
-subtest '[get_artifact_uri]' => sub {
-    my $elemental3 = Test::MockModule->new('elemental3', no_auto => 1);
-
-    my %params = (
-        url => 'https://dist.suse.de/ibs/Devel:/UnifiedCore:/Main:/ToTest',
-        arch => 'aarch64',
-        regex => '.my-manifest-\([0-9]*\)-\(.*\)',
-        prefix => '\.aarch64-.*\.tar\.registry\.txt$'
-    );
-
-    # Check with no arguments
-    dies_ok { get_artifact_uri() } 'Croak if no argument is provided';
-
-    # Mock get_values to avoid testing it again here
-    $elemental3->redefine('get_values' => sub {
-            return ('.my-manifest-(123)-(abc).aarch64-1.0.tar.registry.txt', '123', 'abc');
-    });
-
-    # Mock Mojo::UserAgent to simulate HTTP GET request
-    my $ua_mock = Test::MockModule->new('Mojo::UserAgent');
-    $ua_mock->redefine('get' => sub {
-            my $res = Mojo::Message::Response->new;
-            $res->code(200)->message('OK')->body("some text\npull my-registry.com/my/image:123-abc\nmore text");
-            my $tx = Mojo::Transaction::HTTP->new;
-            $tx->res($res);
-            return $tx;
-    });
-
-    my $uri = get_artifact_uri(%params);
-    is($uri, 'my-registry.com/my/image:123-abc', 'get_artifact_uri returns correct URI');
-
-    # Test failed web request
-    $ua_mock->redefine('get', sub {
-            my $res = Mojo::Message::Response->new;
-            $res->code(404)->message('Not Found');
-            my $tx = Mojo::Transaction::HTTP->new;
-            $tx->res($res);
-            return $tx;
-    });
-    throws_ok { get_artifact_uri(%params) } qr/Cannot get '$params{url}\/.*': Not Found/, 'croaks on failed web request';
-
-    # Test no match
-    $ua_mock->redefine('get', sub {
-            my $res = Mojo::Message::Response->new;
-            $res->code(200)->message('OK')->body('<a href="no-match.txt">no match</a>');
-            my $tx = Mojo::Transaction::HTTP->new;
-            $tx->res($res);
-            return $tx;
-    });
-    throws_ok { get_artifact_uri(%params) } qr/Could not find any URI matching the regex/, 'croaks on no match';
-};
-
 # Test get_sysext function
 subtest '[get_sysext]' => sub {
     my $elemental3 = Test::MockModule->new('elemental3', no_auto => 1);
@@ -199,58 +144,6 @@ subtest '[get_sysext]' => sub {
     ok((any { /mkdir/ } @calls), 'mkdir called');
     ok((any { /unpack-image/ } @calls), 'unpack-image called');
     ok((any { /my-os-image/ } @calls), 'container image passed to elemental3ctl_cmd');
-};
-
-# Test get_values function
-subtest '[get_values]' => sub {
-    my $elemental3 = Test::MockModule->new('elemental3', no_auto => 1);
-
-    my %params = (
-        url => 'https://dist.suse.de/ibs/Devel:/UnifiedCore:/Main:/ToTest',
-        regex => '.*my-manifest-([0-9]*)-(.*)\.aarch64-.*\.tar\.registry\.txt$'
-    );
-
-    # Check with no arguments
-    dies_ok { get_values() } 'Croak if no argument is provided';
-
-    # Mock Mojo::UserAgent to simulate HTTP GET request
-    my $ua_mock = Test::MockModule->new('Mojo::UserAgent');
-    $ua_mock->redefine('get' => sub {
-            my $res = Mojo::Message::Response->new;
-            my $html_body = q{
-                <a href="some-other-file.txt">some-other-file.txt</a>
-                <a href="base-my-manifest-123-abc.aarch64-1.0.tar.registry.txt">base-my-manifest-123-abc.aarch64-1.0.tar.registry.txt</a>
-            };
-            $res->code(200)->message('OK')->body($html_body);
-            my $tx = Mojo::Transaction::HTTP->new;
-            $tx->res($res);
-            return $tx;
-    });
-
-    my ($fn, $version, $build) = get_values(%params);
-    is($fn, 'base-my-manifest-123-abc.aarch64-1.0.tar.registry.txt', 'get_values returns correct filename');
-    is($version, '123', 'get_values returns correct version');
-    is($build, 'abc', 'get_values returns correct build');
-
-    # Test failed web request
-    $ua_mock->redefine('get', sub {
-            my $res = Mojo::Message::Response->new;
-            $res->code(404)->message('Not Found');
-            my $tx = Mojo::Transaction::HTTP->new;
-            $tx->res($res);
-            return $tx;
-    });
-    throws_ok { get_values(%params) } qr/Cannot get '$params{url}\/': Not Found/, 'croaks on failed web request';
-
-    # Test no match
-    $ua_mock->redefine('get', sub {
-            my $res = Mojo::Message::Response->new;
-            $res->code(200)->message('OK')->body('<a href="no-match.txt">no match</a>');
-            my $tx = Mojo::Transaction::HTTP->new;
-            $tx->res($res);
-            return $tx;
-    });
-    throws_ok { get_values(%params) } qr/Could not find any file matching the regex/, 'croaks on no match';
 };
 
 # Test split_image_ref function
