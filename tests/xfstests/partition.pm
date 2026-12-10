@@ -33,7 +33,7 @@ use Kernel::krb5 qw(add_principal);
 use Kernel::utils 'get_kernel_config';
 use List::Util 'sum';
 use rdma;
-use xfstests_utils qw($INST_DIR $TEST_FOLDER $SCRATCH_FOLDER);
+use xfstests_utils qw($INST_DIR $TEST_FOLDER $SCRATCH_FOLDER format_xfstests_dev);
 
 my $CONFIG_FILE = "$INST_DIR/local.config";
 my $NFS_VERSION = get_var('XFSTESTS_NFS_VERSION', '4.1');
@@ -150,14 +150,14 @@ sub setup_xfstests_devices {
         my $effective_fstype = $fstype;
         if ($fstype =~ /overlay|nfs/) {
             my $base_fs = get_var('XFSTESTS_OVERLAY_BASE_FS', 'xfs');
-            format_with_options($test_path, $base_fs);
-            format_with_options($scratch_paths[0], $base_fs);
+            format_xfstests_dev($test_path, $base_fs, config => 1);
+            format_xfstests_dev($scratch_paths[0], $base_fs);
             return @dev_sizes if $mode eq 'loop' && $fstype =~ /nfs/;
             script_run("echo 'export FSTYP=$base_fs' >> $CONFIG_FILE") if $fstype =~ /overlay/;
             $effective_fstype = $base_fs;
         }
         else {
-            format_with_options($test_path, $fstype);
+            format_xfstests_dev($test_path, $fstype, config => 1);
         }
 
         # Create External Log Device (if requested)
@@ -272,52 +272,6 @@ sub post_env_info {
     record_info('Mount', $mount_info);
 }
 
-sub format_with_options {
-    my ($part, $filesystem) = @_;
-    # In case to test different mkfs.xfs options
-    if ($filesystem eq 'xfs' && index(get_required_var('TEST'), 'reflink_1024') != -1) {
-        format_partition($part, $filesystem, options => '-f -m reflink=1,rmapbt=1, -i sparse=1, -b size=1024');
-        script_run("echo 'export XFS_MKFS_OPTIONS=\"-m reflink=1,rmapbt=1, -i sparse=1, -b size=1024\"' >> $CONFIG_FILE");
-    }
-    elsif ($filesystem eq 'xfs' && index(get_required_var('TEST'), 'reflink_normapbt') != -1) {
-        format_partition($part, $filesystem, options => '-f -m reflink=1,rmapbt=0, -i sparse=1');
-        script_run("echo 'export XFS_MKFS_OPTIONS=\"-m reflink=1,rmapbt=0, -i sparse=1\"' >> $CONFIG_FILE");
-    }
-    elsif ($filesystem eq 'xfs' && index(get_required_var('TEST'), 'reflink') != -1) {
-        format_partition($part, $filesystem, options => '-f -m reflink=1,rmapbt=1, -i sparse=1');
-        script_run("echo 'export XFS_MKFS_OPTIONS=\"-m reflink=1,rmapbt=1, -i sparse=1\"' >> $CONFIG_FILE");
-    }
-    elsif ($filesystem eq 'xfs' && index(get_required_var('TEST'), 'nocrc_512') != -1) {
-        format_partition($part, $filesystem, options => '-f -m crc=0,reflink=0,rmapbt=0, -i sparse=0, -b size=512');
-        script_run("echo 'export XFS_MKFS_OPTIONS=\"-m crc=0,reflink=0,rmapbt=0, -i sparse=0, -b size=512\"' >> $CONFIG_FILE");
-    }
-    elsif ($filesystem eq 'xfs' && index(get_required_var('TEST'), 'nocrc') != -1) {
-        format_partition($part, $filesystem, options => '-f -m crc=0,reflink=0,rmapbt=0, -i sparse=0');
-        script_run("echo 'export XFS_MKFS_OPTIONS=\"-m crc=0,reflink=0,rmapbt=0, -i sparse=0\"' >> $CONFIG_FILE");
-    }
-    elsif ($filesystem eq 'xfs' && index(get_required_var('TEST'), 'logdev') != -1) {
-        format_partition($part, 'xfs', options => '-f -m crc=1,reflink=0,rmapbt=0, -i sparse=0 -lsize=100m');
-        script_run("echo 'export XFS_MKFS_OPTIONS=\"-m crc=1,reflink=0,rmapbt=0, -i sparse=0 -lsize=100m\"' >> $CONFIG_FILE");
-    }
-    elsif ($filesystem eq 'xfs' && index(get_required_var('TEST'), 'bigtime') != -1) {
-        format_partition($part, 'xfs', options => '-f -m bigtime=1');
-        script_run("echo 'export XFS_MKFS_OPTIONS=\"-m bigtime=1\"' >> $CONFIG_FILE");
-    }
-    # In case to test different mkfs.btrfs options
-    # $XFSTEST_MKFS_OPTION: options for mkfs.btrfs
-    # Example of 4k block size: -f -s 4k -n 16k
-    elsif ($filesystem eq 'btrfs' && (my $mkfs_option = get_var('XFSTEST_MKFS_OPTION'))) {
-        format_partition($part, 'btrfs', options => "$mkfs_option");
-        script_run("echo 'export BTRFS_MKFS_OPTIONS=\"$mkfs_option\"' >> $CONFIG_FILE");
-    }
-    elsif ($filesystem eq 'ocfs2') {
-        format_partition($part, 'ocfs2', options => '--fs-features=local --fs-feature-level=max-features');
-        script_run("echo 'export MKFS_OPTIONS=\"--fs-features=local --fs-feature-level=max-features\"' >> $CONFIG_FILE");
-    }
-    else {
-        format_partition($part, $filesystem);
-    }
-}
 
 sub install_dependencies_ocfs2 {
     my $scc_product = get_var('VERSION') =~ s/-SP/./r;
