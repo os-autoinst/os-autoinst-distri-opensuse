@@ -409,18 +409,21 @@ sub deploy_kubevirt_manifests {
     my @testing_manifests = map { "$kubevirt_share_prefix/manifests/testing/$_" } qw(rbac-for-testing.yaml disks-images-provider.yaml uploadproxy-nodeport.yaml);
     if (is_sle('>=16.0')) {
         my $release_base = "https://github.com/kubevirt/kubevirt/releases/download/v$kubevirt_ver";
-        assert_script_run("curl -sLO $release_base/kubevirt-operator.yaml");
-        assert_script_run("curl -sLO $release_base/kubevirt-cr.yaml");
+        assert_script_run("curl -fsSLO $release_base/kubevirt-operator.yaml");
+        assert_script_run("curl -fsSLO $release_base/kubevirt-cr.yaml");
         # The versioned tests package ships the testing manifests (bsc#1252126),
         # use the upstream release copies only when the package does not
         my ($kubevirt_minor) = $kubevirt_ver =~ /^(\d+\.\d+)/;
         my $testing_dir = "/usr/share/kube-virt-$kubevirt_minor/manifests/testing";
-        my @testing_files = qw(rbac-for-testing.yaml disks-images-provider.yaml uploadproxy-nodeport.yaml);
-        if (script_run("test -f $testing_dir/rbac-for-testing.yaml") == 0) {
-            @testing_manifests = map { "$testing_dir/$_" } @testing_files;
-        } else {
-            assert_script_run("curl -sLO $release_base/$_") foreach (@testing_files);
-            @testing_manifests = @testing_files;
+        @testing_manifests = ();
+        foreach my $file (qw(rbac-for-testing.yaml disks-images-provider.yaml uploadproxy-nodeport.yaml)) {
+            my $packaged = "$testing_dir/$file";
+            if (script_run("test -f $packaged") == 0) {
+                push @testing_manifests, $packaged;
+            } else {
+                assert_script_run("curl -fsSLO $release_base/$file");
+                push @testing_manifests, $file;
+            }
         }
 
         # Image source rules live in kubevirt_utils::operator_image (incident,
@@ -712,12 +715,12 @@ EOF
     my $reg_tags = script_output("curl $private_reg/v2/alpine-container-disk-demo/tags/list | jq -r '.tags[]' | sort -V");
     die "Container tag $container_tag is not mirrored in the private registry $private_reg, present tags:\n$reg_tags" if ($reg_tags !~ /^\Q$container_tag\E$/m);
 
-    if ($kubevirt_ver ge "0.50.0" and $kubevirt_ver le "1.7.0") {
+    if (package_version_cmp($kubevirt_ver, '0.50.0') >= 0 && package_version_cmp($kubevirt_ver, '1.7.0') <= 0) {
         $additional_reg_tag = "$additional_reg_tag " .
           "-container-prefix=$private_reg -container-tag=$container_tag " .
           "-previous-utility-container-registry=$private_reg " .
           "-previous-utility-container-tag=$utility_container_tag";
-    } elsif ($kubevirt_ver gt "1.7.0") {
+    } elsif (package_version_cmp($kubevirt_ver, '1.7.0') > 0) {
         $additional_reg_tag = "$additional_reg_tag " .
           "-container-prefix=$private_reg -container-tag=$container_tag " .
           "-utility-container-prefix=$private_reg " .
