@@ -2232,7 +2232,7 @@ sub az_storage_blob_lease_acquire(%args) {
         container_name=>'somecontainer',
         storage_account_name=>'storageaccount',
         name=>'filename',
-        timeout => 120
+        timeout => 120 [, failok=>1]
     );
 
 Delete blob file specified by B<storage_account_name>, B<container_name> and B<name>. Returns az cli command exit code.
@@ -2246,6 +2246,8 @@ Delete blob file specified by B<storage_account_name>, B<container_name> and B<n
 =item B<name> Blob file name.
 
 =item B<timeout> az command timeout: default of `wait_serial` https://open.qa/api/testapi/#script_output
+
+=item B<failok> - Ignore error messages and return result. Default: False
 
 =back
 =cut
@@ -2263,7 +2265,7 @@ sub az_storage_blob_delete(%args) {
         "--name $args{name}"
     );
     my $out =
-      az(az_args => $az_cmd, timeout => $args{timeout});
+      az(az_args => $az_cmd, timeout => $args{timeout}, failok => $args{failok});
     return $out->{rc};
 }
 

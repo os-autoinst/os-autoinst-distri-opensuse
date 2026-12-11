@@ -39,6 +39,8 @@ B<The key tasks performed by this module include:>
 
 =item * Collects and destroys orphaned Deployer VM resources
 
+=item * Collects and destroys orphaned tfstate files
+
 =item * Uploads cleanup report in JSON format and shows summary
 
 =item * Sets test result to failed if one or more resources failed to be destroyed
@@ -54,6 +56,8 @@ B<The key tasks performed by this module include:>
 =item * B<SDAF_CLEANUP_DRYRUN> : Collect data but do not destroy any resources
 
 =item * B<SDAF_CLEANUP_RETENTION_SEC> : Retention period in seconds before resource is considered orphaned (Default: 43200)
+
+=item * B<SDAF_CLEANUP_STORAGE_ACCOUNTS> : Comma-separated storage accounts with 'tfstate' container to clean up. Unset or empty: tfstate cleanup is skipped
 
 =item * B<SDAF_NO_CLEANUP_TAG> : Name of the tag which protects resource from cleanup
 
@@ -78,6 +82,15 @@ sub run {
     record_info('Destroy VMs', 'Destroying orphaned Deployer VMs');
     $cleanup_result->get_orphaned_resources();
     $cleanup_result->destroy_orphaned_resources();
+    my @storage_accounts = grep { $_ } map { s/^\s+|\s+$//gr } split(/,/, get_var('SDAF_CLEANUP_STORAGE_ACCOUNTS', ''));
+    if (!@storage_accounts) {
+        record_info('Skip tfstate', '"SDAF_CLEANUP_STORAGE_ACCOUNTS" not defined. tfstate cleanup skipped');
+    }
+    else {
+        record_info('Destroy tfstate', 'Destroying orphaned tfstate files');
+        $cleanup_result->get_orphaned_tfstate_files(storage_accounts => \@storage_accounts);
+        $cleanup_result->destroy_orphaned_tfstate_files();
+    }
     $cleanup_result->export_cleanup_report();
 
     # Report page
@@ -86,8 +99,10 @@ sub run {
       (@{$results->{sap_systems}}, @{$results->{workload_zones}});
     my @vms = map { "$_->{resourceGroup}/$_->{name}: " . ($_->{result} // 'not processed') }
       @{$results->{deployer_vms}};
+    my @tfstate = map { "$_->{storage_account}/$_->{name}: " . ($_->{result} // 'not processed') } @{$results->{tfstate_files}};
     record_info('Destroyed groups', @groups ? join("\n", @groups) : 'No orphaned resource groups found');
     record_info('Destroyed VMs', @vms ? join("\n", @vms) : 'No orphaned Deployer VM resources found');
+    record_info('Destroyed tfstate', @tfstate ? join("\n", @tfstate) : 'No orphaned tfstate files found');
 
     # Summary is updated by 'export_cleanup_report()'
     my $summary = $cleanup_result->{summary};

@@ -26,6 +26,8 @@ our @EXPORT = qw(
   destroy_orphaned_groups
   export_cleanup_report
   destroy_orphaned_resources
+  get_orphaned_tfstate_files
+  destroy_orphaned_tfstate_files
 );
 
 =head2 new
@@ -303,6 +305,96 @@ sub destroy_orphaned_resources ($self) {
             sleep 30 if $attempt < $retries;    # Avoid command spamming
         }
         $_->{result} = $rc ? 'failed' : 'deleted' for @{$resources};
+    }
+}
+
+=head2 get_orphaned_tfstate_files
+
+    my $cleanup_result = sles4sap::sap_deployment_automation_framework::subscription_cleanup->new();
+    $cleanup_result->get_orphaned_tfstate_files(storage_accounts => ['account1', 'account2']);
+
+Finds orphaned SDAF tfstate blobs in the 'tfstate' container of each storage account.
+A blob is orphaned if all conditions are true:
+
+=over
+
+=item * The blob name matches C<< <ENV>-<region_short>-<test_id>-(INFRASTRUCTURE|SID).terraform.tfstate >>.
+Deployer and library state files do not match.
+
+=item * The blob is older than the retention time.
+
+=item * No existing VM has the tag 'deployment_id' equal to the test ID from the blob name.
+
+=back
+
+Orphaned blobs are stored in C<< $self->{results}{tfstate_files} >>.
+Returns nothing useful. Croaks if the argument B<storage_accounts> is not an ARRAY ref.
+
+=over
+
+=item * B<storage_accounts>: Names of the storage accounts to search. ARRAY ref.
+
+=back
+
+=cut
+
+sub get_orphaned_tfstate_files ($self, %args) {
+    croak 'Missing mandatory argument: <storage_accounts>' unless ref($args{storage_accounts}) eq 'ARRAY';
+    my $retention_sec = $self->{openqa}{retention_sec};
+
+    # Get the deployment IDs of all existing VMs in one query
+    my @kql = ('Resources',
+        "where type =~ 'microsoft.compute/virtualmachines'",
+        'where isnotempty(tags.deployment_id)',
+        'project deployment_id=tostring(tags.deployment_id)');
+    my $vm_ids = az_graph_query(statements => \@kql, query => 'data[].deployment_id', timeout => '360')->{output};
+    my %existing_ids = map { $_ => 1 } @{$vm_ids};
+
+    for my $account (@{$args{storage_accounts}}) {
+        my $blobs = az_storage_blob_list(
+            container_name => 'tfstate',
+            storage_account_name => $account,
+            query => '[].{name:name, creationTime:properties.creationTime}',
+            timeout => '120');
+
+        for my $blob (@{$blobs}) {
+            next unless $blob->{name} =~ /^[A-Z]{3}-[A-Z]{4}-([0-9]+)-(?:INFRASTRUCTURE|SID)\.terraform\.tfstate$/;
+            my $test_id = $1;
+            next if $existing_ids{$test_id};
+            next unless _time_test($blob->{creationTime}, $retention_sec);
+            push @{$self->{results}{tfstate_files}}, {
+                name => $blob->{name},
+                storage_account => $account,
+                deployment_id => $test_id,
+                creationTime => $blob->{creationTime},
+                result => undef
+            };
+        }
+    }
+}
+
+=head2 destroy_orphaned_tfstate_files
+
+    my $cleanup_result = sles4sap::sap_deployment_automation_framework::subscription_cleanup->new();
+    $cleanup_result->destroy_orphaned_tfstate_files();
+
+Deletes all tfstate blobs marked as orphaned by C<get_orphaned_tfstate_files()>.
+Sets the result of each blob to 'deleted' or 'failed'. Blobs which already have a result are skipped.
+With OpenQA setting 'SDAF_CLEANUP_DRYRUN' enabled, no blob is deleted.
+
+=cut
+
+sub destroy_orphaned_tfstate_files ($self) {
+    for my $file (@{$self->{results}{tfstate_files}}) {
+        next if $file->{result};
+        my $rc = get_var('SDAF_CLEANUP_DRYRUN') ? 0 :
+          az_storage_blob_delete(
+            container_name => 'tfstate',
+            storage_account_name => $file->{storage_account},
+            name => $file->{name},
+            timeout => '120',
+            failok => 1);
+        $file->{result} = $rc ? 'failed' : 'deleted';
     }
 }
 

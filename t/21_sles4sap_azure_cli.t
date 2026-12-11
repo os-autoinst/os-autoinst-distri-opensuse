@@ -1590,6 +1590,29 @@ subtest '[az_storage_blob_delete]' => sub {
     ok(grep(/--name Frittellino/, @calls), 'Check for argument "--name"');
 };
 
+subtest '[az_storage_blob_delete] failok' => sub {
+    my $azcli = Test::MockModule->new('sles4sap::azure_cli', no_auto => 1);
+    $azcli->noop('assert_script_run');
+    $azcli->redefine(script_run => sub { return 1; });
+    $azcli->redefine(script_output => sub {
+            return 'out.json' if grep /az.json/, $_[0];
+            return '["Arlecchino","Pantalone","blobfilename"]' if grep /out.json/, $_[0]; });
+
+    dies_ok { az_storage_blob_delete(
+            container_name => 'Arlecchino',
+            storage_account_name => 'Pantalone',
+            name => 'Frittellino',
+    ) } 'Die on failure without failok';
+    my $rc;
+    lives_ok { $rc = az_storage_blob_delete(
+            container_name => 'Arlecchino',
+            storage_account_name => 'Pantalone',
+            name => 'Frittellino',
+            failok => 1,
+    ) } 'Do not die with failok';
+    is $rc, 1, 'Return rc with failok';
+};
+
 subtest '[az_storage_blob_list]' => sub {
     my $azcli = Test::MockModule->new('sles4sap::azure_cli', no_auto => 1);
     my @calls;
