@@ -6,6 +6,7 @@
 # - check if cron is enabled
 # - check if cron is active
 # - check cron status
+# - check that cron runs a job
 # Maintainer: Dominik Heidler <dheidler@suse.de>
 
 use Mojo::Base 'consoletest';
@@ -33,6 +34,11 @@ sub run {
     systemctl 'is-enabled cron';
     script_retry 'systemctl is-active cron', retry => 3, delay => 10;
     systemctl 'status cron';
+    # check that cron runs a job
+    my $stamp = '/tmp/cron_test.stamp';
+    assert_script_run "rm -f $stamp; echo '* * * * * root touch $stamp' > /etc/cron.d/openqa_cron_test";
+    script_retry "test -e $stamp", retry => 15, delay => 10, fail_message => 'cron did not run the job';
+    assert_script_run "rm -f /etc/cron.d/openqa_cron_test $stamp";
 }
 
 1;
