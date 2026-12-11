@@ -14,14 +14,15 @@ survives reboots, so a later run in another FIPS mode can diff against it.
   kernel flag can be ignored by a library, and a diff would not show it
 - test_probe_errors: no probe step raised
 - test_expectations_defined: expected.json has a section for this FIPS mode
-- test_pair_names: expected.json names only pairs that the probe records, so
-  that no expectation is silently unused
 - test_pqc_default[pair]: the pair negotiated a PQC group when expected.json
   says so for this FIPS mode; known gaps are xfail, other pairs are recorded.
   A pair without a finished handshake, or without a row, fails. Only a tool
   that is optional and not installed (the row says "skipped") is skipped.
   A probe that fails with an output listed in known_probe_failures is xfail.
-  A known gap that negotiates PQC passes and is listed in known_gaps_fixed.txt
+  In FIPS mode only ML-KEM counts (expectations.py). A known gap holds only
+  for the classical results that it lists: any other result fails.
+  A known gap that negotiates PQC passes and is listed in known_gaps_fixed.txt,
+  and so is a known probe failure that did not occur on its machine
 - test_kernel_algorithms_kept: in FIPS kernel mode, no /proc/crypto algorithm
   is gone unless the kernel reports it disabled due to FIPS
 - test_kernel_disabled_algorithms_listed: in FIPS kernel mode, every algorithm
@@ -33,6 +34,7 @@ survives reboots, so a later run in another FIPS mode can diff against it.
 
 import json
 import os
+import platform
 import re
 import subprocess
 import sys
@@ -44,6 +46,7 @@ STATE_DIR = os.environ.get("CFP_STATE_DIR", "/var/lib/crypto-fingerprint")
 sys.path.insert(0, HERE)
 from collect import fips_mode  # noqa: E402  the one definition of the FIPS mode
 from probe_pqc import PAIRS  # noqa: E402  the one list of the pairs that the probe records
+from expectations import applicable_failures, known_gap, pqc_expected  # noqa: E402
 import validate  # noqa: E402
 from validate import fingerprint_problems  # noqa: E402
 
@@ -157,13 +160,10 @@ def test_expectations_defined():
         pytest.fail(f"expected.json has no expectations for FIPS mode {MODE}", pytrace=False)
 
 
-def test_pair_names():
-    # A misspelt pair in expected.json would never be checked
-    named = set(KNOWN_PROBE_FAILURES)
-    for mode in _expected["modes"].values():
-        named |= set(mode["expect_pqc"]) | set(mode["known_gaps"])
-    if named - set(PAIRS):
-        pytest.fail(f"expected.json names pairs that PAIRS does not list: {sorted(named - set(PAIRS))}", pytrace=False)
+def gap_fixed(text):
+    # Not a failure: the update that fixes the bug must not turn red
+    with open(GAPS_FIXED, "a") as f:
+        f.write(text + "\n")
 
 
 @pytest.mark.parametrize("pair", PAIRS, ids=[slug(p) for p in PAIRS])
@@ -174,30 +174,33 @@ def test_pqc_default(matrix, pair):
         pytest.fail("the matrix has no row for this pair", pytrace=False)
     if r.get("skipped"):
         pytest.skip(r["skipped"])
+    known_failures = applicable_failures(KNOWN_PROBE_FAILURES.get(pair, []), platform.machine())
     if r["negotiated"] is None:
         output = r.get("client_tail", "") + "\n" + r.get("server_tail", "")
-        for known in KNOWN_PROBE_FAILURES.get(pair, []):
+        for known in known_failures:
             if re.search(known["match"], output):
                 pytest.xfail(f"known bug: {known['reason']}")
         pytest.fail(f"probe failed: {r.get('note', '')}\n--- client ---\n{r.get('client_tail', '')[-700:]}"
                     f"\n--- server ---\n{r.get('server_tail', '')[-700:]}", pytrace=False)
+    for known in known_failures:
+        gap_fixed(f"{pair}: the probe works; remove the known probe failure: {known['reason']}")
     print(f"{pair}: {r['negotiated']} (pqc={r['pqc']})")
     if EXPECTED is None:
         pytest.skip(f"no expectations for FIPS mode {MODE}: see test_expectations_defined")
     if pair not in EXPECTED["expect_pqc"]:
         return
-    gaps = EXPECTED["known_gaps"].get(pair, {})
-    ver = version_id()
-    reason = gaps.get("*") or next((why for pfx, why in gaps.items() if ver.startswith(pfx)), None)
-    if r["pqc"]:
-        if reason:
-            # Not a failure: the update that fixes the gap must not turn red
-            with open(GAPS_FIXED, "a") as f:
-                f.write(f"{pair}: negotiated {r['negotiated']}; remove the known gap: {reason}\n")
+    gap = known_gap(EXPECTED["known_gaps"].get(pair, {}), version_id())
+    if pqc_expected(MODE, r):
+        if gap:
+            gap_fixed(f"{pair}: negotiated {r['negotiated']}; remove the known gap: {gap['reason']}")
         return
-    if reason:
-        pytest.xfail(f"{r['negotiated']}: known gap: {reason}")
-    pytest.fail(f"negotiated {r['negotiated']}, expected a post-quantum group (FIPS mode {MODE})", pytrace=False)
+    if gap and r["negotiated"] in gap["negotiated"]:
+        pytest.xfail(f"{r['negotiated']}: known gap: {gap['reason']}")
+    wanted = "an ML-KEM group" if MODE != "off" else "a post-quantum group"
+    if gap:
+        pytest.fail(f"negotiated {r['negotiated']}, the known gap has {gap['negotiated']} ({gap['reason']}): "
+                    f"the bug changed, or this is another one (FIPS mode {MODE})", pytrace=False)
+    pytest.fail(f"negotiated {r['negotiated']}, expected {wanted} (FIPS mode {MODE})", pytrace=False)
 
 
 def test_kernel_algorithms_kept(fingerprint):

@@ -15,6 +15,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import collect  # noqa: E402
 import diff  # noqa: E402
+import expectations  # noqa: E402
 import probe_pqc  # noqa: E402
 import validate  # noqa: E402
 
@@ -584,6 +585,115 @@ def test_wait_for_the_log_of_a_server_that_exited_after_writing_it(tmp_path):
     dead = subprocess.Popen(["true"])
     dead.wait()
     assert probe_pqc.wait_log(str(log), "ACCEPT", timeout=30, proc=dead) is True
+
+
+# ---------------------------------------------------------------- the expectations
+
+def row(negotiated):
+    return {"negotiated": negotiated, "pqc": probe_pqc.is_pqc(negotiated)}
+
+
+@pytest.mark.parametrize("mode, negotiated, expected", [
+    ("off", "X25519MLKEM768", True),
+    ("off", "sntrup761x25519-sha512", True),
+    ("off", "ecdh_x25519", False),
+    ("off", None, False),
+    ("kernel", "SecP256r1MLKEM768", True),
+    ("kernel", "HYBRID-SECP256R1-MLKEM768", True),
+    ("kernel", "mlkem768x25519-sha256", True),
+    # Post-quantum, and not approved: a FIPS mode that falls back to the default order of ssh
+    ("kernel", "sntrup761x25519-sha512", False),
+    ("env", "X25519Kyber768Draft00", False),
+    ("kernel", "ecdh-sha2-nistp256", False),
+    ("env", None, False),
+])
+def test_pqc_expected(mode, negotiated, expected):
+    assert expectations.pqc_expected(mode, row(negotiated)) is expected
+
+
+@pytest.mark.parametrize("version, key", [
+    ("16.0", "16.0"), ("16.0", "16"), ("16.0", "*"), ("20261206", "*"), ("20261206", "20261206"),
+])
+def test_known_gap_matches(version, key):
+    assert expectations.known_gap({key: "gap"}, version) == "gap"
+
+
+@pytest.mark.parametrize("version, key", [("16.0", "1"), ("16.0", "16.01"), ("16.1", "16.0"), ("16", "16.0"), ("16.0", "6.0")])
+def test_known_gap_does_not_match(version, key):
+    # 1 matched 16.0 and 16.1: the version was compared as text
+    assert expectations.known_gap({key: "gap"}, version) is None
+
+
+def test_known_gap_prefers_a_version_to_the_wildcard():
+    gaps = {"*": "any", "16.0": "sixteen"}
+    assert expectations.known_gap(gaps, "16.0") == "sixteen"
+    assert expectations.known_gap(gaps, "16.1") == "any"
+    assert expectations.known_gap({}, "16.0") is None
+
+
+def test_applicable_failures_by_machine():
+    everywhere, s390x = {"match": "a", "reason": "r"}, {"match": "b", "reason": "r", "arch": ["s390x"]}
+    assert expectations.applicable_failures([everywhere, s390x], "s390x") == [everywhere, s390x]
+    assert expectations.applicable_failures([everywhere, s390x], "x86_64") == [everywhere]
+
+
+def expected_doc():
+    return {"modes": {"kernel": {
+        "expect_pqc": ["tls: curl (https) -> openssl s_server", "ssh: openssh ssh -> sshd"],
+        "known_gaps": {"ssh: openssh ssh -> sshd": {"*": {"negotiated": ["ecdh-sha2-nistp256"], "reason": "bsc#1"}}}}},
+        "known_probe_failures": {"ssh: curl sftp (libssh) -> sshd": [
+            {"match": "port", "reason": "bsc#2", "arch": ["s390x"]}]}}
+
+
+def test_expected_json_of_the_repository_is_consistent():
+    with open(os.path.join(HERE, "expected.json"), encoding="utf-8") as f:
+        doc = json.load(f)
+    assert expectations.expected_problems(doc, probe_pqc.PAIRS) == []
+    # The FIPS modes need an expectation for each of the pairs that they can run
+    assert set(doc["modes"]) == {"off", "kernel"}
+    for mode in doc["modes"].values():
+        assert set(mode["expect_pqc"]) <= set(probe_pqc.PAIRS)
+
+
+def test_expected_problems_of_a_good_document():
+    assert expectations.expected_problems(expected_doc(), probe_pqc.PAIRS) == []
+
+
+def mutate(change):
+    doc = expected_doc()
+    change(doc)
+    return expectations.expected_problems(doc, probe_pqc.PAIRS)
+
+
+def gap(doc):
+    return doc["modes"]["kernel"]["known_gaps"]["ssh: openssh ssh -> sshd"]["*"]
+
+
+@pytest.mark.parametrize("change, message", [
+    (lambda d: d["modes"]["kernel"]["expect_pqc"].append("tls: curl (https) -> openssl s_server"), "listed twice"),
+    (lambda d: d["modes"]["kernel"]["expect_pqc"].append("tls: curl -> openssl s_server"), "not a pair of the probe"),
+    (lambda d: d["modes"]["kernel"]["known_gaps"].update({"ssh: nothing -> sshd": {"*": gap(d)}}), "not a pair of the probe"),
+    (lambda d: d["modes"]["kernel"]["expect_pqc"].remove("ssh: openssh ssh -> sshd"), "not in expect_pqc"),
+    (lambda d: d["modes"]["kernel"]["known_gaps"]["ssh: openssh ssh -> sshd"].update({"16.x": gap(d)}), "such as 16.0, or *"),
+    (lambda d: gap(d).update(extra=1), "exactly the keys negotiated and reason"),
+    (lambda d: gap(d).pop("negotiated"), "exactly the keys negotiated and reason"),
+    (lambda d: gap(d).update(negotiated=[]), "list of the classical results"),
+    (lambda d: gap(d).update(negotiated="ecdh-sha2-nistp256"), "list of the classical results"),
+    (lambda d: gap(d).update(negotiated=["mlkem768x25519-sha256"]), "a post-quantum result is not a gap"),
+    (lambda d: gap(d).update(reason=" "), "no reason"),
+    (lambda d: d["known_probe_failures"].update({"ssh: nothing -> sshd": []}), "not a pair of the probe"),
+    (lambda d: d["known_probe_failures"]["ssh: curl sftp (libssh) -> sshd"][0].update(match="("), "not a regular expression"),
+    (lambda d: d["known_probe_failures"]["ssh: curl sftp (libssh) -> sshd"][0].update(arch=["s390"]), "arch is a list of"),
+    (lambda d: d["known_probe_failures"]["ssh: curl sftp (libssh) -> sshd"][0].update(arch=[]), "arch is a list of"),
+    (lambda d: d["known_probe_failures"]["ssh: curl sftp (libssh) -> sshd"][0].pop("reason"), "needs the keys match and reason"),
+    (lambda d: d["modes"].update({"env": {"expect_pqc": []}}), "needs expect_pqc"),
+    (lambda d: d.update(modes={}), "no FIPS mode"),
+], ids=["twice", "unknown-expectation", "unknown-gap-pair", "gap-without-expectation", "bad-version", "extra-key",
+        "no-negotiated", "empty-negotiated", "text-negotiated", "pqc-gap", "no-reason", "unknown-failure-pair",
+        "bad-regex", "bad-arch", "empty-arch", "no-failure-reason", "mode-without-gaps", "no-modes"])
+def test_expected_problems(change, message):
+    problems = mutate(change)
+    assert problems and any(message in p for p in problems), problems
 
 
 # ---------------------------------------------------------------- the shape of a fingerprint

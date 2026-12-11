@@ -1,12 +1,19 @@
 {
  "_comment": [
   "Expected default negotiation per FIPS mode (see README.md).",
-  "expect_pqc: pairs that must negotiate a post-quantum (hybrid) group or KEX.",
+  "expect_pqc: pairs that must negotiate a post-quantum (hybrid) group or KEX. With FIPS off any",
+  "post-quantum group counts. With FIPS on only ML-KEM does: sntrup761 and the Kyber drafts are not approved.",
   "Pairs not listed are only recorded.",
-  "known_gaps: pair -> {VERSION_ID prefix or '*': reason}. A listed gap turns a failure into xfail.",
-  "The security team confirmed that ML-KEM and Ed25519 are approved in FIPS mode on SLE 16,",
-  "so FIPS mode expects the same PQC coverage as non-FIPS mode.",
-  "known_probe_failures: pair -> [{match: regex on the probe output, reason}]; a failed probe whose output matches is xfail, in every FIPS mode."
+  "The security team confirmed that ML-KEM and Ed25519 are approved in FIPS mode on SLE 16. The FIPS lists",
+  "have the pairs of the FIPS-off list, except for Go and the [no system policy] and [-F none] controls:",
+  "Go does not follow the FIPS flag, and the controls run without the crypto-policy, so they only show the upstream default.",
+  "known_gaps: pair -> {VERSION_ID or '*': {negotiated, reason}}. A VERSION_ID matches itself and its minor",
+  "versions (16 matches 16.0), and a version beats '*'. negotiated lists the classical results that the pair has",
+  "with the bug. The pair is xfail only for one of them: any other result fails, so that a new bug does not hide",
+  "behind the old one. A pair that negotiates the expected group is listed in known_gaps_fixed.txt.",
+  "known_probe_failures: pair -> [{match, reason, arch}]; a failed probe whose client or server output matches",
+  "is xfail, in every FIPS mode. arch (platform.machine()) limits the entry to those machines. A probe that works",
+  "where an entry applies is listed in known_gaps_fixed.txt."
  ],
  "modes": {
   "off": {
@@ -30,13 +37,22 @@
    ],
    "known_gaps": {
     "tls: openssl s_client -> stunnel (server mode)": {
-     "16.0": "stunnel 5.74 hard-codes classical curves; 5.76 (16.1) adds X25519MLKEM768"
+     "16.0": {
+      "negotiated": ["ecdh_x25519"],
+      "reason": "stunnel 5.74 hard-codes classical curves; 5.76 (16.1) adds X25519MLKEM768"
+     }
     },
     "tls: stunnel (client mode) -> openssl s_server": {
-     "16.0": "stunnel 5.74 hard-codes classical curves; 5.76 (16.1) adds X25519MLKEM768"
+     "16.0": {
+      "negotiated": ["ecdh_x25519"],
+      "reason": "stunnel 5.74 hard-codes classical curves; 5.76 (16.1) adds X25519MLKEM768"
+     }
     },
     "ssh: curl sftp (libssh) -> sshd": {
-     "*": "libssh 0.11 has no ML-KEM and the crypto-policies libssh back-end maps no PQC KEX"
+     "*": {
+      "negotiated": ["curve25519-sha256"],
+      "reason": "libssh 0.11 has no ML-KEM and the crypto-policies libssh back-end maps no PQC KEX"
+     }
     }
    }
   },
@@ -57,16 +73,28 @@
    ],
    "known_gaps": {
     "tls: openssl s_client -> stunnel (server mode)": {
-     "*": "bsc#1292862: stunnel hard-codes P-256:P-521:P-384 when fips = yes"
+     "*": {
+      "negotiated": ["secp256r1"],
+      "reason": "bsc#1292862: stunnel hard-codes P-256:P-521:P-384 when fips = yes"
+     }
     },
     "tls: stunnel (client mode) -> openssl s_server": {
-     "*": "bsc#1292862: stunnel hard-codes P-256:P-521:P-384 when fips = yes"
+     "*": {
+      "negotiated": ["secp256r1"],
+      "reason": "bsc#1292862: stunnel hard-codes P-256:P-521:P-384 when fips = yes"
+     }
     },
     "ssh: curl sftp (libssh) -> sshd": {
-     "*": "libssh 0.11 has no ML-KEM"
+     "*": {
+      "negotiated": ["ecdh-sha2-nistp256"],
+      "reason": "libssh 0.11 has no ML-KEM"
+     }
     },
     "ssh: openssh ssh -> sshd": {
-     "*": "bsc#1288234: the FIPS policy and ssh -Q kex have no ML-KEM key exchange"
+     "*": {
+      "negotiated": ["ecdh-sha2-nistp256"],
+      "reason": "bsc#1288234: the FIPS policy and ssh -Q kex have no ML-KEM key exchange"
+     }
     }
    }
   }
@@ -75,7 +103,8 @@
   "ssh: curl sftp (libssh) -> sshd": [
    {
     "match": "Could not set remote port",
-    "reason": "bsc#1292913: curl >= 8.20 passes a uint16_t port to libssh, which breaks big-endian (s390x) for ports >= 32768"
+    "reason": "bsc#1292913: curl >= 8.20 passes a uint16_t port to libssh, which breaks big-endian (s390x) for ports >= 32768",
+    "arch": ["s390x"]
    }
   ]
  }

@@ -27,7 +27,7 @@ set -e
 
 source ../lib/helper.sh
 
-TEST_FILES=(crypto_fingerprint_test.py parsers_test.py collect.py validate.py probe_pqc.py diff.py gotls.go expected.json approvals.json fixtures.json)
+TEST_FILES=(crypto_fingerprint_test.py parsers_test.py collect.py validate.py probe_pqc.py expectations.py diff.py gotls.go expected.json approvals.json fixtures.json)
 
 handle_args "$0" "$@"
 

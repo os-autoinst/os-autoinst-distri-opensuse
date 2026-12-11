@@ -10,11 +10,12 @@ instead of needing a hand-maintained list.
 | `probe_pqc.py` | runs loopback handshakes between stacks, writes `pqc_matrix.json` and `.md` |
 | `gotls.go` | helper for the Go `crypto/tls` probes |
 | `validate.py` | `fingerprint_problems()`: checks the shape of a fingerprint, so that a collector that is wrong in the same way in both snapshots does not give an empty diff |
+| `expectations.py` | the rules of `expected.json`: what counts as post-quantum in a FIPS mode, which known gap applies, and a check of the file |
 | `diff.py` | diffs two fingerprints or two matrices, with an approval file |
 | `expected.json` | which pairs must negotiate a post-quantum group, per FIPS mode |
 | `approvals.json` | accepted diff lines |
 | `crypto_fingerprint_test.py` | pytest suite run by `runtest` and by openQA |
-| `parsers_test.py` | unit tests of the parsers with the real command output in `fixtures.json`, and of `validate.py`; `runtest` runs them first |
+| `parsers_test.py` | unit tests of the parsers with the real command output in `fixtures.json`, and of `validate.py`, `expectations.py` and `expected.json`; `runtest` runs them first |
 
 Everything is Python 3 stdlib. A missing tool is recorded as `{"missing": ...}`
 and only skips what needs it. A command that fails is recorded as `{"rc": ...}`
@@ -146,20 +147,39 @@ row for it, so that a pair never goes silent.
   show the upstream default without crypto-policies.
 
 `expected.json` lists, per FIPS mode, the pairs that must negotiate a
-post-quantum group. `known_gaps` maps a pair to `{VERSION_ID prefix or "*":
-reason}` and turns the failure into an xfail. Pairs that are not listed are
-only recorded. A FIPS mode without a section fails `test_expectations_defined`,
-and its pairs are skipped. A known gap whose pair negotiates PQC passes and is
-written to `known_gaps_fixed.txt`, which openQA shows as "Gap fixed": remove
-the gap from `expected.json`. It does not fail, so that the update with the fix
-does not turn red. `test_pair_names` fails on a pair name that the probe does
-not list.
+post-quantum group. With FIPS off any post-quantum group counts. With FIPS on
+only ML-KEM does: sntrup761 and the Kyber drafts are not approved, so a FIPS
+mode that falls back to the default order of ssh does not pass. Pairs that are
+not listed are only recorded. A FIPS mode without a section fails
+`test_expectations_defined`, and its pairs are skipped.
+
+`known_gaps` maps a pair to `{VERSION_ID or "*": {"negotiated": [...],
+"reason": ...}}`. A VERSION_ID matches itself and its minor versions (`16`
+matches `16.0`), and a version beats `*`. `negotiated` lists the classical
+results that the pair has with the bug. The pair is an xfail only for one of
+them. Any other result fails with both values, so that a new bug does not hide
+behind a known one: a FIPS pair that falls from `ecdh-sha2-nistp256` to
+`diffie-hellman-group14-sha256` is a regression, not the old gap. A known gap
+whose pair negotiates the expected group passes and is written to
+`known_gaps_fixed.txt`, which openQA shows as "Gap fixed": remove the gap from
+`expected.json`. It does not fail, so that the update with the fix does not turn
+red. `test_expected_json_of_the_repository_is_consistent` (in `parsers_test.py`)
+fails on a pair name that the probe does not list, on a gap that no
+`expect_pqc` entry uses, on a gap without a classical result, and on a version
+key that is not a VERSION_ID.
 
 A probe that fails (no negotiated group) fails the test, unless the output of
 the client or the server matches a `known_probe_failures` entry
-(`pair: [{match: regex, reason}]`): then it is an xfail. Match on the exact
-error message, so that other failures of the same pair still fail. A skipped
-row is the only one that skips.
+(`pair: [{match: regex, reason, arch}]`): then it is an xfail. Match on the exact
+error message, so that other failures of the same pair still fail. `arch` is a
+list of machine names (`platform.machine()`): the entry is for those machines
+only. When the probe works on a machine where an entry applies, the entry is
+written to `known_gaps_fixed.txt` too. A skipped row is the only one that skips.
+
+The FIPS lists have the pairs of the FIPS-off list, except Go and the controls
+(`[no system policy]`, `[-F none: upstream defaults]`). Go does not follow the
+FIPS flag, and the controls run without the crypto-policy: they only show the
+upstream default.
 
 ## Approvals
 
