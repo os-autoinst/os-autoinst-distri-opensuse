@@ -40,21 +40,8 @@ use version_utils qw(is_opensuse);
 use virt_autotest::utils qw(is_vmware_virtualization is_hyperv_virtualization);
 use serial_terminal qw(select_serial_terminal select_text_console);
 
-my $dhcp_server_set = 0;
-my $dns_server_set = 0;
-my $ftp_server_set = 0;
-my $http_server_set = 0;
-my $iscsi_lio_server_set = 0;
-my $iscsi_tgt_server_set = 0;
-my $mariadb_server_set = 0;
-my $nfs_server_set = 0;
-my $ntp_server_set = 0;
-my $pxe_server_set = 0;
-my $ssh_server_set = 0;
-my $stunnel_server_set = 0;
-my $tftp_server_set = 0;
-my $xdmcp_server_set = 0;
-my $xvnc_server_set = 0;
+
+my @set;
 
 my $disable_firewall = 0;
 
@@ -90,7 +77,7 @@ sub turnoff_gnome_screensaver_and_suspend {
 }
 
 sub setup_pxe_server {
-    return if $pxe_server_set;
+    return if grep { $_ eq 'pxe_server' } @set;
     my $setup_script;
     $setup_script .= "curl -f -v " . autoinst_url . "/data/supportserver/pxe/setup_pxe.sh  > setup_pxe.sh\n";
     my $ckrnl;
@@ -111,33 +98,33 @@ sub setup_pxe_server {
     bmwqemu::log_call(setup_script => $setup_script);
     script_output($setup_script, 300);
 
-    $pxe_server_set = 1;
+    push @set, 'pxe_server';
 }
 
 sub setup_http_server {
-    return if $http_server_set;
+    return if grep { $_ eq 'http_server' } @set;
     record_info 'HTTP server setup';
 
     assert_script_run('curl -f -v ' . autoinst_url . '/data/supportserver/http/apache2  >/etc/sysconfig/apache2');
     systemctl('restart apache2');
 
-    $http_server_set = 1;
+    push @set, 'http_server';
 }
 
 sub setup_ftp_server {
-    return if $ftp_server_set;
+    return if grep { $_ eq 'ftp_server' } @set;
     record_info 'FTP server setup';
 
-    $ftp_server_set = 1;
+    push @set, 'ftp_server';
 }
 
 sub setup_tftp_server {
-    return if $tftp_server_set;
+    return if grep { $_ eq 'tftp_server' } @set;
     record_info 'TFTP server setup';
     systemctl('restart tftp');
 
 
-    $tftp_server_set = 1;
+    push @set, 'tftp_server';
 }
 
 sub setup_networks {
@@ -189,7 +176,7 @@ sub setup_networks {
 }
 
 sub setup_dns_server {
-    return if $dns_server_set;
+    return if grep { $_ eq 'dns_server' } @set;
 
     my $prev_console = current_console();
     select_text_console();
@@ -232,7 +219,7 @@ sub setup_dns_server {
     systemctl('start named');
     record_info('DNS status', script_output('systemctl is-active named'));
 
-    $dns_server_set = 1;
+    push @set, 'dns_server';
 
     select_console($prev_console);
 }
@@ -297,7 +284,7 @@ sub dhcpd_conf_generation {
 
 sub setup_dhcp_server {
     my ($dns, $pxe, $mtu) = @_;
-    return if $dhcp_server_set;
+    return if grep { $_ eq 'dhcp_server' } @set;
 
     my $prev_console = current_console();
     select_text_console();
@@ -324,13 +311,13 @@ sub setup_dhcp_server {
     bmwqemu::log_call(setup_script => $setup_script);
     record_info('DHCP server', script_output($setup_script, 300));
     systemctl('start dhcpd');
-    $dhcp_server_set = 1;
+    push @set, 'dhcp_server';
 
     select_console($prev_console);
 }
 
 sub setup_ssh_server {
-    return if $ssh_server_set;
+    return if grep { $_ eq 'ssh_server' } @set;
 
     my $prev_console = current_console();
     select_text_console();
@@ -339,13 +326,13 @@ sub setup_ssh_server {
     systemctl('restart sshd');
     record_info('SSHD status', script_output('systemctl is-active sshd'));
 
-    $ssh_server_set = 1;
+    push @set, 'ssh_server';
 
     select_console($prev_console);
 }
 
 sub setup_ntp_server {
-    return if $ntp_server_set;
+    return if grep { $_ eq 'ntp_server' } @set;
 
     my $prev_console = current_console();
     select_text_console();
@@ -353,13 +340,13 @@ sub setup_ntp_server {
     firewall_cmd_add('--add-service=ntp');
     assert_script_run('echo \'server pool.ntp.org\' >> /etc/chrony.conf');
     systemctl('restart chronyd');
-    $ntp_server_set = 1;
+    push @set, 'ntp_server';
 
     select_console($prev_console);
 }
 
 sub setup_xvnc_server {
-    return if $xvnc_server_set;
+    return if grep { $_ eq 'xvnc_server' } @set;
     record_info 'XVNC server setup';
 
 
@@ -386,11 +373,11 @@ sub setup_xvnc_server {
     assert_screen 'displaymanager';
     select_console 'root-console';
 
-    $xvnc_server_set = 1;
+    push @set, 'xvnc_server';
 }
 
 sub setup_xdmcp_server {
-    return if $xdmcp_server_set;
+    return if grep { $_ eq 'xdmcp_server' } @set;
     record_info 'XDMCP server setup';
 
     if (check_var('REMOTE_DESKTOP_TYPE', 'xdmcp_xdm')) {
@@ -404,12 +391,12 @@ sub setup_xdmcp_server {
     assert_screen 'displaymanager';
     select_console 'root-console';
 
-    $xdmcp_server_set = 1;
+    push @set, 'xdmcp_server';
 }
 
 sub setup_iscsi_lio_server {
     # Setup of the iSCSI LIO server by 'targercli' from lib/iscsi.pm
-    return if $iscsi_lio_server_set;
+    return if grep { $_ eq 'iscsi_lio_server' } @set;
 
     my $prev_console = current_console();
     select_text_console();
@@ -467,7 +454,7 @@ sub setup_iscsi_lio_server {
     # Print iSCSI Target configuration to the console
     record_info('iSCSI targets', lio_show_target);
 
-    $iscsi_lio_server_set = 1;
+    push @set, 'iscsi_lio_server';
 
     select_console($prev_console);
 }
@@ -475,7 +462,7 @@ sub setup_iscsi_lio_server {
 sub setup_iscsi_tgt_server {
     # Setup of the iSCSI server by 'tgtadm' from lib/iscsi.pm
     # Support multipath iSCSI setup if ISCSI_MULTIPATH is set
-    return if $iscsi_tgt_server_set;
+    return if grep { $_ eq 'iscsi_tgt_server' } @set;
 
     my $prev_console = current_console();
     select_text_console();
@@ -510,13 +497,13 @@ sub setup_iscsi_tgt_server {
     tgt_auth_all(1);
     # Show details about configured iSCSI server
     tgt_show;
-    $iscsi_tgt_server_set = 1;
+    push @set, 'iscsi_tgt_server';
 
     select_console($prev_console);
 }
 
 sub setup_stunnel_server {
-    return if $stunnel_server_set;
+    return if grep { $_ eq 'stunnel_server' } @set;
     record_info 'STUNNEL server setup';
     configure_stunnel(1);
     assert_script_run 'mkdir -p ~/.vnc/';
@@ -528,11 +515,11 @@ sub setup_stunnel_server {
         assert_script_run "grep 'stunnel:.*FIPS mode enabled' /var/log/messages";
     }
     $disable_firewall = 1;
-    $stunnel_server_set = 1;
+    push @set, 'stunnel_server';
 }
 
 sub setup_mariadb_server {
-    return if $mariadb_server_set;
+    return if grep { $_ eq 'mariadb_server' } @set;
     record_info 'MariaDB server setup';
     my $ip = '10.0.2.%';
     my $passwd = 'suse';
@@ -549,11 +536,11 @@ sub setup_mariadb_server {
     wait_still_screen 2;
     systemctl('restart mysql');
     $disable_firewall = 1;
-    $mariadb_server_set = 1;
+    push @set, 'mariadb_server';
 }
 
 sub setup_nfs_server {
-    return if $nfs_server_set;
+    return if grep { $_ eq 'nfs_server' } @set;
     record_info 'NFS server setup';
     my $nfs_mount = "/nfs/shared";
     my $nfs_permissions = "rw,sync,no_root_squash";
@@ -573,7 +560,7 @@ sub setup_nfs_server {
     assert_script_run("echo $nfs_mount 10.0.2.2/24\\($nfs_permissions\\) >> /etc/exports");
     assert_script_run("exportfs -r");
     systemctl("is-active nfs-server -a rpcbind");
-    $nfs_server_set = 1;
+    push @set, 'nfs_server';
 }
 
 sub run {
