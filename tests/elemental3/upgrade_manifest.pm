@@ -9,7 +9,7 @@ use Mojo::Base 'opensusebasetest';
 use testapi;
 use elemental3;
 use serial_terminal qw(select_serial_terminal);
-use utils qw(file_content_replace validate_script_output_retry);
+use utils qw(file_content_replace script_retry);
 
 sub run {
     my ($self) = @_;
@@ -70,24 +70,84 @@ sub run {
     );
     record_info('Upgrade Plan', script_output("cat ${upgrade_file}"));
 
-    # Apply upgrade plan
-    kubectl_cmd(cmd => "apply -f ${upgrade_file}");
+    # Record the versions before the upgrade, to check them after it
+    my $versions_before = get_versions();
+    record_info('Versions before', format_versions($versions_before));
+
+    # Apply upgrade plan. Keep the kubectl output in a file so the error
+    # message is available in the logs when the apply fails
+    my $apply_log = 'upgrade-manifest-apply.log';
+    my $apply_ok = eval { kubectl_cmd(cmd => "apply -f ${upgrade_file} >${apply_log} 2>&1"); 1 };
+    record_info('Upgrade apply', script_output("cat ${apply_log}", proceed_on_failure => 1));
+    die $@ unless $apply_ok;
     record_info('Upgrade Plan status', script_output('kubectl get release upgrade-manifest -o yaml 2>&1'));
 
-    # Wait for upgrade to complete
-    validate_script_output_retry(
-        'kubectl get release upgrade-manifest -o jsonpath={.status.version}',
-        qr/.+/,
-        delay => bmwqemu::scale_timeout(30),
-        retry => 10,
-        fail_message => "Manifest upgrade failed!"
-    );
+    # Force the LCM version, only if LCM_REGISTRY is defined. This is done only
+    # after the LCM upgrade phase: this phase sets the LCM HelmCharts to the
+    # charts and version of the release manifest, so an earlier patch would be
+    # overwritten.
+    # NOTE: LCM_REGISTRY is the full image repository, as in generate_image.pm
+    if (my $lcm_registry = get_var('LCM_REGISTRY')) {
+        # Without LCM_TAG, use the newest chart version and its appVersion as
+        # image tag: Helm does not accept 'latest' as a chart version, and an
+        # empty image tag makes the chart use its appVersion
+        my $lcm_tag = get_var('LCM_TAG', '');
+        my $version = $lcm_tag ? "\"${lcm_tag}\"" : 'null';
+        # Charts are published in a 'charts' tree next to the 'containers' one:
+        #   <prj>/containers/<path>/<name> => <prj>/charts/<path>/charts/<name>
+        my $chart_registry = get_var('LCM_CHART_REGISTRY');
+        unless ($chart_registry) {
+            ($chart_registry = $lcm_registry) =~ s{/containers/(.*)/[^/]+$}{/charts/$1/charts}
+              or die "Cannot find the LCM charts path from '${lcm_registry}', set LCM_CHART_REGISTRY!";
+        }
+
+        # Patch as soon as the LCM upgrade phase is done, to limit what the
+        # release LCM does before the forced one takes over
+        script_retry(
+            q{kubectl get release upgrade-manifest -o jsonpath='{.status.conditions[?(@.type=="LCMUpgraded")].status}' | grep -qx True},
+            delay => 2,
+            retry => int($timeout / 2),
+            fail_message => 'LCM upgrade phase did not complete'
+        );
+        # The CRDs chart has to match the LCM version as well
+        foreach my $chart ('elemental-lifecycle-manager-crds', 'elemental-lifecycle-manager') {
+            my $set = ($chart eq 'elemental-lifecycle-manager')
+              ? ", \"set\": {\"image.repository\": \"${lcm_registry}\", \"image.tag\": \"${lcm_tag}\"}"
+              : '';
+            kubectl_cmd(
+                cmd => "patch helmchart ${chart} -n kube-system --type merge -p "
+                  . "'{\"spec\": {\"chart\": \"oci://${chart_registry}/${chart}\", "
+                  . "\"insecureSkipTLSVerify\": true, \"version\": ${version}${set}}}'"
+            );
+        }
+        record_info('LCM charts patched',
+            "charts: oci://${chart_registry} / image: ${lcm_registry} / version: " . ($lcm_tag || 'newest chart, image tag is its appVersion'));
+    }
 
     # Select SUT for bootloader
     select_console('sut');
 
-    # OS upgrade is done automatically as well as the reboot after upgrade
-    # We just have to wait for the VM to reboot
+    # OS upgrade is done automatically as well as the reboot after upgrade.
+    # Use the reboot as the sign that the upgrade progresses: polling the
+    # Release status on the serial terminal fails when the node goes down.
+    # NOTE: the last kernel lines before the reset ('reboot: Restarting system')
+    #       are not always visible on the serial console, so also accept the
+    #       systemd-shutdown messages.
+    unless (wait_serial(qr/systemd-shutdown\[\d+\]:|reboot: Restarting system/, timeout => $long_timeout)) {
+        # No reboot: the node is still up, so record the LCM state to explain why
+        select_serial_terminal();
+        record_info('Upgrade stuck', script_output(
+                'kubectl get release upgrade-manifest -o yaml 2>&1; '
+                  . 'kubectl get pods -n elemental-system -o wide 2>&1; '
+                  . 'kubectl get events -n elemental-system --sort-by=.lastTimestamp 2>&1 | tail -n 50; '
+                  . 'kubectl logs -n elemental-system deploy/elemental-lifecycle-manager --tail=200 2>&1',
+                proceed_on_failure => 1));
+        die 'Node did not reboot for the OS upgrade';
+    }
+
+    # The release 'status.version' is only set once all the upgrade phases
+    # (OS, K8s and Helm charts) are completed, so the VM has to reboot first
+    # before we can expect the upgrade to be done
     $self->wait_boot(bootloader_time => $long_timeout, textmode => 1, nologin => 1);
 
     # Set default root password
@@ -96,15 +156,120 @@ sub run {
     # No GUI, easier and quicker to use the serial console
     select_serial_terminal();
 
+    # Wait for the upgrade to be fully applied: status.version is only set once
+    # the OS, K8s and Helm chart phases are all done
+    wait_on_cmd(
+        cmd => "test -n \"\$(kubectl get release upgrade-manifest -o jsonpath={.status.version})\"",
+        timeout => $long_timeout
+    );
+
     # Check K8s status
-    wait_k8s_state(regex => 'status.*restarts|[0-9]/[0-9].*running|[0-9]/[0-9].*completed', timeout => $long_timeout);
+    # NOTE: the upgrade job pod that runs when the node reboots for the OS
+    #       upgrade stays in 'Unknown' state, its job retries in a new pod
+    wait_k8s_state(
+        regex => 'status.*restarts|[0-9]/[0-9].*running|[0-9]/[0-9].*completed|^cattle-system\s+apply-\S+\s+[0-9]/[0-9]\s+unknown',
+        timeout => $long_timeout
+    );
 
     # Check upgrade status after reboot
-    my $upgrade_version = wait_script_output(cmd => 'kubectl get release upgrade-manifest -o jsonpath={.status.version}', timeout => $timeout);
+    my $upgrade_version = script_output('kubectl get release upgrade-manifest -o jsonpath={.status.version}');
+    record_info('Upgrade version', "Expected '${version}', got '${upgrade_version}'");
+    die "Upgrade version mismatch: expected '${version}', got '${upgrade_version}'"
+      unless ($upgrade_version eq $version);
+
+    # Check that all the components have been upgraded
+    my $versions_after = get_versions();
+    record_info('Versions after', format_versions($versions_after));
+    check_versions($versions_before, $versions_after);
 
     # Record upgrade status
     record_info('Upgrade done', "Upgrade to version '${upgrade_version}' done successfully!");
     record_info('Upgrade status', script_output('kubectl get release upgrade-manifest -o yaml 2>&1'));
+}
+
+# Get the versions of the components that the upgrade changes
+sub get_versions {
+    my %versions;
+
+    # OS: the snapshot used to boot, the kernel and the Elemental tools
+    $versions{os_snapshot} = script_output(q{grep -o 'snapshots/[0-9]*' /proc/cmdline | cut -d/ -f2});
+    $versions{kernel} = script_output('uname -r');
+    $versions{elemental} = script_output('elemental3ctl version');
+
+    # K8s: the kubelet version of each node, as '<node>=<version>' lines
+    $versions{k8s} = script_output(q{kubectl get nodes -o jsonpath='{range .items[*]}{.metadata.name}={.status.nodeInfo.kubeletVersion}{"\n"}{end}'});
+
+    # LCM: the controller image, and the version of all the Helm charts
+    $versions{lcm} = script_output(q{kubectl get deployment -n elemental-system elemental-lifecycle-manager -o jsonpath='{.spec.template.spec.containers[0].image}'});
+    $versions{charts} = script_output(q{kubectl get helmcharts -A -o custom-columns=NAME:.metadata.name,VERSION:.spec.version --no-headers | sort});
+
+    # Helm: the revision of each release, it changes even if the chart
+    # version does not, so it shows if a chart has been redeployed
+    $versions{helm} = script_output(q{kubectl get secrets -A -l owner=helm -o custom-columns=NAME:.metadata.name --no-headers | sort});
+    # Helm: the chart actually deployed for each Helm managed Deployment, as
+    # the HelmChart version can be empty (newest chart used)
+    $versions{deployed_charts} = script_output(q{kubectl get deployments -A -l app.kubernetes.io/managed-by=Helm -o custom-columns='NAME:.metadata.name,CHART:.metadata.labels.helm\.sh/chart' --no-headers | sort});
+
+    return \%versions;
+}
+
+sub format_versions {
+    my ($versions) = @_;
+    return join("\n", map { "$_:\n$versions->{$_}\n" } sort keys %$versions);
+}
+
+# Get the target version of a system-upgrade-controller plan created by LCM
+sub get_plan_version {
+    my ($prefix) = @_;
+    my $plans = script_output(q{kubectl get plans.upgrade.cattle.io -n cattle-system -o jsonpath='{range .items[*]}{.metadata.name}={.spec.version}{"\n"}{end}'});
+    my ($version) = $plans =~ /^\Q$prefix\E\S*=(\S+)$/m;
+    return $version // '';
+}
+
+sub check_versions {
+    my ($before, $after) = @_;
+    my @errors;
+
+    # OS: the node must boot on the new snapshot created by the OS upgrade.
+    # There is no OS version tag, but the Elemental tools version must change
+    push @errors, "OS: node still boots on snapshot $before->{os_snapshot}"
+      if ($after->{os_snapshot} eq $before->{os_snapshot});
+    push @errors, "OS: Elemental version is still $before->{elemental}"
+      if ($after->{elemental} eq $before->{elemental});
+
+    # K8s: all the nodes must run the target version of the K8s upgrade plan
+    my $k8s_target = get_plan_version('elemental-kubernetes-');
+    if ($k8s_target eq '') {
+        push @errors, 'K8s: no upgrade plan found';
+    } else {
+        foreach my $node (split(/\n/, $after->{k8s})) {
+            my ($name, $version) = split(/=/, $node);
+            push @errors, "K8s: node $name runs $version, expected $k8s_target"
+              unless ($version eq $k8s_target);
+        }
+    }
+
+    # Report the changes of all components, the LCM and Helm charts targets
+    # are only in the release manifest so they are logged but not compared
+    my $report = "OS target: " . get_plan_version('elemental-os-') . "\nK8s target: $k8s_target\n\n";
+    foreach my $key (sort keys %$after) {
+        my ($old, $new) = ($before->{$key}, $after->{$key});
+        if ($old eq $new) {
+            # Show the value only if it fits on one line
+            $report .= ($new =~ /\n/) ? "$key (unchanged)\n" : "$key (unchanged): $new\n";
+        } elsif ($old =~ /\n/ || $new =~ /\n/) {
+            # Multi-line value: only show the removed and added lines
+            my %old_lines = map { $_ => 1 } split(/\n/, $old);
+            my %new_lines = map { $_ => 1 } split(/\n/, $new);
+            $report .= "$key (changed):\n";
+            $report .= "  - $_\n" foreach (grep { !$new_lines{$_} } split(/\n/, $old));
+            $report .= "  + $_\n" foreach (grep { !$old_lines{$_} } split(/\n/, $new));
+        } else {
+            $report .= "$key (changed):\n  before: $old\n  after: $new\n";
+        }
+    }
+    record_info('Versions check', $report . (@errors ? "\nErrors:\n" . join("\n", @errors) : ''), result => (@errors ? 'fail' : 'ok'));
+    die join("\n", 'Upgrade did not update all components:', @errors) if @errors;
 }
 
 sub post_fail_hook {
@@ -112,13 +277,12 @@ sub post_fail_hook {
 
     record_info(__PACKAGE__ . ':' . 'post_fail_hook');
 
-    # Check upgrade status
-    record_info('Post Fail Upgrade', script_output('kubectl get release upgrade-manifest -o yaml 2>&1', proceed_on_failure => 1));
-
-    # Useful to debug K8s starting issues
-    foreach my $svc ('k8s-resource-installer', 'k3s', 'rke2-server') {
-        script_run("journalctl -xeu $svc.service > /tmp/${svc}_journal.log");
-        upload_logs("/tmp/${svc}_journal.log", failok => 1);
+    # Check the upgrade status, the recent events (webhook errors) and the
+    # LCM logs, only if the serial console can be used
+    if (collect_k8s_logs()) {
+        record_info('Post Fail Upgrade', script_output('kubectl get release upgrade-manifest -o yaml 2>&1', proceed_on_failure => 1));
+        record_info('Post Fail Events', script_output('kubectl get events -A --sort-by=.lastTimestamp 2>&1 | tail -n 50', proceed_on_failure => 1));
+        record_info('Post Fail LCM logs', script_output('kubectl logs -n elemental-system deploy/elemental-lifecycle-manager --tail=200 2>&1', proceed_on_failure => 1));
     }
 
     # Execute the common part
