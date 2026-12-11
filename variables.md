@@ -588,4 +588,5 @@ TRENTO_SERVER_HOSTNAME | Base URL used to reach Trento through the ingress
 TRENTO_PHOTOFINISH_VERSION | string | v1.4.2 | Release of photofinish used by the Cypress tests of the RPM tests
 TRENTO_SERVER_HOSTNAME | string | localhost | Hostname used for the ingress and the TLS certificate
 TRENTO_CYPRESS_BROWSER | string | electron | Browser for the Cypress tests: chrome (Chrome for Testing) or electron
+TRENTO_WEB_REPO | string | https://github.com/trento-project/web.git | Git repository of Trento Web that provides the Cypress tests
 TRENTO_WEB_REF | string | main | Git tag or branch of trento-project/web that provides the Cypress tests

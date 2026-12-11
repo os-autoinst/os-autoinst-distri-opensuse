@@ -215,6 +215,7 @@ The test CA is added to the NSS database that the browser uses.
 
 sub trento_rpm_setup_cypress {
     my $web_ref = get_var('TRENTO_WEB_REF', 'main');
+    my $web_repo = get_var('TRENTO_WEB_REPO', 'https://github.com/trento-project/web.git');
     my $photofinish_version = get_var('TRENTO_PHOTOFINISH_VERSION', 'v1.4.2');
     my $web_dir = WEB_DIR;
     my $node_dir = NODE_DIR;
@@ -222,9 +223,9 @@ sub trento_rpm_setup_cypress {
     zypper_call('in git-core xz tar unzip xauth xorg-x11-server-Xvfb mozilla-nss-tools libgtk-3-0 libnotify4 libXss1 libXtst6 libgbm1 libasound2 mozilla-nss libatk-1_0-0 libatk-bridge-2_0-0 libcups2 libxkbcommon0 libdrm2 dejavu-fonts');
 
     assert_script_run(join(' ', 'git clone --depth 1 --filter=blob:none --sparse',
-            "--branch $web_ref https://github.com/trento-project/web.git $web_dir"), timeout => 300);
+            "--branch $web_ref $web_repo $web_dir"), timeout => 300);
     assert_script_run("git -C $web_dir sparse-checkout set --no-cone /assets/ /test/e2e/ /test/fixtures/ /.photofinish.toml /.tool-versions");
-    record_info('Trento web tests', "Tests taken from the ref $web_ref");
+    record_info('Trento web tests', "Tests taken from the ref $web_ref of $web_repo");
 
     my $node_version = script_output(qq{awk '/^nodejs/ {print \$2}' $web_dir/.tool-versions});
     assert_script_run(join(' ', "mkdir -p $node_dir &&",
