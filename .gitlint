@@ -1,4 +1,11 @@
 [general]
+# Cleanup commits are rejected only by a range lint that passes
+# -c general.ignore-fixup-commits=false -c general.ignore-squash-commits=false
+# -c general.ignore-fixup-amend-commits=false (gitlint 0.18+), as the shared CI
+# workflow does. The opt-in commit-msg hook (`.githooks.config`) lints a single
+# message file with this config alone and must keep accepting `git commit
+# --fixup`.
+contrib=contrib-disallow-cleanup-commits
 ignore=body-min-length,body-is-missing
 regex-style-search=True
 
