@@ -143,7 +143,7 @@ sub run {
         instance => $instance,
         tests => $tests,
         results_dir => 'img_proof_results',
-        exclude => get_var("PUBLIC_CLOUD_IMG_PROOF_EXCLUDE", ''),
+        exclude => get_var("PUBLIC_CLOUD_IMG_PROOF_EXCLUDE", 'test_sles_azure_csp_cli,test_sles_ec2_csp_cli,test_sles_gce_csp_cli'),    # bsc#1293403
         beta => get_var("BETA", 0)
     );
 
