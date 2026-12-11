@@ -439,6 +439,153 @@ def test_parse_ssh_kex_uses_the_last_negotiation():
     assert probe_pqc.parse_ssh_kex(text) == (True, "mlkem768x25519-sha256", False)
 
 
+def new_probe():
+    pr = probe_pqc.Probe.__new__(probe_pqc.Probe)  # no certificates: only the bookkeeping is tested
+    pr.results = []
+    return pr
+
+
+NSS_CLIENT = ("tls", "nss tstclnt", "openssl s_server")
+NSS_SERVER = ("tls", "openssl s_client", "nss selfserv")
+
+
+def test_pairs_are_listed_once_and_in_the_steps():
+    assert len(probe_pqc.PAIRS) == len(set(probe_pqc.PAIRS))
+    assert sorted(probe_pqc.STEP_PAIRS) == sorted(s for s in probe_pqc.STEP_ORDER if s != "netns")
+    assert probe_pqc.PAIRS[0] == "ssh: openssh ssh -> sshd"
+    assert "tls: openssl s_client -> stunnel (server mode)" in probe_pqc.PAIRS
+
+
+def test_record_refuses_a_pair_that_is_not_listed():
+    with pytest.raises(ValueError, match="unknown pair"):
+        new_probe().record("tls", "openssl s_client", "stunel (server mode)", "-", "X25519MLKEM768")
+
+
+def test_record_does_not_accept_a_group_without_a_finished_handshake():
+    pr = new_probe()
+    pr.record(*NSS_CLIENT, "s_server -trace", "X25519MLKEM768", note="n", completed=False,
+              client_out="client says", server_out="server says")
+    r = pr.results[0]
+    assert r["negotiated"] is None and r["pqc"] is False and r["detail"] == {"selected": "X25519MLKEM768"}
+    assert r["note"] == "the handshake did not finish after X25519MLKEM768 was selected; n"
+    assert (r["client_tail"], r["server_tail"]) == ("client says", "server says")
+
+
+def test_record_keeps_the_end_of_both_outputs_of_a_failure_only():
+    pr = new_probe()
+    pr.record(*NSS_CLIENT, "-", None, client_out="c" * 2000 + "END", server_out="s" * 2000 + "END")
+    pr.record(*NSS_SERVER, "-", "X25519MLKEM768", client_out="x", server_out="y")
+    pr.skip("go", "no go")
+    failed, good, skipped = pr.results[0], pr.results[1], pr.results[2]
+    assert failed["client_tail"].endswith("END") and len(failed["client_tail"]) == 1500
+    assert failed["server_tail"].endswith("END") and len(failed["server_tail"]) == 1500
+    assert "client_tail" not in good and "server_tail" not in good
+    assert skipped["skipped"] == "no go" and "client_tail" not in skipped
+
+
+def test_skip_and_fail_take_only_the_pairs_without_a_row():
+    pr = new_probe()
+    pr.skip("nss", "tstclnt is missing", client="nss tstclnt")
+    assert pr.open_pairs("nss") == [NSS_SERVER]
+    pr.fail("nss", "database setup failed", client_out="why")
+    assert [(r["client"], r.get("skipped"), r.get("note")) for r in pr.results] == [
+        ("nss tstclnt", "tstclnt is missing", None), ("openssl s_client", None, "database setup failed")]
+    assert pr.open_pairs("nss") == []
+
+
+def test_a_step_without_a_row_for_a_pair_gets_a_failed_row():
+    # A refactor that stops probing a pair, or a tool that is not installed, was a green skip
+    pr = new_probe()
+    pr.record(*NSS_CLIENT, "s_server -trace", "X25519MLKEM768")
+    pr.finish("nss")
+    assert len(pr.results) == 2
+    assert pr.results[1]["negotiated"] is None and "skipped" not in pr.results[1]
+    assert pr.results[1]["note"] == "the nss step recorded no result"
+    pr = new_probe()
+    pr.finish("stunnel", RuntimeError("boom"))
+    assert [r["note"] for r in pr.results] == ["the stunnel step recorded no result: probe error RuntimeError('boom')"] * 2
+
+
+def test_markdown_tells_failures_from_skips_and_results():
+    pr = new_probe()
+    pr.record(*NSS_CLIENT, "s_server -trace", "X25519MLKEM768")
+    pr.record(*NSS_SERVER, "-", None, note="selfserv did not start")
+    pr.skip("go", "go is not installed")
+    rows = probe_pqc.markdown(pr.results, "label").splitlines()[4:]
+    assert rows[0].endswith("| `X25519MLKEM768` | yes |  |")
+    assert rows[1].endswith("| - | **failed** | selfserv did not start |")
+    assert rows[2].endswith("| - | skipped | go is not installed |")
+
+
+def fake_go(tmp_path, monkeypatch, version, build_rc=0):
+    """A `go` in PATH that prints its version, and logs the environment and directory of go build."""
+    bindir = tmp_path / "bin"
+    bindir.mkdir()
+    log = tmp_path / "go.log"
+    go = bindir / "go"
+    go.write_text(f"""#!/bin/sh
+case "$1" in
+  version) echo "go version {version} linux/amd64" ;;
+  mod) echo "go mod $2" >> {log} ;;
+  build) echo "build in $(pwd): GODEBUG=$GODEBUG GOFIPS140=$GOFIPS140 GOTOOLCHAIN=$GOTOOLCHAIN GOWORK=$GOWORK GOFLAGS=$GOFLAGS" >> {log}
+         ls >> {log}
+         echo "build says no" >&2
+         exit {build_rc} ;;
+esac
+""")
+    go.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{bindir}:{os.environ['PATH']}")
+    monkeypatch.setenv("GODEBUG", "tlsmlkem=0")
+    monkeypatch.setenv("GOFIPS140", "latest")
+    return log
+
+
+def test_go_older_than_1_25_is_skipped(tmp_path, monkeypatch):
+    # ConnectionState.CurveID does not exist: the build failed, and both Go pairs with it
+    fake_go(tmp_path, monkeypatch, "go1.24.3")
+    pr = new_probe()
+    pr.tmp = str(tmp_path)
+    pr.go()
+    assert [r["skipped"] for r in pr.results] == ["go version go1.24.3 linux/amd64: ConnectionState.CurveID needs Go 1.25"] * 2
+    assert pr.open_pairs("go") == []
+
+
+def test_go_is_built_in_a_module_of_its_own_without_the_environment_of_the_caller(tmp_path, monkeypatch):
+    log = fake_go(tmp_path, monkeypatch, "go1.26.1", build_rc=1)
+    pr = new_probe()
+    pr.tmp = str(tmp_path)
+    pr.go()
+    lines = log.read_text().splitlines()
+    assert lines[0] == "go mod init"
+    build = lines[1]
+    # Not in the suite directory (a go.mod above it sets the GODEBUG defaults), and no GODEBUG or GOFIPS140
+    assert build.startswith(f"build in {tmp_path}/gotls: GODEBUG= GOFIPS140= GOTOOLCHAIN=local GOWORK=off GOFLAGS=")
+    assert lines[2] == "main.go"
+    assert [(r["client"], r["negotiated"]) for r in pr.results] == [("go crypto/tls", None)] * 2
+    assert "go build failed: go version go1.26.1 linux/amd64" == pr.results[0]["note"]
+    assert "build says no" in pr.results[0]["client_tail"]
+
+
+def test_wait_for_a_dead_server_does_not_run_to_the_timeout(tmp_path):
+    import subprocess
+    import time
+    dead = subprocess.Popen(["true"])
+    dead.wait()
+    start = time.time()
+    assert probe_pqc.wait_log(str(tmp_path / "log"), "ACCEPT", timeout=30, proc=dead) is False
+    assert probe_pqc.wait_port(1, timeout=30, proc=dead) is False
+    assert time.time() - start < 5
+
+
+def test_wait_for_the_log_of_a_server_that_exited_after_writing_it(tmp_path):
+    import subprocess
+    log = tmp_path / "log"
+    log.write_text("ACCEPT\n")
+    dead = subprocess.Popen(["true"])
+    dead.wait()
+    assert probe_pqc.wait_log(str(log), "ACCEPT", timeout=30, proc=dead) is True
+
+
 # ---------------------------------------------------------------- the shape of a fingerprint
 
 def valid_fingerprint(mode):

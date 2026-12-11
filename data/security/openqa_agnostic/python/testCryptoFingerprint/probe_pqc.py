@@ -8,8 +8,9 @@ only when the handshake finished: both sides sent their Finished message
 the one that was selected, and the output of both sides.
 
 On a host it first moves itself into a private user+network namespace (only
-`lo`, unreachable from outside), so servers that bind 0.0.0.0 (gnutls-serv)
-are harmless. Inside a container pass --no-netns.
+`lo`), so a server that binds 0.0.0.0 (gnutls-serv, selfserv) is not reachable
+from outside. Without it, such a server listens on every interface for a few
+seconds. Inside a container pass --no-netns.
 
     python3 -I probe_pqc.py [-o pqc_matrix.json] [--md pqc_matrix.md] [--no-netns]
 """
@@ -19,6 +20,7 @@ import fcntl
 import json
 import os
 import re
+import shlex
 import shutil
 import socket
 import struct
@@ -30,7 +32,7 @@ import time
 HERE = os.path.dirname(os.path.abspath(__file__))
 TIMEOUT = 15
 sys.path.insert(0, HERE)  # -I drops the script directory from sys.path
-from collect import fips_env, fips_mode, ok, read  # noqa: E402
+from collect import fips_env, fips_mode, ok, read, tool  # noqa: E402
 
 
 # ---------------------------------------------------------------- isolation
@@ -66,26 +68,33 @@ def free_port():
     return port
 
 
-def wait_port(port, timeout=TIMEOUT):
+def wait_port(port, timeout=TIMEOUT, proc=None):
+    """Wait until something listens on the port. With the server process: give up when it died."""
     end = time.time() + timeout
     while time.time() < end:
+        dead = proc is not None and proc.poll() is not None
         try:
             socket.create_connection(("127.0.0.1", port), timeout=0.5).close()
             return True
         except OSError:
+            if dead:
+                return False
             time.sleep(0.1)
     return False
 
 
-def wait_log(path, pattern, timeout=TIMEOUT):
+def wait_log(path, pattern, timeout=TIMEOUT, proc=None):
     end = time.time() + timeout
     while time.time() < end:
+        dead = proc is not None and proc.poll() is not None  # read the log after it
         try:
             with open(path, errors="replace") as f:
                 if re.search(pattern, f.read()):
                     return True
         except OSError:
             pass
+        if dead:
+            return False
         time.sleep(0.1)
     return False
 
@@ -128,7 +137,7 @@ def client(cmd, stdin_data="", env=None, timeout=TIMEOUT):
 
 
 def have(*cmds):
-    return all(shutil.which(c) or os.path.exists(c) for c in cmds)
+    return all(tool(c) or os.path.exists(c) for c in cmds)
 
 
 def nss_tool(name):
@@ -243,12 +252,41 @@ def parse_gnutls_cli(text):
 
 # ---------------------------------------------------------------- probes
 
-def trace_detail(t, keys=("key_shares_offered", "supported_groups", "hrr", "initial_key_shares", "tls12")):
+# The pairs that each step records. record() takes only these. A step that
+# leaves one out gets a failed row for it, so that no pair goes silent
+STEP_PAIRS = {
+    "openssl_pair": [("tls", "openssl s_client", "openssl s_server"),
+                     ("tls", "openssl s_client [no system policy]", "openssl s_server")],
+    "curl_client": [("tls", "curl (https)", "openssl s_server")],
+    "python_client": [("tls", "python3 ssl (default context)", "openssl s_server")],
+    "gnutls": [("tls", "gnutls-cli", "gnutls-serv"),
+               ("tls", "gnutls-cli [--priority NORMAL]", "gnutls-serv"),
+               ("tls", "openssl s_client", "gnutls-serv"),
+               ("tls", "gnutls-cli", "openssl s_server")],
+    "nss": [("tls", "nss tstclnt", "openssl s_server"),
+            ("tls", "openssl s_client", "nss selfserv")],
+    "stunnel": [("tls", "openssl s_client", "stunnel (server mode)"),
+                ("tls", "stunnel (client mode)", "openssl s_server")],
+    "go": [("tls", "go crypto/tls", "go crypto/tls"),
+           ("tls", "go crypto/tls", "openssl s_server")],
+    "ssh": [("ssh", "openssh ssh", "sshd"),
+            ("ssh", "openssh ssh [-F none: upstream defaults]", "sshd"),
+            ("ssh", "curl sftp (libssh)", "sshd")],
+}
+# SSH runs before the namespace: see main()
+STEP_ORDER = ["ssh", "netns", "openssl_pair", "curl_client", "python_client", "gnutls", "nss", "stunnel", "go"]
+
+
+def pair_name(proto, client_name, server_name):
+    return f"{proto}: {client_name} -> {server_name}"
+
+
+PAIRS = [pair_name(*pair) for step in STEP_ORDER if step != "netns" for pair in STEP_PAIRS[step]]
+OBSERVED_KEYS = ("key_shares_offered", "supported_groups", "hrr", "initial_key_shares", "tls12")
+
+
+def trace_detail(t, keys=OBSERVED_KEYS):
     return {k: t[k] for k in keys if k in t and (t[k] or k == "hrr")}
-
-
-def join_notes(*notes):
-    return "; ".join(n for n in notes if n) or None
 
 
 class Probe:
@@ -267,24 +305,49 @@ class Probe:
         open(self.noconf, "w").close()
 
     def record(self, proto, client_name, server_name, observer, negotiated, note=None, detail=None,
-               client_out="", server_out="", completed=True):
-        """One row of the matrix. `negotiated` is None when the probe failed. A group or KEX
-        that was selected without a finished handshake is not a result."""
+               client_out="", server_out="", completed=True, skip=None):
+        """One row of the matrix. `negotiated` is None when the pair has no result: a
+        failed probe, or with `skip` (the reason) a tool that this system does not have.
+        A group or KEX that was selected without a finished handshake is not a result."""
+        pair = pair_name(proto, client_name, server_name)
+        if pair not in PAIRS:
+            raise ValueError(f"unknown pair {pair}: add it to STEP_PAIRS")
         if negotiated is not None and not completed:
             note = f"the handshake did not finish after {negotiated} was selected" + (f"; {note}" if note else "")
             detail = dict(detail or {}, selected=negotiated)
             negotiated = None
         r = {"proto": proto, "client": client_name, "server": server_name, "observer": observer,
              "negotiated": negotiated, "pqc": is_pqc(negotiated)}
+        if skip:
+            r["skipped"] = skip
         if note:
             r["note"] = note
         if detail:
             r["detail"] = detail
-        if negotiated is None:
+        if negotiated is None and not skip:
             r["client_tail"] = client_out[-1500:]
             r["server_tail"] = server_out[-1500:]
         self.results.append(r)
-        print(f"  {proto:4} {client_name:38} -> {server_name:32} {negotiated or 'FAILED'}", file=sys.stderr)
+        print(f"  {proto:4} {client_name:38} -> {server_name:32} {negotiated or ('skipped' if skip else 'FAILED')}",
+              file=sys.stderr)
+
+    def open_pairs(self, step, client=None, server=None):
+        """The pairs of the step that have no row yet, optionally of one client or server."""
+        done = {pair_name(r["proto"], r["client"], r["server"]) for r in self.results}
+        return [pair for pair in STEP_PAIRS[step] if pair_name(*pair) not in done
+                and client in (None, pair[1]) and server in (None, pair[2])]
+
+    def skip(self, step, reason, client=None, server=None):
+        """Not measured, because an optional tool is missing."""
+        for proto, c, srv in self.open_pairs(step, client, server):
+            self.record(proto, c, srv, "-", None, skip=reason)
+
+    def fail(self, step, note, client=None, server=None, client_out="", server_out=""):
+        for proto, c, srv in self.open_pairs(step, client, server):
+            self.record(proto, c, srv, "-", None, note=note, client_out=client_out, server_out=server_out)
+
+    def finish(self, step, error=None):
+        self.fail(step, f"the {step} step recorded no result" + (f": probe error {error!r}" if error else ""))
 
     # --- TLS: openssl s_server as observer for arbitrary clients
     def tls_vs_openssl_server(self, client_name, mkcmd, env=None, www=False, note=None):
@@ -293,7 +356,7 @@ class Probe:
                "-naccept", "1", "-trace"] + (["-www"] if www else [])
         srv = Server(cmd, self.tmp, f"s_server_{port}")
         try:
-            if not wait_log(srv.log, r"ACCEPT"):
+            if not wait_log(srv.log, r"ACCEPT", proc=srv.p):
                 return self.record("tls", client_name, "openssl s_server", "server", None,
                                    note="s_server did not start", server_out=srv.output())
             out = client(mkcmd(port), stdin_data="", env=env)
@@ -324,7 +387,7 @@ class Probe:
 
     def curl_client(self):
         if not have("curl"):
-            return self.record("tls", "curl", "openssl s_server", "-", None, note="curl not installed")
+            return self.fail("curl_client", "curl is not installed")
         self.tls_vs_openssl_server("curl (https)",
                                    lambda p: ["curl", "-sk", "--max-time", "5", f"https://127.0.0.1:{p}/"],
                                    www=True)
@@ -338,16 +401,16 @@ class Probe:
 
     def gnutls(self):
         if not have("gnutls-cli", "gnutls-serv"):
-            return self.record("tls", "gnutls-cli", "gnutls-serv", "-", None, note="gnutls tools not installed")
+            return self.skip("gnutls", "gnutls-utils is not installed")
+
         def cli(p, extra=()):
             return ["gnutls-cli", "--insecure", "-p", str(p), *extra, "127.0.0.1"]
         port = free_port()
         srv = Server(["gnutls-serv", "--x509certfile", self.cert, "--x509keyfile", self.key, "-p", str(port)],
                      self.tmp, f"gnutls_serv_{port}")
         try:
-            if not wait_port(port):
-                self.record("tls", "gnutls-cli", "gnutls-serv", "-", None, note="gnutls-serv did not start",
-                            server_out=srv.output())
+            if not wait_port(port, proc=srv.p):
+                self.fail("gnutls", "gnutls-serv did not start", server="gnutls-serv", server_out=srv.output())
             else:
                 out = client(cli(port))
                 self.record("tls", "gnutls-cli", "gnutls-serv", "gnutls-cli", parse_gnutls_cli(out),
@@ -364,8 +427,7 @@ class Probe:
     def nss(self):
         tstclnt, selfserv = nss_tool("tstclnt"), nss_tool("selfserv")
         if not (selfserv or tstclnt) or not have("certutil"):
-            return self.record("tls", "openssl s_client", "nss selfserv", "-", None,
-                               note="mozilla-nss-tools not installed")
+            return self.skip("nss", "mozilla-nss-tools is not installed")
         # The key is created inside the NSS database: a PKCS#12 import needs a
         # PKCS12KDF MAC, which OpenSSL refuses in FIPS mode. A database in FIPS
         # mode also needs a password with several character classes.
@@ -383,46 +445,46 @@ class Probe:
                      "-x", "-t", "CT,,", "-k", "ec", "-q", "nistp256", "-v", "12"]):
             p = subprocess.run(cmd, capture_output=True, text=True)
             if p.returncode != 0:
-                return self.record("tls", "openssl s_client", "nss selfserv", "-", None,
-                                   note=f"NSS database setup failed: {' '.join(cmd[:2])}",
-                                   client_out=p.stdout + p.stderr)
+                return self.fail("nss", f"NSS database setup failed: {' '.join(cmd[:2])}",
+                                 client_out=p.stdout + p.stderr)
         if tstclnt:
             self.tls_vs_openssl_server("nss tstclnt",
                                        lambda p: [tstclnt, "-h", "127.0.0.1", "-p", str(p), "-d", db,
                                                   "-w", password, "-o", "-Q"])
         else:
-            self.record("tls", "nss tstclnt", "openssl s_server", "-", None,
-                        note="tstclnt not shipped by mozilla-nss-tools: NSS client side unmeasured")
-        if selfserv:
-            port = free_port()
-            srv = Server([selfserv, "-p", str(port), "-d", db, "-n", "srv", "-w", password, "-i",
-                          os.path.join(self.tmp, "selfserv.pid")], self.tmp, f"selfserv_{port}")
-            try:
-                if wait_port(port):
-                    self.tls_openssl_client_vs("nss selfserv", port, srv)
-                else:
-                    self.record("tls", "openssl s_client", "nss selfserv", "-", None, note="selfserv did not start",
-                                server_out=srv.output())
-            finally:
-                srv.stop()
+            self.skip("nss", "tstclnt is not shipped by mozilla-nss-tools: the NSS client is not measured",
+                      client="nss tstclnt")
+        if not selfserv:
+            return self.skip("nss", "selfserv is not shipped by mozilla-nss-tools: the NSS server is not measured",
+                             server="nss selfserv")
+        port = free_port()
+        srv = Server([selfserv, "-p", str(port), "-d", db, "-n", "srv", "-w", password, "-i",
+                      os.path.join(self.tmp, "selfserv.pid")], self.tmp, f"selfserv_{port}")
+        try:
+            if wait_port(port, proc=srv.p):
+                self.tls_openssl_client_vs("nss selfserv", port, srv)
+            else:
+                self.fail("nss", "selfserv did not start", server="nss selfserv", server_out=srv.output())
+        finally:
+            srv.stop()
 
     def stunnel(self):
-        if not have("stunnel"):
-            return self.record("tls", "stunnel (client mode)", "openssl s_server", "-", None,
-                               note="stunnel not installed")
+        exe = tool("stunnel")
+        if not exe:
+            return self.skip("stunnel", "stunnel is not installed")
         # server mode: TLS on port, forwards to a dead backend (handshake happens first)
         port, back = free_port(), free_port()
         cfg = os.path.join(self.tmp, "stunnel_srv.conf")
         with open(cfg, "w") as f:
             f.write(f"foreground = yes\npid =\n[s]\naccept = 127.0.0.1:{port}\nconnect = 127.0.0.1:{back}\n"
                     f"cert = {self.cert}\nkey = {self.key}\n")
-        srv = Server(["stunnel", cfg], self.tmp, f"stunnel_srv_{port}")
+        srv = Server([exe, cfg], self.tmp, f"stunnel_srv_{port}")
         try:
-            if wait_port(port):
+            if wait_port(port, proc=srv.p):
                 self.tls_openssl_client_vs("stunnel (server mode)", port, srv)
             else:
-                self.record("tls", "openssl s_client", "stunnel (server mode)", "-", None,
-                            note="stunnel did not start", server_out=srv.output())
+                self.fail("stunnel", "stunnel did not start", server="stunnel (server mode)",
+                          server_out=srv.output())
         finally:
             srv.stop()
 
@@ -433,23 +495,31 @@ class Probe:
             with open(ccfg, "w") as f:
                 f.write(f"foreground = yes\npid =\n[c]\nclient = yes\naccept = 127.0.0.1:{lport}\n"
                         f"connect = 127.0.0.1:{p}\n")
-            script = (f"stunnel {ccfg} & S=$!; for i in $(seq 50); do (echo > /dev/tcp/127.0.0.1/{lport}) "
-                      f"2>/dev/null && break; sleep 0.1; done; sleep 1; kill $S")
+            script = (f"{shlex.quote(exe)} {shlex.quote(ccfg)} & S=$!; for i in $(seq 50); do "
+                      f"(echo > /dev/tcp/127.0.0.1/{lport}) 2>/dev/null && break; sleep 0.1; done; sleep 1; kill $S")
             return ["bash", "-c", script]
         self.tls_vs_openssl_server("stunnel (client mode)", mk)
 
     def go(self):
         if not have("go"):
-            return self.record("tls", "go crypto/tls", "go crypto/tls", "-", None, note="go not installed")
-        src = os.path.join(HERE, "gotls.go")
-        exe = os.path.join(self.tmp, "gotls")
-        env = dict(os.environ, GOTOOLCHAIN="local", GOPROXY="off", GOFLAGS="-mod=mod",
+            return self.skip("go", "go is not installed")
+        # Build in a module of our own: a go.mod above the suite directory would set the GODEBUG
+        # defaults of an older Go, and GODEBUG or GOFIPS140 of the caller would change crypto/tls
+        env = {k: v for k, v in os.environ.items() if k not in ("GODEBUG", "GOFIPS140", "GOEXPERIMENT")}
+        env.update(GOTOOLCHAIN="local", GOPROXY="off", GOWORK="off", GOFLAGS="", CGO_ENABLED="0",
                    GOCACHE=os.path.join(self.tmp, "gocache"), HOME=self.tmp)
-        b = subprocess.run(["go", "build", "-o", exe, src], capture_output=True, text=True, env=env)
-        if b.returncode != 0:
-            return self.record("tls", "go crypto/tls", "go crypto/tls", "-", None, note="go build failed",
-                               client_out=b.stdout + b.stderr)
         ver = subprocess.run(["go", "version"], capture_output=True, text=True, env=env).stdout.strip()
+        m = re.search(r"\bgo(\d+)\.(\d+)", ver)
+        if m and (int(m.group(1)), int(m.group(2))) < GO_MIN:
+            return self.skip("go", f"{ver}: ConnectionState.CurveID needs Go {GO_MIN[0]}.{GO_MIN[1]}")
+        src = os.path.join(self.tmp, "gotls")
+        os.makedirs(src)
+        shutil.copy(os.path.join(HERE, "gotls.go"), os.path.join(src, "main.go"))
+        exe = os.path.join(self.tmp, "gotls_exe")
+        for cmd in (["go", "mod", "init", "gotls"], ["go", "build", "-o", exe, "."]):
+            b = subprocess.run(cmd, capture_output=True, text=True, env=env, cwd=src)
+            if b.returncode != 0:
+                return self.fail("go", f"{' '.join(cmd[:2])} failed: {ver}", client_out=b.stdout + b.stderr)
         out = client([exe, "pair", self.cert, self.key])
         m = re.search(r"curve=(\S+)", out)
         self.record("tls", "go crypto/tls", "go crypto/tls", "go ConnectionState", m.group(1) if m else None,
@@ -458,9 +528,9 @@ class Probe:
 
     # --- SSH: sshd -d as observer for arbitrary clients
     def ssh(self):
-        sshd = shutil.which("sshd") or "/usr/sbin/sshd"
-        if not have("ssh", sshd):
-            return self.record("ssh", "ssh", "sshd", "-", None, note="openssh not installed")
+        sshd = tool("sshd")
+        if not (have("ssh") and sshd):
+            return self.fail("ssh", "openssh-clients or openssh-server is not installed")
         sys_cfg = next((c for c in ("/etc/ssh/ssh_config", "/usr/etc/ssh/ssh_config") if os.path.exists(c)), None)
         # -F keeps ~/.ssh/config out. Without a system config there is no policy
         # include to test, and the pair behaves like the -F none control
@@ -473,9 +543,13 @@ class Probe:
              lambda p: ssh_base + ["-F", "none", "-p", str(p), "127.0.0.1", "true"],
              "control: no client config, so no crypto-policies include"),
         ]
-        if have("curl") and "sftp" in subprocess.run(["curl", "-V"], capture_output=True, text=True).stdout:
+        curl_v = subprocess.run(["curl", "-V"], capture_output=True, text=True).stdout if have("curl") else ""
+        if "sftp" in curl_v:
             clients.append(("curl sftp (libssh)",
                             lambda p: ["curl", "-sSkv", "--max-time", "5", f"sftp://nobody@127.0.0.1:{p}/"], None))
+        else:
+            self.fail("ssh", "curl is not installed or has no sftp support (libcurl-mini4 instead of libcurl4?)",
+                      client="curl sftp (libssh)")
         if sshd_vendor_config_readable():
             cfg_args, src = [], "system sshd_config"
         else:
@@ -492,7 +566,7 @@ class Probe:
             srv = Server([sshd, "-d", "-e", "-p", str(port), "-o", "ListenAddress=127.0.0.1", "-o", "PidFile=none",
                           "-h", self.hostkey] + noauth + cfg_args, self.tmp, f"sshd_{port}")
             try:
-                if not wait_log(srv.log, rf"Server listening on 127\.0\.0\.1 port {port}"):
+                if not wait_log(srv.log, rf"Server listening on 127\.0\.0\.1 port {port}", proc=srv.p):
                     self.record("ssh", name, "sshd", "-", None, note=f"sshd did not start ({src})",
                                 server_out=srv.output())
                     continue
@@ -507,6 +581,14 @@ class Probe:
                               "sshd and ssh have no common key exchange: (no match)" if found and kex is None else None)
             self.record("ssh", name, "sshd", "sshd -d", kex, note=note, client_out=out, server_out=srv.output(),
                         completed=completed)
+
+
+def join_notes(*notes):
+    return "; ".join(n for n in notes if n) or None
+
+
+# crypto/tls reports the group as ConnectionState.CurveID since Go 1.25
+GO_MIN = (1, 25)
 
 
 def sshd_vendor_config_readable():
@@ -533,9 +615,13 @@ def markdown(results, meta):
     lines = [f"# PQC default negotiation: {meta}", "",
              "| proto | client | server | negotiated | PQC | note |", "|---|---|---|---|---|---|"]
     for r in results:
-        pqc = "yes" if r["pqc"] else ("**no**" if r["negotiated"] else "n/a")
-        lines.append(f"| {r['proto']} | {r['client']} | {r['server']} | `{r['negotiated']}` | {pqc} | "
-                     f"{r.get('note', '')} |")
+        if r.get("skipped"):
+            shown, pqc, note = "-", "skipped", r["skipped"]
+        elif r["negotiated"] is None:
+            shown, pqc, note = "-", "**failed**", r.get("note", "")
+        else:
+            shown, pqc, note = f"`{r['negotiated']}`", "yes" if r["pqc"] else "**no**", r.get("note", "")
+        lines.append(f"| {r['proto']} | {r['client']} | {r['server']} | {shown} | {pqc} | {note} |")
     return "\n".join(lines) + "\n"
 
 
@@ -565,17 +651,21 @@ def main():
         # SSH runs before isolation: inside the user namespace root is unmapped, root-owned
         # ssh configs look like nobody's and ssh rejects them. sshd binds 127.0.0.1 only and
         # has every auth method disabled, so nothing can log in.
-        steps = [pr.ssh, "netns", pr.openssl_pair, pr.curl_client, pr.python_client, pr.gnutls, pr.nss,
-                 pr.stunnel, pr.go]
-        for step in steps:
+        for step in STEP_ORDER:
             if step == "netns":
                 if not args.no_netns:
                     enter_private_netns()
                 continue
+            error = None
             try:
-                step()
+                getattr(pr, step)()
             except Exception as e:  # one broken probe must not hide the others
-                pr.record("?", step.__name__, "?", "-", None, note=f"probe error: {e!r}")
+                error = e
+                pr.results.append({"proto": "?", "client": step, "server": "?", "observer": "-", "negotiated": None,
+                                   "pqc": False, "note": f"probe error: {e!r}"})
+            pr.finish(step, error)
+        order = {pair: i for i, pair in enumerate(PAIRS)}
+        pr.results.sort(key=lambda r: order.get(pair_name(r["proto"], r["client"], r["server"]), len(order)))
         doc = {"meta": meta, "results": pr.results}
     env = fips_env()
     meta["fips_env"] = env

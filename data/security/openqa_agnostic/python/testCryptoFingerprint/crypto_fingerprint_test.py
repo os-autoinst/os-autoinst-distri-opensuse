@@ -14,13 +14,13 @@ survives reboots, so a later run in another FIPS mode can diff against it.
   kernel flag can be ignored by a library, and a diff would not show it
 - test_probe_errors: no probe step raised
 - test_expectations_defined: expected.json has a section for this FIPS mode
-- test_pair_names, test_probed_pairs_listed: expected.json, PAIRS and the
-  probe agree on the pair names, so that no expectation is silently unused
+- test_pair_names: expected.json names only pairs that the probe records, so
+  that no expectation is silently unused
 - test_pqc_default[pair]: the pair negotiated a PQC group when expected.json
   says so for this FIPS mode; known gaps are xfail, other pairs are recorded.
-  A pair whose handshake did not finish is a failed probe. A probe that fails
-  with an output (of the client or of the server) listed in known_probe_failures
-  is xfail.
+  A pair without a finished handshake, or without a row, fails. Only a tool
+  that is optional and not installed (the row says "skipped") is skipped.
+  A probe that fails with an output listed in known_probe_failures is xfail.
   A known gap that negotiates PQC passes and is listed in known_gaps_fixed.txt
 - test_kernel_algorithms_kept: in FIPS kernel mode, no /proc/crypto algorithm
   is gone unless the kernel reports it disabled due to FIPS
@@ -43,6 +43,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 STATE_DIR = os.environ.get("CFP_STATE_DIR", "/var/lib/crypto-fingerprint")
 sys.path.insert(0, HERE)
 from collect import fips_mode  # noqa: E402  the one definition of the FIPS mode
+from probe_pqc import PAIRS  # noqa: E402  the one list of the pairs that the probe records
 import validate  # noqa: E402
 from validate import fingerprint_problems  # noqa: E402
 
@@ -63,28 +64,6 @@ with open(os.path.join(HERE, "expected.json")) as _f:
 EXPECTED = _expected["modes"].get(MODE)
 KNOWN_PROBE_FAILURES = _expected.get("known_probe_failures", {})
 GAPS_FIXED = os.path.join(OUT, "known_gaps_fixed.txt")
-
-# Every pair probe_pqc.py can produce: missing tools turn into skips
-PAIRS = [
-    "tls: openssl s_client -> openssl s_server",
-    "tls: openssl s_client [no system policy] -> openssl s_server",
-    "tls: curl (https) -> openssl s_server",
-    "tls: python3 ssl (default context) -> openssl s_server",
-    "tls: gnutls-cli -> gnutls-serv",
-    "tls: gnutls-cli [--priority NORMAL] -> gnutls-serv",
-    "tls: openssl s_client -> gnutls-serv",
-    "tls: gnutls-cli -> openssl s_server",
-    "tls: nss tstclnt -> openssl s_server",
-    "tls: openssl s_client -> nss selfserv",
-    "tls: openssl s_client -> stunnel (server mode)",
-    "tls: stunnel (client mode) -> openssl s_server",
-    "tls: go crypto/tls -> go crypto/tls",
-    "tls: go crypto/tls -> openssl s_server",
-    "ssh: openssh ssh -> sshd",
-    "ssh: openssh ssh [-F none: upstream defaults] -> sshd",
-    "ssh: curl sftp (libssh) -> sshd",
-]
-
 
 def slug(pair):
     return re.sub(r"_+", "_", re.sub(r"[^A-Za-z0-9]+", "_", pair.replace("->", "to"))).strip("_")
@@ -187,27 +166,20 @@ def test_pair_names():
         pytest.fail(f"expected.json names pairs that PAIRS does not list: {sorted(named - set(PAIRS))}", pytrace=False)
 
 
-def test_probed_pairs_listed(matrix):
-    # A pair that PAIRS does not list is never tested
-    unknown = sorted(k for k, r in matrix.items() if not r.get("note", "").startswith("probe error") and k not in PAIRS)
-    if unknown:
-        pytest.fail(f"probe_pqc.py produced pairs that PAIRS does not list: {unknown}", pytrace=False)
-
-
 @pytest.mark.parametrize("pair", PAIRS, ids=[slug(p) for p in PAIRS])
 def test_pqc_default(matrix, pair):
     r = matrix.get(pair)
     if r is None:
-        pytest.skip("pair not probed")
+        # The probe gives every pair a row, also when its step failed
+        pytest.fail("the matrix has no row for this pair", pytrace=False)
+    if r.get("skipped"):
+        pytest.skip(r["skipped"])
     if r["negotiated"] is None:
-        note = r.get("note", "")
-        if "not installed" in note or "not shipped" in note:
-            pytest.skip(note)
         output = r.get("client_tail", "") + "\n" + r.get("server_tail", "")
         for known in KNOWN_PROBE_FAILURES.get(pair, []):
             if re.search(known["match"], output):
                 pytest.xfail(f"known bug: {known['reason']}")
-        pytest.fail(f"probe failed: {note}\n--- client ---\n{r.get('client_tail', '')[-700:]}"
+        pytest.fail(f"probe failed: {r.get('note', '')}\n--- client ---\n{r.get('client_tail', '')[-700:]}"
                     f"\n--- server ---\n{r.get('server_tail', '')[-700:]}", pytrace=False)
     print(f"{pair}: {r['negotiated']} (pqc={r['pqc']})")
     if EXPECTED is None:

@@ -63,11 +63,14 @@ Or the tools directly, also as a normal user:
     python3 -I diff.py old.json new.json --approved approvals.json --scope 16.0-vs-16.1
 
 `probe_pqc.py` moves into a private user and network namespace that only has
-`lo`, so its servers cannot be reached from outside. The SSH probes run before
-that, because ssh rejects root-owned configs that appear as `nobody` inside the
-namespace. Pass `--no-netns` in containers and test VMs. The test suite does:
-an openQA SUT is a disposable VM behind QEMU user networking, so nothing from
-outside reaches its loopback servers anyway.
+`lo`. The SSH probes run before that, because ssh rejects root-owned configs
+that appear as `nobody` inside the namespace; `sshd` listens on 127.0.0.1 only.
+`gnutls-serv` and `selfserv` listen on every address, with a throwaway
+certificate and for a few seconds per probe: inside the namespace nothing can
+connect to them. The test suite passes `--no-netns`. On a disposable VM behind
+QEMU user networking, nothing from outside can connect either. On a bridged VM
+(s390x) another host in the network could connect during those seconds, and
+get a TLS handshake and no data.
 
 ## Fingerprint schema (v1)
 
@@ -119,12 +122,16 @@ changes only for lists where order is the preference (`*_effective`,
 
 ## PQC matrix
 
-`probe_pqc.py` records one result per client/server pair: `proto`, `client`,
-`server`, `observer`, `negotiated`, `pqc`, and for a failure `client_tail` and
-`server_tail` (the end of the output of both sides). A pair has a result
-(`negotiated`) only when the handshake finished: both Finished messages (TLS),
-or SSH2_MSG_NEWKEYS in both directions (SSH). A group that was selected without
-that is a failure; the row keeps it in `detail.selected`.
+`probe_pqc.py` records one row for each client/server pair of `STEP_PAIRS`:
+`proto`, `client`, `server`, `observer`, `negotiated`, `pqc`, and for a failure
+`client_tail` and `server_tail` (the end of the output of both sides). A pair
+has a result (`negotiated`) only when the handshake finished: both Finished
+messages (TLS), or SSH2_MSG_NEWKEYS in both directions (SSH). A group that was
+selected without that is a failure; the row keeps it in `detail.selected`. A
+row with `skipped` is a tool that is optional and not installed (GnuTLS, NSS,
+stunnel, Go, or Go older than 1.25). `record()` refuses a pair that is not in
+`STEP_PAIRS`, and a step that records nothing for one of its pairs gets a failed
+row for it, so that a pair never goes silent.
 
 - **TLS clients** connect to `openssl s_server -trace`. The ServerHello
   key_share is the negotiated group (before TLS 1.3, the curve of the
@@ -145,13 +152,14 @@ only recorded. A FIPS mode without a section fails `test_expectations_defined`,
 and its pairs are skipped. A known gap whose pair negotiates PQC passes and is
 written to `known_gaps_fixed.txt`, which openQA shows as "Gap fixed": remove
 the gap from `expected.json`. It does not fail, so that the update with the fix
-does not turn red. `test_pair_names` fails on a pair name that `PAIRS` does not
-list, and `test_probed_pairs_listed` on a probed pair that it does not list.
+does not turn red. `test_pair_names` fails on a pair name that the probe does
+not list.
 
 A probe that fails (no negotiated group) fails the test, unless the output of
-the client or the server matches a `known_probe_failures` entry (`pair: [{match: regex, reason}]`):
-then it is an xfail. Match on the exact error message, so that other failures
-of the same pair still fail.
+the client or the server matches a `known_probe_failures` entry
+(`pair: [{match: regex, reason}]`): then it is an xfail. Match on the exact
+error message, so that other failures of the same pair still fail. A skipped
+row is the only one that skips.
 
 ## Approvals
 
@@ -223,11 +231,13 @@ outside openQA, such as the 16.0 and 16.1 matrices of two jobs.
 1. Add a method to `Probe` in `probe_pqc.py`. For a TLS client, call
    `self.tls_vs_openssl_server("<client name>", lambda port: [cmd...])`; for a
    TLS server, start it with `Server(...)` and call
-   `self.tls_openssl_client_vs("<server name>", port)`. Anything else calls
-   `self.record(...)` with the negotiated group.
-2. Add the method to `steps` in `main()`, the pair key
-   (`"<proto>: <client> -> <server>"`) to `PAIRS` in
-   `crypto_fingerprint_test.py`, and to `expect_pqc` in `expected.json` if it
-   must be post-quantum.
+   `self.tls_openssl_client_vs("<server name>", port, server)`. Anything else
+   calls `self.record(...)` with the negotiated group, and `completed=False`
+   when the handshake did not finish. An optional tool that is missing calls
+   `self.skip(...)`, anything else `self.fail(...)`. Use `tool()` for a
+   program in `/usr/sbin`: a normal user has no sbin directory in `PATH`.
+2. Add the method to `STEP_ORDER`, and its pairs to `STEP_PAIRS`, in
+   `probe_pqc.py`, and the pair key (`"<proto>: <client> -> <server>"`) to
+   `expect_pqc` in `expected.json` if it must be post-quantum.
 3. If the probe needs a package, install it (optionally) in
    `tests/security/oqa_agnostic/crypto_fingerprint.pm`.
