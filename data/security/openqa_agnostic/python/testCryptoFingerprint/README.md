@@ -167,6 +167,9 @@ The `/proc/crypto` drivers and cryptd instances depend on the CPU, so their
 changes are approved as a whole, in kernel mode only. `test_kernel_algorithms_kept`
 checks the algorithm names instead: one that disappears in kernel mode must be
 listed in `kernel_fips_disabled` (an internal `__name` counts as `name`).
+`test_kernel_disabled_algorithms_listed` checks the other way: every algorithm
+that `/proc/crypto` marks `fips: no` must be in `kernel_fips_disabled`, or the
+list was read from a log that lost lines.
 
 `diff.py` checks the file when it loads it. An unknown key (a misspelt `value`
 would approve every value), a missing `reason`, a `path` that is not a pattern, an

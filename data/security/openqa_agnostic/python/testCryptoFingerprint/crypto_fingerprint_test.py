@@ -22,6 +22,8 @@ survives reboots, so a later run in another FIPS mode can diff against it.
   A known gap that negotiates PQC passes and is listed in known_gaps_fixed.txt
 - test_kernel_algorithms_kept: in FIPS kernel mode, no /proc/crypto algorithm
   is gone unless the kernel reports it disabled due to FIPS
+- test_kernel_disabled_algorithms_listed: in FIPS kernel mode, every algorithm
+  that /proc/crypto marks fips: no is in kernel_fips_disabled
 - test_fips_diff: with FIPS on, diff against the fips_off snapshot and fail
   on changes that approvals.json does not cover
 """
@@ -242,6 +244,15 @@ def test_kernel_algorithms_kept(fingerprint):
     if lost:
         pytest.fail(f"/proc/crypto lost algorithms the kernel does not report as disabled due to FIPS: {lost}",
                     pytrace=False)
+
+
+def test_kernel_disabled_algorithms_listed(fingerprint):
+    if MODE != "kernel":
+        pytest.skip(f"FIPS {MODE} mode does not change the kernel")
+    unreported = validate.unreported_disabled(fingerprint)
+    if unreported:
+        pytest.fail(f"/proc/crypto marks these fips: no, but the kernel log has no 'disabled due to FIPS' for them "
+                    f"(is the log complete?): {unreported}", pytrace=False)
 
 
 def test_fips_diff(fingerprint):

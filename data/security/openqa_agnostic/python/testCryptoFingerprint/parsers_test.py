@@ -760,3 +760,56 @@ def test_diff_crash_is_not_an_unapproved_change(tmp_path):
         assert result.stderr.startswith("diff.py failed: ") and "Traceback" not in result.stderr, result.stderr
         assert result.stdout == ""
     assert run_diff(tmp_path, {}, {}).returncode == 0
+
+
+# ---------------------------------------------------------------- what the approvals approve
+
+def approved(op, path, value, scope="fips_off-vs-fips_kernel"):
+    with open(os.path.join(HERE, "approvals.json"), encoding="utf-8") as f:
+        return bool(diff.approving((op, path, value), json.load(f), scope))
+
+
+@pytest.mark.parametrize("line, is_approved", [
+    # providers: only the two that FIPS mode loads
+    (("+", "openssl.providers.fips", "<section>"), True),
+    (("+", "openssl.providers.base", "<section>"), True),
+    (("+", "openssl.providers.legacy", "<section>"), False),
+    (("-", "openssl.providers.default", "<section>"), False),
+    # the self-test of the SHA-384 DRBGs only
+    (("~", "proc_crypto.stdrng [drbg_pr_sha384].selftest", "passed -> unknown"), True),
+    (("~", "proc_crypto.stdrng [drbg_nopr_hmac_sha384].selftest", "passed -> unknown"), True),
+    (("~", "proc_crypto.stdrng [drbg_pr_sha256].selftest", "passed -> unknown"), False),
+    (("~", "proc_crypto.sha256 [sha256-generic].selftest", "passed -> unknown"), False),
+    (("~", "proc_crypto.stdrng [drbg_pr_sha384].selftest", "passed -> failed"), False),
+    # GnuTLS: RSA key transport of the system priority only, not other RSA entries
+    (("-", "gnutls.system.Key Exchange Algorithms", "RSA"), True),
+    (("-", "gnutls.system.Key Exchange Algorithms", "ECDHE-RSA"), False),
+    (("-", "gnutls.normal.Key Exchange Algorithms", "RSA"), False),
+    (("-", "gnutls.all.Public Key Systems", "RSA"), False),
+    (("-", "gnutls.all.PK-signatures", "SIGN-RSA-SHA256"), False),
+    (("-", "gnutls.system.PK-signatures", "SIGN-RSA-SHA3-224"), True),
+    (("-", "gnutls.system.PK-signatures", "SIGN-RSA-SHA256"), False),
+    (("-", "gnutls.system.Groups", "GROUP-X25519"), True),
+    (("-", "gnutls.normal.Groups", "GROUP-X25519"), False),
+    (("-", "gnutls.system.Groups", "GROUP-SECP256R1"), False),
+    (("-", "gnutls.normal.Ciphers", "CHACHA20-POLY1305"), True),
+    (("-", "gnutls.system.Ciphers", "AES-256-GCM"), False),
+    (("-", "gnutls.system.MACs", "CHACHA20-POLY1305"), False),
+])
+def test_approvals_are_as_narrow_as_the_data(line, is_approved):
+    assert approved(*line) is is_approved
+
+
+# ---------------------------------------------------------------- kernel_fips_disabled and /proc/crypto
+
+def proc_crypto_fp(entries, disabled):
+    return {"proc_crypto": {key: {"fips": fips} for key, fips in entries.items()}, "kernel_fips_disabled": disabled}
+
+
+def test_unreported_disabled():
+    entries = {"md5 [md5-generic]": "no", "__ecb(aes) [cryptd(__ecb-aes-aesni)]": "no", "sha256 [sha256-generic]": "yes",
+               "ecb(aes) [ecb(aes-generic)]": "no"}
+    assert validate.unreported_disabled(proc_crypto_fp(entries, ["md5", "ecb(aes)"])) == []  # __ecb(aes) counts as ecb(aes)
+    assert validate.unreported_disabled(proc_crypto_fp(entries, ["md5"])) == ["ecb(aes)"]
+    # The other direction does not hold: an algorithm can be disabled and have a fips: yes entry
+    assert validate.unreported_disabled(proc_crypto_fp(entries, ["md5", "ecb(aes)", "sha256", "ghash"])) == []

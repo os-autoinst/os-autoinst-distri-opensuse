@@ -249,3 +249,15 @@ def fingerprint_problems(fp, mode):
         if "fips" in stunnel and stunnel["fips"] not in ("yes", "no"):
             bad.append(f"stunnel.fips: {stunnel['fips']!r}")
     return bad
+
+
+def unreported_disabled(fp):
+    """The algorithms that /proc/crypto marks fips: no but that kernel_fips_disabled lacks.
+
+    The kernel logs "disabled due to FIPS" for each algorithm that it does not approve.
+    A list without one of them was read from a log that lost lines. The other direction
+    does not hold: an algorithm can be disabled and still have an internal fips: yes entry.
+    An internal name starts with underscores (__ecb(aes) for ecb(aes))."""
+    disabled = set(fp["kernel_fips_disabled"])
+    not_approved = {key.split(" [", 1)[0].lstrip("_") for key, v in fp["proc_crypto"].items() if v.get("fips") == "no"}
+    return sorted(not_approved - disabled)
