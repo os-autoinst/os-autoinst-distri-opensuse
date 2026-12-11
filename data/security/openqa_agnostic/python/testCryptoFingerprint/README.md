@@ -173,9 +173,19 @@ list was read from a log that lost lines.
 
 `diff.py` checks the file when it loads it. An unknown key (a misspelt `value`
 would approve every value), a missing `reason`, a `path` that is not a pattern, an
-`op` outside `+ - ~ *` and a `ref` that is not like `bsc#1290605` are errors:
+`op` outside `+ - ~ *`, a `ref` that is not like `bsc#1290605`, and a `required`
+approval that is not literal are errors:
 the exit status is 2, and `test_fips_diff` fails with the list of them. Exit
 status 1 means unapproved changes, and 2 any other failure of `diff.py`.
+
+An approval with `"required": true` is the other way round: the change must
+happen. FIPS mode must remove ChaCha20 from OpenSSL and OpenSSH and add the
+`fips` provider, so each of these is a literal `op`, `path` and `value`, with no
+pattern characters. If the diff has no such line, `diff.py` prints
+`! missing required change: ...`, the exit status is 1, and `test_fips_diff`
+fails. This catches a FIPS mode that did not turn on, which an approval list
+alone would pass: a diff with no changes has no unapproved changes. A required
+approval is checked only when `--scope` is given and matches.
 
 An approved line is no longer reported; `--all` shows it with the reason, and
 the test uploads that output as `fips_diff.txt`. Known bugs and open questions

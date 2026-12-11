@@ -699,7 +699,13 @@ GOOD_APPROVAL = {"scope": "fips_off-vs-fips_*", "path": "a.b", "op": "-", "value
 
 @pytest.mark.parametrize("change, problem", [
     (lambda a: a.update(valeu="x"), "unknown key(s) ['valeu']"),
-    (lambda a: a.update(required=True), "unknown key(s) ['required']"),
+    (lambda a: a.update(required=False), "required must be true, or left out"),
+    (lambda a: a.update(required="yes"), "required must be true, or left out"),
+    (lambda a: a.update(required=True, op="*"), "a required change needs an op"),
+    (lambda a: a.update(required=True, value="x*"), "a required change needs an op"),
+    (lambda a: a.update(required=True, path="a.[b]"), "a required change needs an op"),
+    (lambda a: a.update(required=True, value=["x"]), "a required change needs an op"),
+    (lambda a: (a.pop("value"), a.update(required=True)), "a required change needs an op"),
     (lambda a: a.pop("reason"), "no reason"),
     (lambda a: a.update(reason="  "), "no reason"),
     (lambda a: a.pop("path"), "no path"),
@@ -711,7 +717,8 @@ GOOD_APPROVAL = {"scope": "fips_off-vs-fips_*", "path": "a.b", "op": "-", "value
     (lambda a: a.update(op="add"), "op 'add' must be one of"),
     (lambda a: a.update(ref="bsc1290605"), "ref 'bsc1290605' must look like"),
     (lambda a: a.update(ref=1290605), "must look like"),
-], ids=["misspelt-key", "unknown-key", "no-reason", "blank-reason", "no-path", "empty-path-list", "path-list-not-text",
+], ids=["misspelt-key", "required-false", "required-text", "required-any-op", "required-glob-value",
+        "required-glob-path", "required-list", "required-no-value", "no-reason", "blank-reason", "no-path", "empty-path-list", "path-list-not-text",
         "empty-value", "null-value", "scope-not-text", "bad-op", "bad-ref", "ref-not-text"])
 def test_approval_problems(change, problem):
     assert diff.approval_problems([dict(GOOD_APPROVAL)]) == []
@@ -813,3 +820,51 @@ def test_unreported_disabled():
     assert validate.unreported_disabled(proc_crypto_fp(entries, ["md5"])) == ["ecb(aes)"]
     # The other direction does not hold: an algorithm can be disabled and have a fips: yes entry
     assert validate.unreported_disabled(proc_crypto_fp(entries, ["md5", "ecb(aes)", "sha256", "ghash"])) == []
+
+
+REQUIRED = {"scope": "fips_off-vs-fips_*", "path": "a.b", "op": "-", "value": "y", "reason": "must go", "required": True}
+
+
+def test_required_approval_is_valid_and_satisfied(tmp_path):
+    assert diff.approval_problems([REQUIRED]) == []
+    old, new = {"a": {"b": ["x", "y"]}}, {"a": {"b": ["x"]}}
+    result = run_diff(tmp_path, old, new, [REQUIRED])
+    assert result.returncode == 0 and result.stdout == ""
+    assert "0 required missing" in result.stderr
+
+
+def test_required_change_that_does_not_happen_fails(tmp_path):
+    same = {"a": {"b": ["x", "y"]}}
+    result = run_diff(tmp_path, same, same, [REQUIRED])
+    assert result.returncode == 1
+    assert result.stdout == "! missing required change: - a.b: y (must go)\n"
+    assert "1 required missing" in result.stderr
+    # another change on the same list does not do: the line must be the required one
+    result = run_diff(tmp_path, {"a": {"b": ["x", "y", "z"]}}, {"a": {"b": ["x", "y"]}}, [REQUIRED])
+    assert result.returncode == 1 and "! missing required change: - a.b: y" in result.stdout
+
+
+def test_required_change_applies_only_in_its_scope(tmp_path):
+    same = {"a": {"b": ["x", "y"]}}
+    other = {**REQUIRED, "scope": "16.0-vs-16.1"}  # run_diff uses the scope fips_off-vs-fips_kernel
+    assert run_diff(tmp_path, same, same, [other]).returncode == 0
+
+
+def test_required_change_is_not_asked_without_a_scope(tmp_path):
+    import subprocess
+    same = tmp_path / "same.json"
+    same.write_text('{"a": {"b": ["x", "y"]}}')
+    approvals = tmp_path / "approvals.json"
+    approvals.write_text(json.dumps([REQUIRED]))
+    cmd = [sys.executable, "-I", os.path.join(HERE, "diff.py"), str(same), str(same), "--approved", str(approvals)]
+    assert subprocess.run(cmd, capture_output=True, text=True).returncode == 0  # a diff of 16.0 and 16.1, for instance
+
+
+def test_required_changes_of_the_repository():
+    with open(os.path.join(HERE, "approvals.json"), encoding="utf-8") as f:
+        required = [a for a in json.load(f) if a.get("required")]
+    # Every FIPS mode must change OpenSSL, and OpenSSH. The kernel one is only for the kernel
+    assert {a["path"] for a in required if a["scope"] == "fips_off-vs-fips_*"} == {
+        "openssl.providers.fips", "openssl.algorithms.cipher", "openssl.ciphers.tls13", "openssh.supported.cipher"}
+    assert [a["path"] for a in required if a["scope"] == "fips_off-vs-fips_kernel"] == ["kernel_fips_disabled"]
+    assert all(approved(a["op"], a["path"], a["value"], a["scope"].replace("*", "kernel")) for a in required)

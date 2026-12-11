@@ -25,7 +25,8 @@ survives reboots, so a later run in another FIPS mode can diff against it.
 - test_kernel_disabled_algorithms_listed: in FIPS kernel mode, every algorithm
   that /proc/crypto marks fips: no is in kernel_fips_disabled
 - test_fips_diff: with FIPS on, diff against the fips_off snapshot and fail
-  on changes that approvals.json does not cover
+  on changes that approvals.json does not cover, and on a change that it
+  requires and the diff does not have
 """
 
 import json
@@ -267,7 +268,9 @@ def test_fips_diff(fingerprint):
     if p.returncode not in (0, 1):
         pytest.fail(f"diff.py failed (exit status {p.returncode}):\n{p.stderr.strip()}", pytrace=False)
     print(p.stderr.strip())
-    # "!" lines are notes, such as a known-bug approval that matched nothing
-    lines = [line for line in p.stdout.splitlines() if "  [approved: " not in line and not line.startswith("! ")]
+    # Other "!" lines are notes, such as a known-bug approval that matched nothing
+    lines = [line for line in p.stdout.splitlines() if "  [approved: " not in line
+             and (not line.startswith("! ") or line.startswith("! missing required change"))]
     if p.returncode:
-        pytest.fail(f"{len(lines)} unapproved change(s) FIPS off -> {MODE}:\n" + "\n".join(lines[:60]), pytrace=False)
+        pytest.fail(f"{len(lines)} unapproved or missing change(s) FIPS off -> {MODE}:\n" + "\n".join(lines[:60]),
+                    pytrace=False)

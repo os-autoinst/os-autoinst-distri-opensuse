@@ -17,6 +17,11 @@ Semantics:
   * An approval with a ref (a known bug or an open question) that matches no
     line in its scope is printed as "! unused approval [ref]: ...": the bug
     may be fixed. It does not change the exit status.
+  * An approval with "required": true says that this change must happen in its
+    scope: a FIPS mode that changes nothing in a stack is a failure too. Its op,
+    path and value are literal, one line per approval. When the diff has no such
+    line it is printed as "! missing required change: ..." and the exit status
+    is 1. Without --scope no change is required.
   * A PQC matrix from probe_pqc.py diffs pair by pair (pqc.pairs.<pair>), for
     comparisons outside openQA such as 16.0 vs 16.1.
 
@@ -104,8 +109,9 @@ def load(path):
     return pqc_to_tree(doc) if "results" in doc else doc
 
 
-APPROVAL_KEYS = {"scope", "path", "op", "value", "reason", "ref"}
+APPROVAL_KEYS = {"scope", "path", "op", "value", "reason", "ref", "required"}
 REF = re.compile(r"[A-Za-z]+#\d+")
+GLOB = re.compile(r"[*?\[]")
 
 
 def approval_problems(approvals):
@@ -133,6 +139,14 @@ def approval_problems(approvals):
             bad.append(f"{where}: no reason")
         if "ref" in a and not (isinstance(a["ref"], str) and REF.fullmatch(a["ref"])):
             bad.append(f"{where}: ref {a['ref']!r} must look like bsc#1234567 or poo#123456")
+        if "required" in a and a["required"] is not True:
+            bad.append(f"{where}: required must be true, or left out")
+        if a.get("required") is True:
+            # One line per approval: a pattern could be met by a line other than the one that matters
+            literal = [a.get(k) for k in ("path", "value")]
+            if a.get("op") not in ("+", "-", "~") or "value" not in a or not all(
+                    isinstance(x, str) and not GLOB.search(x) for x in literal):
+                bad.append(f"{where}: a required change needs an op (+ - ~), and a path and value without * ? [")
     return bad
 
 
@@ -183,12 +197,17 @@ def main():
         tag = f"  [approved: {a.get('reason', '')} {a.get('ref', '')}]" if a else ""
         unapproved += 0 if a else 1
         print(f"{line[0]} {line[1]}: {line[2]}{tag}")
+    missing = 0
     for a in approvals:
-        if "ref" in a and id(a) not in used and matches(args.scope, a.get("scope", "*")):
+        in_scope = matches(args.scope, a.get("scope", "*"))
+        if a.get("required") and in_scope and id(a) not in used:
+            missing += 1
+            print(f"! missing required change: {a['op']} {a['path']}: {a['value']} ({a['reason']})")
+        elif "ref" in a and id(a) not in used and in_scope:
             print(f"! unused approval [{a['ref']}]: {a.get('op', '*')} {patterns(a['path'])}: "
                   f"{patterns(a.get('value', '*'))} ({a.get('reason', '')})")
-    print(f"# {len(lines)} change(s), {unapproved} unapproved", file=sys.stderr)
-    return 1 if unapproved else 0
+    print(f"# {len(lines)} change(s), {unapproved} unapproved, {missing} required missing", file=sys.stderr)
+    return 1 if unapproved or missing else 0
 
 
 if __name__ == "__main__":

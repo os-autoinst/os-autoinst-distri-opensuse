@@ -119,5 +119,16 @@
  {"scope": "fips_off-vs-fips_*", "path": "stunnel.curves", "op": "-", "value": "X25519*",
   "reason": "known bug: stunnel hard-codes classical curves when fips = yes, and drops X25519MLKEM768", "ref": "bsc#1292862"},
  {"scope": "fips_off-vs-fips_*", "path": "stunnel.curves", "op": "+", "value": "P-256:P-521:P-384",
-  "reason": "known bug: stunnel hard-codes classical curves when fips = yes", "ref": "bsc#1292862"}
+  "reason": "known bug: stunnel hard-codes classical curves when fips = yes", "ref": "bsc#1292862"},
+
+ {"scope": "fips_off-vs-fips_*", "path": "openssl.providers.fips", "op": "+", "value": "<section>", "required": true,
+  "reason": "FIPS mode loads the OpenSSL FIPS provider"},
+ {"scope": "fips_off-vs-fips_*", "path": "openssl.algorithms.cipher", "op": "-", "value": "ChaCha20-Poly1305", "required": true,
+  "reason": "OpenSSL lists no ChaCha20-Poly1305 once FIPS mode sets the default properties to fips=yes"},
+ {"scope": "fips_off-vs-fips_*", "path": "openssl.ciphers.tls13", "op": "-", "value": "TLS_CHACHA20_POLY1305_SHA256", "required": true,
+  "reason": "OpenSSL offers no ChaCha20-Poly1305 TLS suite in FIPS mode"},
+ {"scope": "fips_off-vs-fips_*", "path": "openssh.supported.cipher", "op": "-", "value": "chacha20-poly1305@openssh.com", "required": true,
+  "reason": "OpenSSH in FIPS mode has no ChaCha20-Poly1305"},
+ {"scope": "fips_off-vs-fips_kernel", "path": "kernel_fips_disabled", "op": "+", "value": "md5", "required": true,
+  "reason": "the FIPS kernel disables MD5"}
 ]
