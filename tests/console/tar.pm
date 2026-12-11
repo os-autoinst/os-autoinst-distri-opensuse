@@ -23,7 +23,7 @@ sub verify_extraction {
         fail_message => "Binary integrity failure: Extracted files do not match originals for $archive_path");
 
     # Compare file permissions, ownership, and modification times
-    my $orig_meta = script_output("find tar_test -type f -exec stat -c '%n %a %U %G %Y' {} + | sort");
+    my $orig_meta = script_output("cd /tmp/tar_test_working && find tar_test -type f -exec stat -c '%n %a %U %G %Y' {} + | sort");
     my $dest_meta = script_output("cd $extract_dir && find tar_test -type f -exec stat -c '%n %a %U %G %Y' {} + | sort");
 
     if ($orig_meta ne $dest_meta) {
