@@ -27,6 +27,9 @@ sub post_fail_hook {
     select_serial_terminal;
     script_run('journalctl --no-pager -u "trento-*" -u nginx -n 300 > /tmp/trento-journal.log 2>&1');
     upload_logs('/tmp/trento-journal.log', failok => 1);
+    # Show if the heartbeats sent by the Cypress tests reach Trento Web, and their status codes
+    script_run('grep -h heartbeat /var/log/nginx/*.log > /tmp/nginx-heartbeat.log 2>&1; ls -l /var/log/nginx >> /tmp/nginx-heartbeat.log 2>&1');
+    upload_logs('/tmp/nginx-heartbeat.log', failok => 1);
     $self->SUPER::post_fail_hook;
 }
 
