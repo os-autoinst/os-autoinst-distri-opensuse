@@ -26,7 +26,8 @@ from collect import CLIENT_KEYS, GNUTLS_SECTIONS, OPENSSL_CATEGORIES, POSTFIX_PA
 FAILURE_KEYS = {"missing", "rc", "cmd", "stderr", "timeout", "error"}
 # Where {"missing": ...} is acceptable: the tool is not installed, and only what needs it is skipped
 OPTIONAL = {("gnutls",), ("gnupg",), ("crypto_policies",), ("postfix",), ("stunnel",),
-            ("openssh", "server_effective")}
+            ("openssh", "server_effective"), ("meta", "fips", "libraries", "gnutls"),
+            ("meta", "fips", "libraries", "libgcrypt"), ("meta", "fips", "libraries", "nss")}
 REQUIRED = {
     "meta": ("schema", "os", "kernel", "arch", "fips", "packages"),
     "openssl": ("version", "providers", "algorithms", "algorithms_by_provider", "tls_signature_algorithms",
@@ -39,6 +40,8 @@ REQUIRED = {
     "postfix": ("defaults", "effective"),
     "stunnel": ("curves", "ciphers"),
 }
+# The libraries that collect_fips_libraries asks for their FIPS mode
+FIPS_LIBRARIES = ("openssl", "gnutls", "libgcrypt", "nss")
 # The sections of the gnutls-cli lists that every GnuTLS version prints
 GNUTLS_CORE = {"Protocols", "Ciphers", "MACs", "Key Exchange Algorithms", "Groups", "PK-signatures"}
 # The type descriptions that "openssl list -providers -verbose" prints under the parameter names
@@ -114,6 +117,12 @@ def fingerprint_problems(fp, mode):
             bad.append(f"meta.fips.mode: {fips.get('mode')!r}, the system is in FIPS mode {mode!r}")
         if (fips.get("kernel_fips_enabled") == "1") != (mode == "kernel"):
             bad.append(f"meta.fips.kernel_fips_enabled: {fips.get('kernel_fips_enabled')!r} in FIPS mode {mode!r}")
+        if obj("meta.fips.libraries", fips.get("libraries"), FIPS_LIBRARIES):
+            for name, state in fips["libraries"].items():
+                if not isinstance(state, bool) and not is_failure(state):
+                    bad.append(f"meta.fips.libraries.{name}: {state!r}, expected true or false")
+        elif "libraries" not in fips:
+            bad.append("meta.fips: no libraries")
         packages = meta.get("packages")
         if packages is not None and not is_failure(packages):
             if not isinstance(packages, dict) or not packages or not all(

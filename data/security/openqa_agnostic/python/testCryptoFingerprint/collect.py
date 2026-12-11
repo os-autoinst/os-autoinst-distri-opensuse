@@ -109,6 +109,80 @@ def fips_mode(environ=None):
 
 # ---------------------------------------------------------------- meta
 
+GNUTLS_FIPS = re.compile(r"library is (NOT )?in FIPS140-\d mode")
+# Python in a child process: libgcrypt in FIPS mode runs self-tests at start, and the
+# library calls abort() when one fails. GCRYCTL_FIPS_MODE_P (55) returns an error
+# code as the true value
+LIBGCRYPT_FIPS = """
+import ctypes
+try:
+    lib = ctypes.CDLL("libgcrypt.so.20")
+except OSError:
+    print("missing")
+else:
+    lib.gcry_check_version.restype = ctypes.c_char_p
+    lib.gcry_check_version(None)
+    lib.gcry_control.restype = ctypes.c_uint
+    print("fips" if lib.gcry_control(55, 0) else "off")
+"""
+
+
+def message(res):
+    """The text of a command that tells its answer with the exit status too, or None."""
+    if ok(res):
+        return res
+    return res.get("stderr") if isinstance(res, dict) and "rc" in res else None
+
+
+def openssl_in_fips():
+    # No tool of OpenSSL 3 says whether the default properties are fips=yes. With them
+    # the FIPS provider is the one that answers, and it has no MD5
+    res = run(["openssl", "dgst", "-md5", os.devnull], merge_stderr=True)
+    if ok(res):
+        return False
+    return True if "unsupported" in (message(res) or "") else res
+
+
+def gnutls_in_fips():
+    res = run(["gnutls-cli", "--fips140-mode"], merge_stderr=True)  # it exits 1 when FIPS is off
+    m = GNUTLS_FIPS.search(message(res) or "")
+    return (not m.group(1)) if m else (res if not ok(res) else {"error": f"unexpected output: {res[:100]}"})
+
+
+def libgcrypt_in_fips():
+    res = run([sys.executable, "-I", "-c", LIBGCRYPT_FIPS])
+    answer = res.strip() if ok(res) else None
+    if answer == "missing":
+        return {"missing": "libgcrypt.so.20"}
+    if answer in ("fips", "off"):
+        return answer == "fips"
+    return res if not ok(res) else {"error": f"unexpected output: {res[:100]}"}
+
+
+def nss_in_fips():
+    if tool("certutil") is None or tool("modutil") is None:
+        return {"missing": "modutil"}
+    with tempfile.TemporaryDirectory() as tmp:
+        db = f"sql:{tmp}"
+        res = run(["certutil", "-N", "-d", db, "--empty-password"], merge_stderr=True)
+        if not ok(res):
+            return res
+        res = run(["modutil", "-dbdir", db, "-chkfips", "true"], merge_stderr=True)  # exits 11 when FIPS is off
+    text = message(res) or ""
+    for answer, state in (("FIPS mode enabled", True), ("FIPS mode disabled", False)):
+        if answer in text:
+            return state
+    return res if not ok(res) else {"error": f"unexpected output: {res[:100]}"}
+
+
+def collect_fips_libraries():
+    """Ask each library whether it is in FIPS mode: true, false, or why it could not say.
+    The kernel flag, the environment and the crypto policy decide the mode, and a library
+    can ignore all of them."""
+    return {"openssl": openssl_in_fips(), "gnutls": gnutls_in_fips(), "libgcrypt": libgcrypt_in_fips(),
+            "nss": nss_in_fips()}
+
+
 def collect_meta():
     osr = read("/etc/os-release")
     os_release = {}
@@ -142,6 +216,7 @@ def collect_meta():
             "kernel_fips_enabled": fips_enabled,
             "cmdline_fips": bool(ok(cmdline) and re.search(r"\bfips=1\b", cmdline)),
             "env": env,
+            "libraries": collect_fips_libraries(),
         },
         "packages": packages,
     }

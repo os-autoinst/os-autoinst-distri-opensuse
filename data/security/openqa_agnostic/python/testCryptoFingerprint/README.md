@@ -75,7 +75,7 @@ Top-level keys of `fingerprint.json`; every list is sorted unless noted.
 
 | Key | Content |
 |---|---|
-| `meta` | `schema`, `os`, `kernel`, `arch`, `fips` (`mode`: off/env/kernel, `kernel_fips_enabled`, `cmdline_fips`, `env`), `packages` (name: version-release of every installed package built from a source package in `SOURCE_PACKAGES`; versions installed side by side are separated by a space) |
+| `meta` | `schema`, `os`, `kernel`, `arch`, `fips` (`mode`: off/env/kernel, `kernel_fips_enabled`, `cmdline_fips`, `env`, `libraries`: whether OpenSSL, GnuTLS, libgcrypt and NSS say they are in FIPS mode, see below), `packages` (name: version-release of every installed package built from a source package in `SOURCE_PACKAGES`; versions installed side by side are separated by a space) |
 | `openssl` | `providers` (name and status, from `openssl list -providers`); `algorithms.<category>` (available from any provider) and `algorithms_by_provider.<category>.<provider>` for digest, cipher, kdf, mac, public-key, kem, signature, key-exchange, asymcipher; `tls13_groups`, `tls12_groups` (implemented groups, in OpenSSL order), `tls_signature_algorithms` |
 | `openssh` | `supported` (`ssh -Q` kex, cipher, mac, key, sig), `client_effective` and `server_effective` (`ssh -G` / `sshd -T`, preference order kept), `server_config_source` |
 | `gnutls` | `system` and `normal` (`gnutls-cli --priority @SYSTEM` / `NORMAL --list`, preference order kept), `all` (`gnutls-cli --list`) |
@@ -88,6 +88,15 @@ Top-level keys of `fingerprint.json`; every list is sorted unless noted.
 
 A section that could not be collected holds `{"missing": "<cmd>"}`,
 `{"rc": N, ...}`, `{"timeout": ...}` or `{"error": ...}` instead.
+
+`meta.fips.libraries` holds the answer of each library, asked with the library
+itself: OpenSSL refuses MD5 (`openssl dgst -md5`), `gnutls-cli --fips140-mode`,
+`gcry_control(GCRYCTL_FIPS_MODE_P)` (in a child process, because libgcrypt aborts
+when a self-test fails) and `modutil -chkfips true` on a new temporary database.
+The value is true, false, or why the library could not answer. The kernel flag,
+the environment variables and the crypto policy set the mode, and a library can
+ignore any of them: `test_library_fips_mode[<library>]` fails when a library
+disagrees with the mode of the run, and skips a library that is not installed.
 
 `test_fingerprint_collected` runs `validate.fingerprint_problems()` on the
 fingerprint, and `test_baseline_sound` on the fips_off snapshot. It reports a

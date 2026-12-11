@@ -338,7 +338,8 @@ def valid_fingerprint(mode):
     gnutls_core = {name: ["A", "B"] for name in validate.GNUTLS_CORE}
     return {
         "meta": {"schema": collect.SCHEMA, "os": {"ID": "opensuse-leap"}, "kernel": "6.12.0", "arch": "x86_64",
-                 "fips": {"mode": mode, "kernel_fips_enabled": "1" if kernel else "0", "cmdline_fips": kernel, "env": {}},
+                 "fips": {"mode": mode, "kernel_fips_enabled": "1" if kernel else "0", "cmdline_fips": kernel, "env": {},
+                          "libraries": {lib: mode != "off" for lib in validate.FIPS_LIBRARIES}},
                  "packages": {"openssl-3": "3.5.0-1.1", "kernel-default": "6.12.0-1 6.12.1-1"}},
         "openssl": {
             "version": "OpenSSL 3.5.0", "providers": providers,
@@ -373,6 +374,8 @@ def test_fingerprint_problems_accepts_a_sound_fingerprint(mode):
 
 def test_fingerprint_problems_accepts_tools_that_are_not_installed():
     fp = valid_fingerprint("off")
+    for lib in ("gnutls", "libgcrypt", "nss"):
+        fp["meta"]["fips"]["libraries"][lib] = {"missing": lib}
     for name in ("gnutls", "gnupg", "crypto_policies", "postfix", "stunnel"):
         fp[name] = {"missing": "tool"}
     fp["openssh"]["server_effective"] = {"missing": "sshd"}
@@ -445,6 +448,14 @@ BAD_FINGERPRINTS = [
     ("kernel-flag-differs", "off", set_path("meta", "fips", "kernel_fips_enabled", value="1"),
      "kernel_fips_enabled"),
     ("schema", "off", set_path("meta", "schema", value=2), "meta.schema"),
+    ("library-state-lost", "off", drop_path("meta", "fips", "libraries"), "meta.fips: no libraries"),
+    ("library-unknown", "off", set_path("meta", "fips", "libraries", "curl", value=False), "meta.fips.libraries: keys"),
+    ("library-state-not-a-boolean", "off", set_path("meta", "fips", "libraries", "gnutls", value="no"),
+     "meta.fips.libraries.gnutls: 'no'"),
+    ("library-failed", "off", set_path("meta", "fips", "libraries", "openssl", value={"rc": 1, "cmd": "x", "stderr": ""}),
+     "meta.fips.libraries.openssl: not collected"),
+    ("library-without-a-required-tool", "off", set_path("meta", "fips", "libraries", "openssl", value={"missing": "openssl"}),
+     "meta.fips.libraries.openssl: not collected"),
     ("packages-not-versions", "off", set_path("meta", "packages", "openssl-3", value="none"), "meta.packages"),
     ("proc-crypto-fips-field-outside-kernel-mode", "off",
      set_path("proc_crypto", "aes [aes-generic]", "fips", value="yes"), "fips field present"),
@@ -482,3 +493,87 @@ def test_fingerprint_problems_is_not_fooled_by_the_types():
     assert validate.fingerprint_problems([], "off") == ["the fingerprint is a list, not an object"]
     problems = validate.fingerprint_problems(with_change("off", set_path("gnutls", value=[1])), "off")
     assert problems == ["gnutls: not an object: [1]"]
+
+
+# ---------------------------------------------------------------- the FIPS mode of each library
+
+# Real output, from Tumbleweed (OpenSSL 3.5.3, GnuTLS 3.8.13) and Leap 16.0 (NSS 3.125)
+OPENSSL_MD5_REFUSED = ("Error setting digest\n80B7F3E9DC7F0000:error:0308010C:digital envelope routines:"
+                       "inner_evp_generic_fetch:unsupported:crypto/evp/evp_fetch.c:375:Global default library "
+                       "context, Algorithm (MD5 : 99), Properties ()\n")
+
+
+def fake_run(monkeypatch, *answers):
+    """Make run() give the answers in turn, and return the commands that it got."""
+    calls, queue = [], list(answers)
+
+    def run(cmd, **kw):
+        calls.append(cmd)
+        return queue.pop(0)
+
+    monkeypatch.setattr(collect, "run", run)
+    monkeypatch.setattr(collect, "tool", lambda name, **kw: "/usr/bin/" + name)
+    return calls
+
+
+def failure(rc, text):
+    return {"rc": rc, "cmd": "cmd", "stderr": text.strip()}
+
+
+def test_openssl_in_fips(monkeypatch):
+    calls = fake_run(monkeypatch, "MD5(/dev/null)= d41d8cd98f00b204e9800998ecf8427e\n", failure(1, OPENSSL_MD5_REFUSED),
+                     failure(1, "Error: unknown option"), {"missing": "openssl"})
+    assert collect.openssl_in_fips() is False  # FIPS off: MD5 works
+    assert collect.openssl_in_fips() is True  # the FIPS provider has no MD5
+    assert collect.openssl_in_fips() == failure(1, "Error: unknown option")  # another failure is not an answer
+    assert collect.openssl_in_fips() == {"missing": "openssl"}
+    assert calls[0] == ["openssl", "dgst", "-md5", os.devnull]
+
+
+def test_gnutls_in_fips(monkeypatch):
+    fake_run(monkeypatch, failure(1, "library is NOT in FIPS140-3 mode\n"), "library is in FIPS140-3 mode\n",
+             "library is in FIPS140-2 mode\n", "unexpected\n", failure(2, "gnutls-cli: unknown option"),
+             {"missing": "gnutls-cli"})
+    assert collect.gnutls_in_fips() is False  # it exits 1 when FIPS is off: the answer is in the failure
+    assert collect.gnutls_in_fips() is True
+    assert collect.gnutls_in_fips() is True  # SLE 15 may say FIPS140-2
+    assert "error" in collect.gnutls_in_fips()
+    assert collect.gnutls_in_fips()["rc"] == 2
+    assert collect.gnutls_in_fips() == {"missing": "gnutls-cli"}
+
+
+def test_libgcrypt_in_fips(monkeypatch):
+    calls = fake_run(monkeypatch, "off\n", "fips\n", "missing\n", failure(134, "Fatal error: FIPS self-test failed"),
+                     "what\n")
+    assert collect.libgcrypt_in_fips() is False
+    assert collect.libgcrypt_in_fips() is True
+    assert collect.libgcrypt_in_fips() == {"missing": "libgcrypt.so.20"}
+    assert collect.libgcrypt_in_fips()["rc"] == 134  # abort() in the child does not stop the collector
+    assert "error" in collect.libgcrypt_in_fips()
+    assert calls[0][:3] == [sys.executable, "-I", "-c"]
+
+
+def test_libgcrypt_probe_runs():
+    # The program that the child runs, with the real run(): either answer or "not installed" is right
+    answer = collect.libgcrypt_in_fips()
+    assert answer in (True, False) or answer == {"missing": "libgcrypt.so.20"}, answer
+
+
+def test_nss_in_fips(monkeypatch):
+    calls = fake_run(monkeypatch, "", failure(11, "FIPS mode disabled."), "", "FIPS mode enabled.\n", failure(1, "bad db"),
+                     "", "unexpected\n")
+    assert collect.nss_in_fips() is False  # modutil exits 11 when FIPS is off
+    assert collect.nss_in_fips() is True
+    assert collect.nss_in_fips() == failure(1, "bad db")  # the database was not created
+    assert "error" in collect.nss_in_fips()
+    assert [c[0] for c in calls[:2]] == ["certutil", "modutil"] and calls[1][-2:] == ["-chkfips", "true"]
+    assert calls[0][calls[0].index("-d") + 1] == calls[1][calls[1].index("-dbdir") + 1]  # the same temporary database
+    monkeypatch.setattr(collect, "tool", lambda name, **kw: None)
+    assert collect.nss_in_fips() == {"missing": "modutil"}
+
+
+def test_fips_libraries_are_collected_in_meta(monkeypatch):
+    for name in ("openssl", "gnutls", "libgcrypt", "nss"):
+        monkeypatch.setattr(collect, f"{name}_in_fips", lambda name=name: name == "nss")
+    assert collect.collect_fips_libraries() == {"openssl": False, "gnutls": False, "libgcrypt": False, "nss": True}
+    assert set(collect.collect_fips_libraries()) == set(validate.FIPS_LIBRARIES)

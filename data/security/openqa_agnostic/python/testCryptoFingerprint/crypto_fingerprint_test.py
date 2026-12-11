@@ -9,6 +9,9 @@ survives reboots, so a later run in another FIPS mode can diff against it.
   fingerprint has the shape that validate.py checks. A diff cannot see a
   collector that is wrong in both snapshots
 - test_baseline_sound: the same check for the fips_off snapshot
+- test_library_fips_mode[lib]: each library says that it is in FIPS mode, in
+  the FIPS modes, and that it is not with FIPS off. The environment and the
+  kernel flag can be ignored by a library, and a diff would not show it
 - test_probe_errors: no probe step raised
 - test_expectations_defined: expected.json has a section for this FIPS mode
 - test_pair_names, test_probed_pairs_listed: expected.json, PAIRS and the
@@ -35,6 +38,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 STATE_DIR = os.environ.get("CFP_STATE_DIR", "/var/lib/crypto-fingerprint")
 sys.path.insert(0, HERE)
 from collect import fips_mode  # noqa: E402  the one definition of the FIPS mode
+import validate  # noqa: E402
 from validate import fingerprint_problems  # noqa: E402
 
 
@@ -138,6 +142,16 @@ def test_baseline_sound():
     with open(baseline()) as f:
         problems = fingerprint_problems(json.load(f), "off")
     assert not problems, "the fips_off snapshot is not sound, " + problems_text(problems)
+
+
+@pytest.mark.parametrize("library", validate.FIPS_LIBRARIES)
+def test_library_fips_mode(fingerprint, library):
+    state = fingerprint["meta"]["fips"]["libraries"][library]
+    if isinstance(state, dict) and set(state) == {"missing"}:
+        pytest.skip(f"{state['missing']} is not installed")
+    # Any other failure is reported by test_fingerprint_collected
+    assert isinstance(state, bool), f"{library} did not say whether it is in FIPS mode: {state}"
+    assert state == (MODE != "off"), f"{library} is {'' if state else 'not '}in FIPS mode, the system is in FIPS mode {MODE}"
 
 
 def test_probe_errors(matrix):
