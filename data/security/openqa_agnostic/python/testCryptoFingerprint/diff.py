@@ -5,8 +5,10 @@
 
 Semantics:
   * Objects are walked recursively; paths look like openssh.supported.kex.
-  * Lists are compared as sets (+value / -value), except lists of preference
-    order (keys in ORDERED), where a reorder is reported as `~order`.
+  * Lists are compared as sets (+value / -value). For lists of preference
+    order (keys in ORDERED) the order of the items that both lists have is
+    compared too (`~ order of the common items`), and a change of the first
+    item is reported (`~ first`).
   * Volatile and version-only paths (IGNORE) never produce lines.
   * An approval suppresses a line when path matches, op matches ("+", "-",
     "~", "*") and value matches (default "*"), and --scope matches its scope
@@ -70,10 +72,15 @@ def walk(old, new, path, out):
             out.append(("-", path, v))
         for v in sorted(set(n) - set(o)):
             out.append(("+", path, v))
-        if ordered(path) and set(o) == set(n) and o != n:
-            out.append(("~", path, f"{','.join(o[:4])}... -> {','.join(n[:4])}..."))
-        elif ordered(path) and o and n and o[0] != n[0]:
-            out.append(("~", path, f"first: {o[0]} -> {n[0]}"))
+        if ordered(path):
+            # A list that gained or lost items can also have been reordered: compare the common items
+            kept_old, kept_new = [x for x in o if x in set(n)], [x for x in n if x in set(o)]
+            if kept_old != kept_new:
+                i = next(i for i, (a, b) in enumerate(zip(kept_old, kept_new)) if a != b)
+                out.append(("~", path, f"order of the common items, first difference at {i}: "
+                                       f"{kept_old[i]} -> {kept_new[i]}"))
+            elif o and n and o[0] != n[0]:
+                out.append(("~", path, f"first: {o[0]} -> {n[0]}"))
     elif old != new:
         out.append(("~", path, f"{scalar(old)} -> {scalar(new)}"))
 

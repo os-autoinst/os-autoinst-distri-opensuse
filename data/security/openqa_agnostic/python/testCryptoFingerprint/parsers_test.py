@@ -635,3 +635,41 @@ def test_ciphers_diff_reports_a_reorder():
     lines = diff_lines(tree({"tls13": suites}), tree({"tls13": suites[:1] + suites[:0:-1]}))
     assert [(op, path) for op, path, _ in lines] == [("~", "openssl.ciphers.tls13")]
     assert diff_lines(tree({"tls13": suites}), tree({"tls13": suites})) == []
+
+
+def ordered_diff(old, new):
+    return diff_lines({"gnutls": {"normal": {"Ciphers": old}}}, {"gnutls": {"normal": {"Ciphers": new}}})
+
+
+def test_diff_compares_the_order_of_the_common_items():
+    path = "gnutls.normal.Ciphers"
+    # Removing an item leaves the order of the others alone: only the removal is reported
+    assert ordered_diff(["a", "b", "c", "d"], ["a", "c", "d"]) == [("-", path, "b")]
+    # The same list, reordered
+    assert ordered_diff(["a", "b", "c"], ["a", "c", "b"]) == [
+        ("~", path, "order of the common items, first difference at 1: b -> c")]
+    # Items removed and added, and the others reordered: the reorder must not hide behind them
+    lines = ordered_diff(["a", "b", "c", "d"], ["a", "d", "c", "e"])
+    assert ("~", path, "order of the common items, first difference at 1: b -> d") not in lines  # b is gone
+    assert ("~", path, "order of the common items, first difference at 1: c -> d") in lines
+    assert {("-", path, "b"), ("+", path, "e")} <= set(lines)
+    # A new first item is reported when the order of the others did not change
+    assert ordered_diff(["a", "b", "c"], ["b", "c"]) == [("-", path, "a"), ("~", path, "first: a -> b")]
+    assert ordered_diff(["a", "b"], ["a", "b"]) == []
+
+
+def test_diff_does_not_compare_the_order_of_other_lists():
+    lines = diff_lines({"openssh": {"supported": {"kex": ["a", "b"]}}}, {"openssh": {"supported": {"kex": ["b", "a"]}}})
+    assert lines == []  # ssh -Q is sorted: only the sets matter
+
+
+def test_gnutls_normal_ciphers_diff_is_approved():
+    # gnutls-cli --priority NORMAL --list, FIPS off and in env or kernel mode (Leap 16.0 and 16.1, Tumbleweed)
+    off = ["AES-256-GCM", "CHACHA20-POLY1305", "AES-256-CCM", "AES-256-CBC", "AES-128-GCM", "AES-128-CCM", "AES-128-CBC"]
+    fips = ["AES-256-GCM", "AES-256-CCM", "AES-256-CBC", "AES-128-GCM", "AES-128-CBC", "AES-128-CCM"]
+    with open(os.path.join(HERE, "approvals.json"), encoding="utf-8") as f:
+        approvals = json.load(f)
+    lines = ordered_diff(off, fips)
+    assert [op for op, _, _ in lines] == ["-", "~"]
+    for scope in ("fips_off-vs-fips_env", "fips_off-vs-fips_kernel"):
+        assert all(diff.approving(line, approvals, scope) for line in lines), scope
