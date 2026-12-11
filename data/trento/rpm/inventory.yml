@@ -54,8 +54,8 @@ all:
     provision_proxy: true
 
     web_enable_alerting: true
-    web_alert_sender: "trento@localhost"
-    web_alert_recipient: "admin@localhost"
+    web_alert_sender: "alerts@trento-project.io"
+    web_alert_recipient: "admin@trento-project.io"
     web_smtp_server: "localhost"
     web_smtp_port: 1025
     web_smtp_user: "trentouser"
