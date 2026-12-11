@@ -15,7 +15,7 @@ use Test::Exception;
 use Test::Warnings;
 use testapi 'set_var';
 
-use publiccloud::img_proof qw(run_img_proof);
+use publiccloud::img_proof qw(run_img_proof patch_csp_cli_failures);
 
 sub _unset { for my $k (@_) { set_var($k, undef) } }
 
@@ -266,6 +266,27 @@ subtest '[run_img_proof] hardened image SCAP_REPORT' => sub {
     ok($cmd =~ /^SCAP_REPORT=full img-proof/, 'hardened image prefixes command with SCAP_REPORT');
 
     _unset('SCAP_REPORT');
+};
+
+subtest '[patch_csp_cli_failures] only patches the bwrap ENOENT failures' => sub {
+    my $bwrap_az = 'Failed to open layer /usr/share/bwrap/az-cli: No such file or directory (os error 2)';
+    my $bwrap_aws = 'Failed to open layer /usr/share/bwrap/aws-cli: No such file or directory (os error 2)';
+    my $data = {
+        tests => [
+            {nodeid => 'SLES/Azure/test_sles_azure_csp_cli.py::test_sles_azure_csp_cli[paramiko://1.2.3.4]', outcome => 'failed', call => {crash => {message => $bwrap_az}}},
+            {nodeid => 'SLES/Azure/test_sles_azure_csp_cli.py::test_sles_azure_csp_cli[paramiko://1.2.3.4]', outcome => 'failed', call => {crash => {message => "'az --version' failed with code 1"}}},
+            {nodeid => 'SLES/EC2/test_sles_ec2_csp_cli.py::test_sles_ec2_csp_cli[paramiko://1.2.3.4]', outcome => 'failed', call => {crash => {message => $bwrap_aws}}},
+            {nodeid => 'SLES/test_sles_motd.py::test_sles_motd[paramiko://1.2.3.4]', outcome => 'failed', call => {crash => {message => 'other failure'}}},
+            {nodeid => 'SLES/GCE/test_sles_gce_csp_cli.py::test_sles_gce_csp_cli[paramiko://1.2.3.4]', outcome => 'failed', call => {longrepr => $bwrap_az}},
+        ],
+    };
+
+    is(patch_csp_cli_failures($data), 3, 'three CSP CLI bwrap failures patched');
+    is($data->{tests}[0]{outcome}, 'passed', 'azure failure patched');
+    is($data->{tests}[1]{outcome}, 'failed', 'non-bwrap csp failure untouched');
+    is($data->{tests}[2]{outcome}, 'passed', 'ec2 failure patched');
+    is($data->{tests}[3]{outcome}, 'failed', 'unrelated failure untouched');
+    is($data->{tests}[4]{outcome}, 'passed', 'gce longrepr failure patched');
 };
 
 done_testing;
