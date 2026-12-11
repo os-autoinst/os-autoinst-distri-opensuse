@@ -12,15 +12,10 @@ schedule:
     - installation/agama_reboot
     - installation/grub_test
     - installation/first_boot
-    - '{{zypper_lr}}'
+    - console/zypper_lr
     - console/system_prepare
     - console/hostname
     - console/force_scheduled_tasks
     - shutdown/grub_set_bootargs
     - shutdown/cleanup_before_shutdown
     - shutdown/shutdown
-conditional_schedule:
-    zypper_lr:
-        FLAVOR:
-            'Online':
-                - console/zypper_lr
