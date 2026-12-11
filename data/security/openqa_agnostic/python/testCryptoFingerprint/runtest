@@ -1,0 +1,53 @@
+#!/bin/bash
+# METADATA_START
+# ---
+# test: crypto-fingerprint
+# desc: >
+#   Records the crypto surface of the system as JSON (OpenSSL algorithms per
+#   provider, OpenSSH and GnuTLS algorithms and effective defaults,
+#   /proc/crypto, algorithms the kernel disabled for FIPS, crypto-policies
+#   back-ends, Postfix and stunnel group defaults) and the key exchange that
+#   each crypto stack negotiates on loopback with default settings. With FIPS
+#   enabled it diffs against the snapshot taken before FIPS was enabled.
+# steps:
+#   - collect the fingerprint into /var/lib/crypto-fingerprint/<fips mode>/
+#   - run loopback handshakes between OpenSSL, GnuTLS, NSS, stunnel, Go,
+#     curl, python3 ssl, OpenSSH and libssh with untouched configurations
+#   - check the negotiated groups against expected.json for the FIPS mode
+#   - with FIPS on, diff against the fips_off snapshot and check approvals.json
+# author: <pstivanin@suse.com>
+# maintainer: QE Security <none@suse.de>
+# expected: post-quantum key exchange wherever expected.json requires it
+# platform: SLE 16.0 and later, Tumbleweed
+# tags: security fips post-quantum-crypto ml-kem crypto-policies
+# ---
+# METADATA_END
+
+set -e
+
+source ../lib/helper.sh
+
+TEST_FILES=(crypto_fingerprint_test.py parsers_test.py collect.py validate.py probe_pqc.py expectations.py diff.py gotls.go expected.json approvals.json fixtures.json)
+
+handle_args "$0" "$@"
+
+ensure_root
+for cmd in python3 openssl ssh ssh-keygen; do
+    ensure_command_available "$cmd"
+done
+
+# Exit 0 when results.xml has test cases, also when tests fail: see
+# testOpenSSHPQCKex/runtest for why agnosticTestRunner needs that. Not when
+# pytest itself broke (status 2 to 5) and left a partial results.xml: then
+# the job would pass with the tests that did not run missing. A collection
+# error is a test case with an <error> element, which the runner fails on.
+set +e
+pytest -v -s --tb=short parsers_test.py crypto_fingerprint_test.py --junitxml=results.xml
+rc=$?
+set -e
+if [ -f results.xml ] && grep -q '<testcase' results.xml; then
+    if [ "$rc" -le 1 ] || grep -q '<error' results.xml; then
+        exit 0
+    fi
+fi
+exit $rc
