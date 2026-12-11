@@ -148,6 +148,7 @@ sub load_firewall_test {
 sub load_host_tests_podman {
     my ($run_args) = @_;
     load_container_engine_test($run_args);
+    loadtest('containers/network_debug', run_args => $run_args, name => 'network_debug_' . $run_args->{runtime}) if get_var('NETWORK_DEBUG');
     # In Public Cloud we don't have internal resources
     load_image_test($run_args) unless is_public_cloud;
     load_third_party_image_test($run_args);
@@ -418,6 +419,7 @@ sub _load_container_tests {
         if (is_container_image_test()) {
             if (get_var('BCI_TESTS')) {
                 loadtest('containers/bci_prepare');
+                loadtest('containers/network_debug', run_args => $run_args, name => 'network_debug_' . $run_args->{runtime}) if get_var('NETWORK_DEBUG');
                 loadtest('containers/bci_signature_check') if (get_var("CONTAINERS_CHECK_SIGNATURE"));
                 loadtest('containers/bci_test', run_args => $run_args, name => 'bci_test_' . $run_args->{runtime});
                 # For Base image we also run traditional image.pm test
