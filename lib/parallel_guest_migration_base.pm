@@ -993,13 +993,20 @@ sub config_guest_console {
         $_guest_console = ((is_fv_guest($_guest) ? 'ttyS0' : 'hvc0')) if (is_xen_host);
         script_run("virsh $_uri destroy $_guest");
         $_temp = script_retry("! virsh $_uri list --all | grep \"$_guest \" | grep running", delay => 1, retry => 5, die => 0);
+        # Use either /boot/grub2/grub.cfg or /etc/kernel/cmdline to do console
+        # configuring. The former should always exist unless systemd-boot system
+        # which uses /etc/kernel/cmdline instead.
+        my $_bootloader_conf = (script_run("virt-ls $_uri -d $_guest /boot/grub2/grub.cfg") == 0 ? '/boot/grub2/grub.cfg' : '/etc/kernel/cmdline');
+        my $_bootloader_conf_rootdir = $_bootloader_conf =~ m{^/([^/]+)};
         foreach my $_dev (split(/\n/, script_output("virt-filesystems $_uri -d $_guest | grep -ioE \"^/dev.*[^@].*\$\"", type_command => 1, proceed_on_failure => 1))) {
-            if (script_run("virt-ls $_uri -d $_guest -m $_dev / | grep -ioE \"^boot\$\"") == 0) {
+            if (script_run("virt-ls $_uri -d $_guest -m $_dev / | grep -ioE \"^$_bootloader_conf_rootdir\$\"") == 0) {
                 $_guest_device = $_dev;
                 last;
             }
         }
-        $_temp |= script_run("virt-edit $_uri -d $_guest -m $_guest_device /boot/grub2/grub.cfg -e \"s/\$/ console=tty console=$_guest_console,115200/ if /.*(linux|kernel).*\\\/boot\\\/(vmlinuz|image).*\$/i\"");
+        my $_config_console_cmd = "virt-edit $_uri -d $_guest -m $_guest_device $_bootloader_conf -e \"s/\$/ console=tty console=$_guest_console,115200/\"";
+        $_config_console_cmd .= " if /.*(linux|kernel).*\\\/boot\\\/(vmlinuz|image).*\$/i\"" if ($_bootloader_conf eq '/boot/grub2/grub.cfg');
+        $_temp |= script_run($_config_console_cmd);
         $_ret |= $_temp;
         save_screenshot;
         record_info("Guest $_guest console config failed", "Failed to configure console $_guest_device for guest $_guest", result => 'fail') if ($_temp != 0);
