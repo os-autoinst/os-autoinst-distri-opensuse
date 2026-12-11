@@ -46,6 +46,10 @@ sub run {
         assert_script_run(q(diff <(awk '/^# \/proc\/cmdline/{getline; print; exit}' boot.txt) /proc/cmdline));
     }
     assert_script_run "grep -q -f /etc/os-release basic-environment.txt";
+    # supportconfig writes these on every system, check they are there and not empty
+    foreach my $file (qw(basic-health-check.txt hardware.txt memory.txt modules.txt rpm.txt systemd.txt)) {
+        assert_script_run "test -s $file";
+    }
 
     assert_script_run "cd ..";
     assert_script_run "rm -rf nts_* scc_* ||:";
