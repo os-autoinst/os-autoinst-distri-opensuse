@@ -2186,6 +2186,25 @@
         },
         "type": "bug"
     },
+    "poo#210618":{
+        "type": "ignore",
+        "description": "avc: denied.*permissive=1",
+        "products": {
+            "opensuse": [
+                "Tumbleweed",
+                "16.0",
+                "16.1",
+                "16.2"
+            ],
+            "microos": [
+                "Tumbleweed"
+            ],
+            "sle": [
+                "16.0",
+                "16.1"
+            ]
+        }
+    },
     "bsc#1287746": {
         "type": "ignore",
         "description": "rebootmgrd.*: varlink_reboot failed, falling back to systemctl",

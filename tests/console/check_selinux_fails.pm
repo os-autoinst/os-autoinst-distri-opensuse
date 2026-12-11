@@ -17,7 +17,7 @@ sub run {
 
     upload_logs "/root/selinux_audit_logs.txt";
 
-    assert_script_run "! grep denied /root/selinux_audit_logs.txt";
+    assert_script_run "! grep -P 'type=AVC.*denied.*(?=permissive=0)' /root/selinux_audit_logs.txt", fail_message => "Unexpected SELinux denials found";
 }
 
 sub test_flags {
