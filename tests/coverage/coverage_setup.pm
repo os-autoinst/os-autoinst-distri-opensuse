@@ -63,6 +63,23 @@ sub allow_shim_caps_for_snapperd {
     return defined($ret) && $ret == 0;
 }
 
+# Parse "NAME VERSION-RELEASE" lines from rpm --qf output. rpm prints
+# "package X is not installed" for missing packages; that line has more than
+# two fields and is not matched.
+sub rpm_versions {
+    my ($output) = @_;
+    my %evr;
+    %evr = $output =~ /^(\S+) (\S+)$/mg;
+    return \%evr;
+}
+
+# Pin each target's -debuginfo to the exact version of the package that is
+# installed, so the symbol data belongs to the same build.
+sub debuginfo_specs {
+    my ($targets, $evr) = @_;
+    return map { "$_-debuginfo=$evr->{$_}" } sort keys %$targets;
+}
+
 sub run {
     select_serial_terminal;
     # enable debug repos
@@ -114,10 +131,11 @@ sub run {
         assert_script_run "zypper ar -e -f -p 1 $url $name";
     }
 
-    # install coverage tools + debuginfo, and any helper packages
+    # Install the target packages here and pin their -debuginfo afterwards, so
+    # the debuginfo always belongs to the build that ends up installed.
     my (@packages, @binaries);
     while (my ($pkg, $targets) = each(%{$test_data->{coverage_targets}})) {
-        push @packages, $pkg, $pkg . '-debuginfo';
+        push @packages, $pkg;
         my @pkg_bins = ref($targets) eq 'ARRAY' ? @$targets : ($targets);
         push @binaries, @pkg_bins;
     }
@@ -154,6 +172,47 @@ sub run {
             zypper_call('--gpg-auto-import-keys ref', exitcode => [0, 106]);
             zypper_call($cmd, timeout => 1800);
         }
+    }
+
+    # Install the -debuginfo that belongs to the exact package build that is
+    # installed. Asking for a bare "<pkg>-debuginfo" lets the solver pick any
+    # version (for example a newer one from devel:tools), and funkoverage then
+    # keeps only the exported symbols, silently reporting near-zero coverage.
+    # Pin the installed VERSION-RELEASE instead; if the exact build is not
+    # available the build-id check below fails the run rather than recording
+    # wrong data.
+    my %evr;
+    my @todo = sort keys %{$test_data->{coverage_targets}};
+    while (my @chunk = splice(@todo, 0, 20)) {
+        my $out = script_output(q{rpm -q --qf '%{NAME} %{VERSION}-%{RELEASE}\n'} . ' ' . join(' ', @chunk), proceed_on_failure => 1);
+        my $parsed = rpm_versions($out);
+        %evr = (%evr, %$parsed);
+    }
+    my @unresolved = grep { !$evr{$_} } sort keys %{$test_data->{coverage_targets}};
+    die "rpm query returned no version for: @unresolved" if @unresolved;
+
+    my @specs = debuginfo_specs($test_data->{coverage_targets}, \%evr);
+    while (my @chunk = splice(@specs, 0, 20)) {
+        my $ret = zypper_call('--gpg-auto-import-keys in --allow-downgrade ' . join(' ', @chunk), exitcode => [0, 104], timeout => 1800);
+        next if $ret == 0;
+        # One unavailable exact version cancels the whole batch; install the
+        # rest one by one so the build-id check below names only the real gaps.
+        zypper_call("--gpg-auto-import-keys in --allow-downgrade $_", exitcode => [0, 104], timeout => 900) for @chunk;
+    }
+
+    # funkoverage maps functions through the debuginfo, so the build-id is the
+    # real check, not the version string: a debug file from another build makes
+    # it fall back to the exported symbols only. Fail instead of writing a
+    # partial report that looks like a coverage regression.
+    my $check = "missing=0\nfor b in @all_binaries; do\n";
+    $check .= q{  id=$(eu-readelf -n "$b" 2>/dev/null | sed -n 's/.*Build ID: //p')};
+    $check .= q{; [ -n "$id" ] && [ -e "/usr/lib/debug/.build-id/${id:0:2}/${id:2}.debug" ] || { echo "$b"; missing=1; }; };
+    $check .= "\ndone\nexit \$missing\n";
+    write_sut_file('/tmp/coverage_build_id_check.sh', $check);
+    my @no_debug = grep { length } split /\n/, script_output('bash /tmp/coverage_build_id_check.sh', proceed_on_failure => 1);
+    if (@no_debug) {
+        upload_logs('/var/log/zypper.log', failok => 1);
+        die "no matching debug file (build-id) for: @no_debug\nThe -debuginfo repository is behind the image; refusing to record coverage from mismatched symbols.";
     }
 
     # devel:tools is only needed for coverage-tools and perf. Remove it so
@@ -199,21 +258,21 @@ sub run {
     # set capabilities to run eBPF programs without root privileges
     assert_script_run 'funkoverage setup';
 
-    # Wrap the binaries that will be instrumented for coverage.
-    # Split into batches to keep each command within the serial console
-    # input buffer. Some binaries may legitimately fail to shim (symlinks,
-    # already-shimmed, non-ELF); record failures visibly but continue.
+    # Wrap the binaries that will be instrumented for coverage. Split into
+    # batches to keep each command within the serial console input buffer.
+    # A binary that cannot be shimmed would silently contribute no data, so
+    # fail and upload the log instead of writing an incomplete report.
     my @bin_chunks;
-    my $failures = 0;
     while (@binaries) { push @bin_chunks, [splice(@binaries, 0, 15)] }
+    my @shim_failed;
     for my $chunk (@bin_chunks) {
         my $cmd = 'funkoverage install ' . join(' ', @{$chunk}) . ' 2>&1 >> /tmp/fv_install.log';
-        if (script_run($cmd, timeout => 300) != 0) {
-            $failures++;
-            record_info('shim warning', "funkoverage install returned non-zero for batch: @{$chunk}", result => 'softfail');
-        }
+        push @shim_failed, @$chunk if script_run($cmd, timeout => 300) != 0;
     }
-    record_info('shim summary', "$failures of " . scalar(@bin_chunks) . " batches had failures") if $failures;
+    if (@shim_failed) {
+        upload_logs('/tmp/fv_install.log', failok => 1);
+        die "funkoverage install failed for: @shim_failed\nSee the uploaded fv_install.log; refusing to record incomplete coverage.";
+    }
 
     if (grep { /\/postgres$/ } @all_binaries) {
         if (raise_postgres_start_timeout()) {
