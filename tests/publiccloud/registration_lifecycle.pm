@@ -184,11 +184,41 @@ sub check_instance_unregistered {
     }
 }
 
+# Retrying on a half registered system skips the modules the failed attempt did
+# not finish, then reports "Registration succeeded" anyway (poo#209880).
+sub registercloudguest_with_clean_retry {
+    my ($instance, $command) = @_;
+    my $rc = 1;
+    for my $attempt (1 .. 3) {
+        $rc = $instance->ssh_script_run(cmd => "sudo $command", timeout => 300);
+        return 0 if $rc == 0;
+        record_info("registration attempt $attempt", "registercloudguest returned $rc, cleaning up before the next attempt");
+        $instance->ssh_script_run(cmd => 'sudo registercloudguest --clean', timeout => 180);
+        sleep 120 if $attempt < 3;
+    }
+    die("registercloudguest failed after 3 attempts, last exit code $rc");
+}
+
+# Not fatal on purpose: a module that is installed but not registered shows up
+# in SUSEConnect -s, which is the state that later makes package installs fail
+# with ZYPPER_EXIT_INF_CAP_NOT_FOUND. Record it where the cause is visible.
+sub record_registration_state {
+    my ($instance) = @_;
+    my $status = $instance->ssh_script_output(cmd => 'sudo SUSEConnect -s', proceed_on_failure => 1);
+    record_info('unregistered modules', $status, result => 'fail') if ($status =~ /"status":"Not Registered"/);
+    my $sets = $instance->ssh_script_output(
+        cmd => q{sudo bash -c 'cd /etc/zypp/credentials.d && for f in *; do grep -E "^(username|password)=" "$f" | sort | tr "\n" "|"; echo; done | sort -u | wc -l'},
+        proceed_on_failure => 1);
+    record_info('credentials sets', "Distinct credential sets in /etc/zypp/credentials.d/: $sets", result => 'fail') if ($sets != 1);
+    return 0;
+}
+
 sub new_registration {
     my ($instance) = @_;
     record_info('Starting registration...');
-    $instance->ssh_script_retry(cmd => "sudo registercloudguest $regcode_param", timeout => 300, retry => 3, delay => 120);
+    registercloudguest_with_clean_retry($instance, "registercloudguest $regcode_param");
     check_instance_registered($instance);
+    record_registration_state($instance);
     # https://progress.opensuse.org/issues/196370 workaround for a known issue on 15-SP5
     if (is_sle('=15-SP5')) {
         pc_pkg_call($instance, "update -y", retry => 3, delay => 60, timeout => 600);
@@ -258,13 +288,14 @@ sub cleanup_instance {
 sub force_new_registration {
     my ($instance) = @_;
     record_info('Forcing a new registration...');
-    $instance->ssh_script_retry(cmd => "sudo registercloudguest $regcode_param --force-new", timeout => 300, retry => 3, delay => 120);
+    registercloudguest_with_clean_retry($instance, "registercloudguest $regcode_param --force-new");
     # https://progress.opensuse.org/issues/196370 workaround for a known issue on 15-SP5
     if (is_sle('=15-SP5')) {
         pc_pkg_call($instance, "update -y", retry => 3, delay => 60, timeout => 600);
         $instance->softreboot(timeout => 3600);
     }
     check_instance_registered($instance);
+    record_registration_state($instance);
     return 0;
 }
 
