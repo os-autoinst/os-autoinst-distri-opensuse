@@ -107,7 +107,8 @@ def fingerprint():
     os.makedirs(OUT, exist_ok=True)
     path = os.path.join(OUT, "fingerprint.json")
     p = run_tool([os.path.join(HERE, "collect.py"), "-o", path], timeout=300)
-    assert p.returncode == 0, f"collect.py failed: {p.stderr[-2000:]}"
+    if p.returncode:
+        pytest.fail(f"collect.py failed: {p.stderr[-2000:]}", pytrace=False)
     with open(path) as f:
         return json.load(f)
 
@@ -120,7 +121,8 @@ def matrix():
         os.remove(GAPS_FIXED)
     p = run_tool([os.path.join(HERE, "probe_pqc.py"), "--no-netns", "-o", path,
                   "--md", os.path.join(OUT, "pqc_matrix.md")], timeout=900)
-    assert p.returncode == 0, f"probe_pqc.py failed: {p.stderr[-2000:]}"
+    if p.returncode:
+        pytest.fail(f"probe_pqc.py failed: {p.stderr[-2000:]}", pytrace=False)
     with open(path) as f:
         doc = json.load(f)
     return {f"{r['proto']}: {r['client']} -> {r['server']}": r for r in doc["results"]}
@@ -134,14 +136,16 @@ def test_fingerprint_collected(fingerprint):
     # A failed command, or a parser that takes a header for a value, is recorded in the
     # fingerprint like any value. It is the same in the fips_off snapshot, so the diff is clean
     problems = fingerprint_problems(fingerprint, MODE)
-    assert not problems, problems_text(problems)
+    if problems:
+        pytest.fail(problems_text(problems), pytrace=False)
 
 
 def test_baseline_sound():
     # The diff is only as good as the snapshot that it compares with
     with open(baseline()) as f:
         problems = fingerprint_problems(json.load(f), "off")
-    assert not problems, "the fips_off snapshot is not sound, " + problems_text(problems)
+    if problems:
+        pytest.fail("the fips_off snapshot is not sound, " + problems_text(problems), pytrace=False)
 
 
 @pytest.mark.parametrize("library", validate.FIPS_LIBRARIES)
@@ -150,19 +154,23 @@ def test_library_fips_mode(fingerprint, library):
     if isinstance(state, dict) and set(state) == {"missing"}:
         pytest.skip(f"{state['missing']} is not installed")
     # Any other failure is reported by test_fingerprint_collected
-    assert isinstance(state, bool), f"{library} did not say whether it is in FIPS mode: {state}"
-    assert state == (MODE != "off"), f"{library} is {'' if state else 'not '}in FIPS mode, the system is in FIPS mode {MODE}"
+    if not isinstance(state, bool):
+        pytest.fail(f"{library} did not say whether it is in FIPS mode: {state}", pytrace=False)
+    if state != (MODE != "off"):
+        pytest.fail(f"{library} is {'' if state else 'not '}in FIPS mode, the system is in FIPS mode {MODE}", pytrace=False)
 
 
 def test_probe_errors(matrix):
     # A probe step that raised is recorded under "?", so its pairs would only show as not probed
     errors = [r["note"] for r in matrix.values() if r.get("note", "").startswith("probe error")]
-    assert not errors, "\n".join(errors)
+    if errors:
+        pytest.fail("\n".join(errors), pytrace=False)
 
 
 def test_expectations_defined():
     # Without them every pair would pass unchecked
-    assert EXPECTED is not None, f"expected.json has no expectations for FIPS mode {MODE}"
+    if EXPECTED is None:
+        pytest.fail(f"expected.json has no expectations for FIPS mode {MODE}", pytrace=False)
 
 
 def test_pair_names():
@@ -170,13 +178,15 @@ def test_pair_names():
     named = set(KNOWN_PROBE_FAILURES)
     for mode in _expected["modes"].values():
         named |= set(mode["expect_pqc"]) | set(mode["known_gaps"])
-    assert not named - set(PAIRS), f"expected.json names pairs that PAIRS does not list: {sorted(named - set(PAIRS))}"
+    if named - set(PAIRS):
+        pytest.fail(f"expected.json names pairs that PAIRS does not list: {sorted(named - set(PAIRS))}", pytrace=False)
 
 
 def test_probed_pairs_listed(matrix):
     # A pair that PAIRS does not list is never tested
     unknown = sorted(k for k, r in matrix.items() if not r.get("note", "").startswith("probe error") and k not in PAIRS)
-    assert not unknown, f"probe_pqc.py produced pairs that PAIRS does not list: {unknown}"
+    if unknown:
+        pytest.fail(f"probe_pqc.py produced pairs that PAIRS does not list: {unknown}", pytrace=False)
 
 
 @pytest.mark.parametrize("pair", PAIRS, ids=[slug(p) for p in PAIRS])
@@ -191,7 +201,7 @@ def test_pqc_default(matrix, pair):
         for known in KNOWN_PROBE_FAILURES.get(pair, []):
             if re.search(known["match"], r.get("raw_tail", "")):
                 pytest.xfail(f"known bug: {known['reason']}")
-        pytest.fail(f"probe failed: {note}\n{r.get('raw_tail', '')[-1500:]}")
+        pytest.fail(f"probe failed: {note}\n{r.get('raw_tail', '')[-1500:]}", pytrace=False)
     print(f"{pair}: {r['negotiated']} (pqc={r['pqc']})")
     if EXPECTED is None:
         pytest.skip(f"no expectations for FIPS mode {MODE}: see test_expectations_defined")
@@ -208,7 +218,7 @@ def test_pqc_default(matrix, pair):
         return
     if reason:
         pytest.xfail(f"{r['negotiated']}: known gap: {reason}")
-    pytest.fail(f"negotiated {r['negotiated']}, expected a post-quantum group (FIPS mode {MODE})")
+    pytest.fail(f"negotiated {r['negotiated']}, expected a post-quantum group (FIPS mode {MODE})", pytrace=False)
 
 
 def test_kernel_algorithms_kept(fingerprint):
@@ -222,13 +232,16 @@ def test_kernel_algorithms_kept(fingerprint):
     with open(base) as f:
         off = json.load(f)
     disabled = fingerprint["kernel_fips_disabled"]
-    assert isinstance(disabled, list), f"kernel_fips_disabled was not collected: {disabled}"
+    if not isinstance(disabled, list):
+        pytest.fail(f"kernel_fips_disabled was not collected: {disabled}", pytrace=False)
 
     def names(fp):
         return {key.split(" [", 1)[0] for key in fp["proc_crypto"]}
 
     lost = sorted(n for n in names(off) - names(fingerprint) if n.lstrip("_") not in disabled)
-    assert not lost, f"/proc/crypto lost algorithms the kernel does not report as disabled due to FIPS: {lost}"
+    if lost:
+        pytest.fail(f"/proc/crypto lost algorithms the kernel does not report as disabled due to FIPS: {lost}",
+                    pytrace=False)
 
 
 def test_fips_diff(fingerprint):
@@ -239,8 +252,11 @@ def test_fips_diff(fingerprint):
     # The uploaded diff keeps the approved lines, each with its reason
     with open(os.path.join(OUT, "fips_diff.txt"), "w") as f:
         f.write(p.stdout)
-    assert p.returncode in (0, 1), f"diff.py failed: {p.stderr}"
+    # Exit status 1 is "unapproved changes". Any other failure of diff.py, such as a bad approvals.json, is 2
+    if p.returncode not in (0, 1):
+        pytest.fail(f"diff.py failed (exit status {p.returncode}):\n{p.stderr.strip()}", pytrace=False)
     print(p.stderr.strip())
     # "!" lines are notes, such as a known-bug approval that matched nothing
     lines = [line for line in p.stdout.splitlines() if "  [approved: " not in line and not line.startswith("! ")]
-    assert p.returncode == 0, f"{len(lines)} unapproved change(s) FIPS off -> {MODE}:\n" + "\n".join(lines[:60])
+    if p.returncode:
+        pytest.fail(f"{len(lines)} unapproved change(s) FIPS off -> {MODE}:\n" + "\n".join(lines[:60]), pytrace=False)

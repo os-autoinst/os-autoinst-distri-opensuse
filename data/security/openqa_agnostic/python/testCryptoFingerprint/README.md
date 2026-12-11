@@ -168,6 +168,12 @@ changes are approved as a whole, in kernel mode only. `test_kernel_algorithms_ke
 checks the algorithm names instead: one that disappears in kernel mode must be
 listed in `kernel_fips_disabled` (an internal `__name` counts as `name`).
 
+`diff.py` checks the file when it loads it. An unknown key (a misspelt `value`
+would approve every value), a missing `reason`, a `path` that is not a pattern, an
+`op` outside `+ - ~ *` and a `ref` that is not like `bsc#1290605` are errors:
+the exit status is 2, and `test_fips_diff` fails with the list of them. Exit
+status 1 means unapproved changes, and 2 any other failure of `diff.py`.
+
 An approved line is no longer reported; `--all` shows it with the reason, and
 the test uploads that output as `fips_diff.txt`. Known bugs and open questions
 are approved with their `ref`. An approval with a `ref` that matches nothing in

@@ -20,12 +20,17 @@ Semantics:
   * A PQC matrix from probe_pqc.py diffs pair by pair (pqc.pairs.<pair>), for
     comparisons outside openQA such as 16.0 vs 16.1.
 
-Exit status: 0 = no unapproved change, 1 = unapproved changes, 2 = usage error.
+  * The approval file is checked when it is loaded: an unknown key or a missing
+    reason is an error, because a misspelt "value" would approve every value.
+
+Exit status: 0 = no unapproved change, 1 = unapproved changes, 2 = usage error,
+a bad approval file, or any other failure of this program.
 """
 
 import argparse
 import fnmatch
 import json
+import re
 import sys
 
 IGNORE = [
@@ -99,6 +104,38 @@ def load(path):
     return pqc_to_tree(doc) if "results" in doc else doc
 
 
+APPROVAL_KEYS = {"scope", "path", "op", "value", "reason", "ref"}
+REF = re.compile(r"[A-Za-z]+#\d+")
+
+
+def approval_problems(approvals):
+    """What is wrong with an approval file, as a list of messages."""
+    if not isinstance(approvals, list):
+        return ["the file must hold a list of approvals"]
+    bad = []
+    for number, a in enumerate(approvals, 1):
+        where = f"approval {number}" + (f" ({a['path']})" if isinstance(a, dict) and "path" in a else "")
+        if not isinstance(a, dict):
+            bad.append(f"{where}: not an object")
+            continue
+        if set(a) - APPROVAL_KEYS:
+            bad.append(f"{where}: unknown key(s) {sorted(set(a) - APPROVAL_KEYS)}, allowed: {sorted(APPROVAL_KEYS)}")
+        for key in ("path", "value", "scope"):
+            v = a.get(key)
+            if key in a and not (isinstance(v, str) and v or isinstance(v, list) and v
+                                 and all(isinstance(x, str) and x for x in v)):
+                bad.append(f"{where}: {key} must be a pattern or a list of patterns")
+        if "path" not in a:
+            bad.append(f"{where}: no path")
+        if a.get("op", "*") not in ("+", "-", "~", "*"):
+            bad.append(f"{where}: op {a['op']!r} must be one of + - ~ *")
+        if not (isinstance(a.get("reason"), str) and a["reason"].strip()):
+            bad.append(f"{where}: no reason")
+        if "ref" in a and not (isinstance(a["ref"], str) and REF.fullmatch(a["ref"])):
+            bad.append(f"{where}: ref {a['ref']!r} must look like bsc#1234567 or poo#123456")
+    return bad
+
+
 def matches(text, patterns):
     if isinstance(patterns, str):
         patterns = [patterns]
@@ -129,6 +166,10 @@ def main():
     if args.approved:
         with open(args.approved, encoding="utf-8") as f:
             approvals = json.load(f)
+        problems = approval_problems(approvals)
+        if problems:
+            print(f"{args.approved}:\n  " + "\n  ".join(problems), file=sys.stderr)
+            return 2
     lines = []
     walk(load(args.old), load(args.new), "", lines)
     unapproved = 0
@@ -151,4 +192,8 @@ def main():
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    try:
+        sys.exit(main())
+    except Exception as e:  # a crash must not look like "unapproved changes", which is exit status 1
+        print(f"diff.py failed: {type(e).__name__}: {e}", file=sys.stderr)
+        sys.exit(2)

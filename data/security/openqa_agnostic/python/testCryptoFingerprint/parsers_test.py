@@ -685,3 +685,78 @@ def test_gnutls_normal_ciphers_diff_is_approved():
     assert [op for op, _, _ in lines] == ["-", "~"]
     for scope in ("fips_off-vs-fips_env", "fips_off-vs-fips_kernel"):
         assert all(diff.approving(line, approvals, scope) for line in lines), scope
+
+
+# ---------------------------------------------------------------- the approval file and the exit status of diff.py
+
+def test_approvals_file_is_valid():
+    with open(os.path.join(HERE, "approvals.json"), encoding="utf-8") as f:
+        assert diff.approval_problems(json.load(f)) == []
+
+
+GOOD_APPROVAL = {"scope": "fips_off-vs-fips_*", "path": "a.b", "op": "-", "value": ["x", "y*"], "reason": "why", "ref": "bsc#1"}
+
+
+@pytest.mark.parametrize("change, problem", [
+    (lambda a: a.update(valeu="x"), "unknown key(s) ['valeu']"),
+    (lambda a: a.update(required=True), "unknown key(s) ['required']"),
+    (lambda a: a.pop("reason"), "no reason"),
+    (lambda a: a.update(reason="  "), "no reason"),
+    (lambda a: a.pop("path"), "no path"),
+    (lambda a: a.update(path=[]), "path must be a pattern or a list of patterns"),
+    (lambda a: a.update(path=["a", 3]), "path must be a pattern or a list of patterns"),
+    (lambda a: a.update(value=""), "value must be a pattern or a list of patterns"),
+    (lambda a: a.update(value=None), "value must be a pattern or a list of patterns"),
+    (lambda a: a.update(scope=5), "scope must be a pattern or a list of patterns"),
+    (lambda a: a.update(op="add"), "op 'add' must be one of"),
+    (lambda a: a.update(ref="bsc1290605"), "ref 'bsc1290605' must look like"),
+    (lambda a: a.update(ref=1290605), "must look like"),
+], ids=["misspelt-key", "unknown-key", "no-reason", "blank-reason", "no-path", "empty-path-list", "path-list-not-text",
+        "empty-value", "null-value", "scope-not-text", "bad-op", "bad-ref", "ref-not-text"])
+def test_approval_problems(change, problem):
+    assert diff.approval_problems([dict(GOOD_APPROVAL)]) == []
+    approval = dict(GOOD_APPROVAL)
+    change(approval)
+    problems = diff.approval_problems([approval])
+    assert len(problems) == 1 and problem in problems[0], problems
+
+
+def test_approval_problems_of_other_shapes():
+    assert diff.approval_problems({"path": "x"}) == ["the file must hold a list of approvals"]
+    assert diff.approval_problems(["x"]) == ["approval 1: not an object"]
+    assert diff.approval_problems([]) == []
+
+
+def run_diff(tmp_path, old, new, approvals=None):
+    import subprocess
+    files = []
+    for name, doc in (("old", old), ("new", new), ("approvals", approvals)):
+        path = tmp_path / f"{name}.json"
+        path.write_text(doc if isinstance(doc, str) else json.dumps(doc))
+        files.append(str(path))
+    cmd = [sys.executable, "-I", os.path.join(HERE, "diff.py"), files[0], files[1]]
+    if approvals is not None:
+        cmd += ["--approved", files[2], "--scope", "fips_off-vs-fips_kernel"]
+    return subprocess.run(cmd, capture_output=True, text=True)
+
+
+def test_diff_exit_status(tmp_path):
+    old, new = {"a": {"b": ["x", "y"]}}, {"a": {"b": ["x"]}}
+    approval = {"scope": "fips_off-vs-fips_*", "path": "a.b", "op": "-", "value": "y", "reason": "gone"}
+    assert run_diff(tmp_path, old, old).returncode == 0
+    unapproved = run_diff(tmp_path, old, new)
+    assert unapproved.returncode == 1 and unapproved.stdout == "- a.b: y\n"
+    assert run_diff(tmp_path, old, new, [approval]).returncode == 0
+    # A misspelt key would approve every value: refuse the file
+    bad = run_diff(tmp_path, old, new, [{**approval, "valeu": "y", "value": None}])
+    assert bad.returncode == 2 and "approval 1 (a.b)" in bad.stderr and bad.stdout == ""
+
+
+def test_diff_crash_is_not_an_unapproved_change(tmp_path):
+    # Exit status 1 means "unapproved changes": a crash must not use it
+    for old in ("not json", {"results": [{}]}):  # a file that is not JSON, a matrix entry without its keys
+        result = run_diff(tmp_path, old, {})
+        assert result.returncode == 2, (result.returncode, result.stderr)
+        assert result.stderr.startswith("diff.py failed: ") and "Traceback" not in result.stderr, result.stderr
+        assert result.stdout == ""
+    assert run_diff(tmp_path, {}, {}).returncode == 0
