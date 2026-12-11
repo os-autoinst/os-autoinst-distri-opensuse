@@ -39,19 +39,19 @@
     "tls: openssl s_client -> stunnel (server mode)": {
      "16.0": {
       "negotiated": ["ecdh_x25519"],
-      "reason": "stunnel 5.74 hard-codes classical curves; 5.76 (16.1) adds X25519MLKEM768"
+      "reason": "poo#211221: stunnel 5.74 hard-codes classical curves; 5.76 (16.1) adds X25519MLKEM768"
      }
     },
     "tls: stunnel (client mode) -> openssl s_server": {
      "16.0": {
       "negotiated": ["ecdh_x25519"],
-      "reason": "stunnel 5.74 hard-codes classical curves; 5.76 (16.1) adds X25519MLKEM768"
+      "reason": "poo#211221: stunnel 5.74 hard-codes classical curves; 5.76 (16.1) adds X25519MLKEM768"
      }
     },
     "ssh: curl sftp (libssh) -> sshd": {
      "*": {
       "negotiated": ["curve25519-sha256"],
-      "reason": "libssh 0.11 has no ML-KEM and the crypto-policies libssh back-end maps no PQC KEX"
+      "reason": "poo#211221: libssh 0.11 has no ML-KEM and the crypto-policies libssh back-end maps no PQC KEX"
      }
     }
    }
@@ -87,7 +87,7 @@
     "ssh: curl sftp (libssh) -> sshd": {
      "*": {
       "negotiated": ["ecdh-sha2-nistp256"],
-      "reason": "libssh 0.11 has no ML-KEM"
+      "reason": "poo#211221: libssh 0.11 has no ML-KEM"
      }
     },
     "ssh: openssh ssh -> sshd": {

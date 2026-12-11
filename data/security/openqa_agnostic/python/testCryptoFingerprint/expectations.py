@@ -17,6 +17,8 @@ from probe_pqc import is_pqc  # noqa: E402
 # drafts, FrodoKEM, HQC and BIKE are not, and they must not make a FIPS pair pass
 APPROVED_PQC = re.compile(r"mlkem|ml-kem", re.I)
 VERSION = re.compile(r"^(\*|\d+(\.\d+)*)$")
+# openQA shows a known bug as a soft failure, and needs the reference of the bug for it
+REFERENCE = re.compile(r"\b(?:bsc|poo|jsc)#\d+\b")
 ARCHES = {"x86_64", "aarch64", "s390x", "ppc64le"}
 
 
@@ -47,6 +49,12 @@ def is_text(x):
     return isinstance(x, str) and bool(x.strip())
 
 
+def reason_problems(where, reason):
+    if not is_text(reason) or not REFERENCE.search(reason):
+        return [f"{where}: the reason needs a reference such as bsc#1288234 or poo#211221"]
+    return []
+
+
 def gap_problems(where, gap):
     if not isinstance(gap, dict) or set(gap) != {"negotiated", "reason"}:
         return [f"{where}: needs exactly the keys negotiated and reason"]
@@ -56,8 +64,7 @@ def gap_problems(where, gap):
         problems.append(f"{where}: negotiated is a list of the classical results that the pair has")
     elif any(is_pqc(x) for x in results):
         problems.append(f"{where}: a post-quantum result is not a gap")
-    if not is_text(gap["reason"]):
-        problems.append(f"{where}: no reason")
+    problems += reason_problems(where, gap["reason"])
     return problems
 
 
@@ -69,8 +76,7 @@ def failure_problems(where, known):
         re.compile(known["match"])
     except (re.error, TypeError):
         problems.append(f"{where}: match is not a regular expression")
-    if not is_text(known["reason"]):
-        problems.append(f"{where}: no reason")
+    problems += reason_problems(where, known["reason"])
     arch = known.get("arch", [])
     if not isinstance(arch, list) or not set(arch) <= ARCHES or ("arch" in known and not arch):
         problems.append(f"{where}: arch is a list of {sorted(ARCHES)}")

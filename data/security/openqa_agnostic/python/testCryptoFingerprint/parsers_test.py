@@ -680,17 +680,21 @@ def gap(doc):
     (lambda d: gap(d).update(negotiated=[]), "list of the classical results"),
     (lambda d: gap(d).update(negotiated="ecdh-sha2-nistp256"), "list of the classical results"),
     (lambda d: gap(d).update(negotiated=["mlkem768x25519-sha256"]), "a post-quantum result is not a gap"),
-    (lambda d: gap(d).update(reason=" "), "no reason"),
+    (lambda d: gap(d).update(reason=" "), "the reason needs a reference"),
+    (lambda d: gap(d).update(reason="the FIPS policy has no ML-KEM"), "the reason needs a reference"),
+    (lambda d: gap(d).update(reason="see bsc#"), "the reason needs a reference"),
     (lambda d: d["known_probe_failures"].update({"ssh: nothing -> sshd": []}), "not a pair of the probe"),
     (lambda d: d["known_probe_failures"]["ssh: curl sftp (libssh) -> sshd"][0].update(match="("), "not a regular expression"),
     (lambda d: d["known_probe_failures"]["ssh: curl sftp (libssh) -> sshd"][0].update(arch=["s390"]), "arch is a list of"),
     (lambda d: d["known_probe_failures"]["ssh: curl sftp (libssh) -> sshd"][0].update(arch=[]), "arch is a list of"),
     (lambda d: d["known_probe_failures"]["ssh: curl sftp (libssh) -> sshd"][0].pop("reason"), "needs the keys match and reason"),
+    (lambda d: d["known_probe_failures"]["ssh: curl sftp (libssh) -> sshd"][0].update(reason="big endian"), "the reason needs a reference"),
     (lambda d: d["modes"].update({"env": {"expect_pqc": []}}), "needs expect_pqc"),
     (lambda d: d.update(modes={}), "no FIPS mode"),
 ], ids=["twice", "unknown-expectation", "unknown-gap-pair", "gap-without-expectation", "bad-version", "extra-key",
-        "no-negotiated", "empty-negotiated", "text-negotiated", "pqc-gap", "no-reason", "unknown-failure-pair",
-        "bad-regex", "bad-arch", "empty-arch", "no-failure-reason", "mode-without-gaps", "no-modes"])
+        "no-negotiated", "empty-negotiated", "text-negotiated", "pqc-gap", "blank-reason", "reason-without-bug",
+        "reason-with-half-a-bug", "unknown-failure-pair", "bad-regex", "bad-arch", "empty-arch",
+        "no-failure-reason", "failure-reason-without-bug", "mode-without-gaps", "no-modes"])
 def test_expected_problems(change, message):
     problems = mutate(change)
     assert problems and any(message in p for p in problems), problems
