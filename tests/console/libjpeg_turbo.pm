@@ -44,7 +44,11 @@ sub run {
     assert_script_run("jpegtran -rot 90 -trim $image > $image_rot");
     my $rot_size = script_output("identify -format %wx%h $image_rot");
     record_info('New width x height: ', $rot_size);
-    die("Rotate image failed") if ($size == $rot_size);
+    # The old width becomes the new height; the old height becomes the new
+    # width, less the partial block (at most 15 pixels) that -trim discards
+    my ($width, $height) = $size =~ /^(\d+)x(\d+)$/ or die("Unexpected size: $size");
+    my ($rot_width, $rot_height) = $rot_size =~ /^(\d+)x(\d+)$/ or die("Unexpected size: $rot_size");
+    die("Rotate image failed") unless ($rot_height == $width && $rot_width <= $height && $rot_width > $height - 16);
 }
 
 sub post_fail_hook {
