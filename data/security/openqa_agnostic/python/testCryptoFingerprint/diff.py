@@ -200,7 +200,8 @@ def main():
     missing = 0
     for a in approvals:
         in_scope = matches(args.scope, a.get("scope", "*"))
-        if a.get("required") and in_scope and id(a) not in used:
+        # Without --scope the diff is not of a FIPS mode: no change is required ("*" matches "")
+        if a.get("required") and args.scope and in_scope and id(a) not in used:
             missing += 1
             print(f"! missing required change: {a['op']} {a['path']}: {a['value']} ({a['reason']})")
         elif "ref" in a and id(a) not in used and in_scope:

@@ -1243,3 +1243,17 @@ def test_required_changes_of_the_repository():
         "openssl.providers.fips", "openssl.algorithms.cipher", "openssl.ciphers.tls13", "openssh.supported.cipher"}
     assert [a["path"] for a in required if a["scope"] == "fips_off-vs-fips_kernel"] == ["kernel_fips_disabled"]
     assert all(approved(a["op"], a["path"], a["value"], a["scope"].replace("*", "kernel")) for a in required)
+def test_required_change_without_a_scope_key_is_not_asked_without_a_scope(tmp_path):
+    import subprocess
+    same = tmp_path / "same.json"
+    same.write_text('{"a": {"b": ["x", "y"]}}')
+    approvals = tmp_path / "approvals.json"
+    approvals.write_text(json.dumps([{k: v for k, v in REQUIRED.items() if k != "scope"}]))
+    cmd = [sys.executable, "-I", os.path.join(HERE, "diff.py"), str(same), str(same), "--approved", str(approvals)]
+    result = subprocess.run(cmd, capture_output=True, text=True)
+    assert result.returncode == 0 and "missing required" not in result.stdout
+    # With a scope it is asked, also when the approval has no scope of its own
+    result = subprocess.run(cmd + ["--scope", "fips_off-vs-fips_kernel"], capture_output=True, text=True)
+    assert result.returncode == 1 and "! missing required change" in result.stdout
+
+
