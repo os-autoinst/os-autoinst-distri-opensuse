@@ -9,11 +9,12 @@ instead of needing a hand-maintained list.
 | `collect.py` | writes `fingerprint.json` (schema below) |
 | `probe_pqc.py` | runs loopback handshakes between stacks, writes `pqc_matrix.json` and `.md` |
 | `gotls.go` | helper for the Go `crypto/tls` probes |
+| `validate.py` | `fingerprint_problems()`: checks the shape of a fingerprint, so that a collector that is wrong in the same way in both snapshots does not give an empty diff |
 | `diff.py` | diffs two fingerprints or two matrices, with an approval file |
 | `expected.json` | which pairs must negotiate a post-quantum group, per FIPS mode |
 | `approvals.json` | accepted diff lines |
 | `crypto_fingerprint_test.py` | pytest suite run by `runtest` and by openQA |
-| `parsers_test.py` | unit tests of the parsers with the real command output in `fixtures.json`; `runtest` runs them first |
+| `parsers_test.py` | unit tests of the parsers with the real command output in `fixtures.json`, and of `validate.py`; `runtest` runs them first |
 
 Everything is Python 3 stdlib. A missing tool is recorded as `{"missing": ...}`
 and only skips what needs it. A command that fails is recorded as `{"rc": ...}`
@@ -87,6 +88,17 @@ Top-level keys of `fingerprint.json`; every list is sorted unless noted.
 
 A section that could not be collected holds `{"missing": "<cmd>"}`,
 `{"rc": N, ...}`, `{"timeout": ...}` or `{"error": ...}` instead.
+
+`test_fingerprint_collected` runs `validate.fingerprint_problems()` on the
+fingerprint, and `test_baseline_sound` on the fips_off snapshot. It reports a
+failure of this kind at any depth, except `{"missing": ...}` for `gnutls`,
+`gnupg`, `crypto_policies`, `postfix`, `stunnel` and `sshd`. It reports keys that
+a collector must write and does not, and keys that a parser should not add (a
+table title, a type description). It checks that lists hold non-empty strings and
+are sorted where this table says so, and that the fingerprint matches the FIPS
+mode of the run: providers, the `fips` field of `/proc/crypto`, and the kernel
+log. A diff cannot find these defects, because they are the same in both
+snapshots.
 
 `diff.py` ignores version-only fields (`meta.packages`, `*.version`, back-end
 hashes, `/proc/crypto` priorities) and `openssl.algorithms_by_provider` (in

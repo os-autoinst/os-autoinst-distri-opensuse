@@ -5,7 +5,10 @@ $CFP_STATE_DIR/<label>/ (default /var/lib/crypto-fingerprint), where the
 label is the FIPS mode (fips_off, fips_kernel, fips_env). The directory
 survives reboots, so a later run in another FIPS mode can diff against it.
 
-- test_fingerprint_collected: the collector ran and found the core stacks
+- test_fingerprint_collected: the collector ran, no command failed, and the
+  fingerprint has the shape that validate.py checks. A diff cannot see a
+  collector that is wrong in both snapshots
+- test_baseline_sound: the same check for the fips_off snapshot
 - test_probe_errors: no probe step raised
 - test_expectations_defined: expected.json has a section for this FIPS mode
 - test_pair_names, test_probed_pairs_listed: expected.json, PAIRS and the
@@ -32,6 +35,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 STATE_DIR = os.environ.get("CFP_STATE_DIR", "/var/lib/crypto-fingerprint")
 sys.path.insert(0, HERE)
 from collect import fips_mode  # noqa: E402  the one definition of the FIPS mode
+from validate import fingerprint_problems  # noqa: E402
 
 
 def version_id():
@@ -118,14 +122,22 @@ def matrix():
     return {f"{r['proto']}: {r['client']} -> {r['server']}": r for r in doc["results"]}
 
 
+def problems_text(problems):
+    return f"{len(problems)} problem(s):\n" + "\n".join(problems[:40])
+
+
 def test_fingerprint_collected(fingerprint):
-    # A collector that raised is recorded as {"error": ...}: a bug, not a missing tool
-    errors = {k: v["error"] for k, v in fingerprint.items() if isinstance(v, dict) and "error" in v}
-    assert not errors, f"collectors failed: {errors}"
-    assert fingerprint["meta"]["fips"]["mode"] == MODE
-    for section in ("openssl", "openssh"):
-        assert "missing" not in fingerprint[section], f"{section}: {fingerprint[section]}"
-    assert fingerprint["openssl"]["algorithms"]["kem"], "openssl lists no KEM algorithms"
+    # A failed command, or a parser that takes a header for a value, is recorded in the
+    # fingerprint like any value. It is the same in the fips_off snapshot, so the diff is clean
+    problems = fingerprint_problems(fingerprint, MODE)
+    assert not problems, problems_text(problems)
+
+
+def test_baseline_sound():
+    # The diff is only as good as the snapshot that it compares with
+    with open(baseline()) as f:
+        problems = fingerprint_problems(json.load(f), "off")
+    assert not problems, "the fips_off snapshot is not sound, " + problems_text(problems)
 
 
 def test_probe_errors(matrix):

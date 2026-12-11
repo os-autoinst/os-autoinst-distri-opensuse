@@ -14,6 +14,7 @@ import pytest
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import collect  # noqa: E402
+import validate  # noqa: E402
 
 with open(os.path.join(HERE, "fixtures.json"), encoding="utf-8") as _f:
     FIXTURES = json.load(_f)
@@ -321,3 +322,163 @@ def test_fips_mode_reads_the_real_environment(monkeypatch):
 def test_probe_uses_the_same_fips_mode():
     import probe_pqc
     assert probe_pqc.fips_mode is collect.fips_mode and probe_pqc.fips_env is collect.fips_env
+
+
+# ---------------------------------------------------------------- the shape of a fingerprint
+
+def valid_fingerprint(mode):
+    """A small fingerprint that fingerprint_problems accepts in the given FIPS mode."""
+    kernel = mode == "kernel"
+    providers = {"default": {"name": "OpenSSL Default Provider", "status": "active"}}
+    if mode != "off":
+        providers.update({k: v for k, v in FIPS_PROVIDERS.items() if k != "default"})
+    entry = {"type": "cipher", "module": "kernel", "priority": "100", "selftest": "passed"}
+    if kernel:
+        entry["fips"] = "yes"
+    gnutls_core = {name: ["A", "B"] for name in validate.GNUTLS_CORE}
+    return {
+        "meta": {"schema": collect.SCHEMA, "os": {"ID": "opensuse-leap"}, "kernel": "6.12.0", "arch": "x86_64",
+                 "fips": {"mode": mode, "kernel_fips_enabled": "1" if kernel else "0", "cmdline_fips": kernel, "env": {}},
+                 "packages": {"openssl-3": "3.5.0-1.1", "kernel-default": "6.12.0-1 6.12.1-1"}},
+        "openssl": {
+            "version": "OpenSSL 3.5.0", "providers": providers,
+            "algorithms": {cat: [f"{cat}1", f"{cat}2"] for cat in collect.OPENSSL_CATEGORIES},
+            "algorithms_by_provider": {cat: {"default": [f"{cat}1", f"{cat}2"]} for cat in collect.OPENSSL_CATEGORIES},
+            "tls_signature_algorithms": ["ecdsa_secp256r1_sha256", "ed25519"],
+            "tls13_groups": ["secp256r1", "x25519"], "tls12_groups": ["secp256r1"]},
+        "openssh": {
+            "version": "OpenSSH_10.0", "server_config_source": "system",
+            "supported": {k: ["a", "b"] for k in ("kex", "cipher", "mac", "key", "sig")},
+            "client_effective": {k: ["b", "a"] for k in collect.CLIENT_KEYS},
+            "server_effective": {k: ["b", "a"] for k in collect.SERVER_KEYS}},
+        "gnutls": {"version": "gnutls-cli 3.8.10", "system": dict(gnutls_core), "normal": dict(gnutls_core),
+                   "all": {**gnutls_core, "Digests": ["SHA1", "SHA256"]}},
+        "gnupg": {"version": "gpg (GnuPG) 2.5", "pubkey": ["ELG", "RSA"], "cipher": ["AES", "AES256"],
+                  "hash": ["SHA1", "SHA256"]},
+        "proc_crypto": {"aes [aes-generic]": entry},
+        "kernel_fips_disabled": ["md5"] if kernel else [],
+        "crypto_policies": {"policy": "FIPS" if kernel else "DEFAULT",
+                            "backends": {"gnutls.config": {"target": "/usr/share/x.txt", "sha256": "0" * 64,
+                                                           "lines": ["+AES-256-GCM"]}}},
+        "postfix": {k: {p: "" for p in collect.POSTFIX_PARAMS} for k in ("defaults", "effective")},
+        "stunnel": {"fips": "yes" if mode != "off" else "no", "curves": ["X25519", "P-256"],
+                    "ciphers": ["PROFILE=SYSTEM"]},
+    }
+
+
+@pytest.mark.parametrize("mode", ["off", "env", "kernel"])
+def test_fingerprint_problems_accepts_a_sound_fingerprint(mode):
+    assert validate.fingerprint_problems(valid_fingerprint(mode), mode) == []
+
+
+def test_fingerprint_problems_accepts_tools_that_are_not_installed():
+    fp = valid_fingerprint("off")
+    for name in ("gnutls", "gnupg", "crypto_policies", "postfix", "stunnel"):
+        fp[name] = {"missing": "tool"}
+    fp["openssh"]["server_effective"] = {"missing": "sshd"}
+    assert validate.fingerprint_problems(fp, "off") == []
+
+
+def with_change(mode, change):
+    fp = valid_fingerprint(mode)
+    change(fp)
+    return fp
+
+
+def set_path(*path, value):
+    def change(fp):
+        node = fp
+        for key in path[:-1]:
+            node = node[key]
+        node[path[-1]] = value
+    return change
+
+
+def drop_path(*path):
+    def change(fp):
+        node = fp
+        for key in path[:-1]:
+            node = node[key]
+        del node[path[-1]]
+    return change
+
+
+JUNK_PROVIDER = {"name": "pointer to a UTF8 encoded string (arbitrary size)", "status": "integer (arbitrary size)",
+                 "buildinfo": "pointer to a UTF8 encoded string (arbitrary size)", "gettable provider parameters": ""}
+RC_FAILURE = {"rc": 1, "cmd": "openssl list -kem-algorithms", "stderr": "error"}
+BAD_FINGERPRINTS = [
+    # (id, FIPS mode, change, the problem that must be reported)
+    ("provider-parameter-types", "off", set_path("openssl", "providers", "default", value=JUNK_PROVIDER),
+     "openssl.providers.default: keys"),
+    ("provider-name-is-a-type", "off", set_path("openssl", "providers", "default", "name",
+                                                value="pointer to a UTF8 encoded string (arbitrary size)"),
+     "openssl.providers.default.name"),
+    ("provider-inactive", "off", set_path("openssl", "providers", "default", "status", value="inactive"),
+     "openssl.providers.default.status"),
+    ("no-provider", "off", set_path("openssl", "providers", value={}), "openssl.providers: none"),
+    ("no-default-provider-with-fips-off", "off",
+     set_path("openssl", "providers", value={"base": FIPS_PROVIDERS["base"]}), "FIPS off needs default"),
+    ("no-fips-provider-in-env-mode", "env", drop_path("openssl", "providers", "fips"), "needs fips"),
+    ("no-fips-provider-in-kernel-mode", "kernel", drop_path("openssl", "providers", "fips"), "needs fips"),
+    ("provider-of-algorithms-unknown", "off", set_path("openssl", "algorithms_by_provider", "kem", "fips",
+                                                       value=["x"]), "are not in openssl.providers"),
+    ("command-failed", "off", set_path("openssl", "algorithms_by_provider", "kem", value=RC_FAILURE),
+     "openssl.algorithms_by_provider.kem: not collected"),
+    ("command-failed-in-a-list", "off", set_path("openssh", "client_effective", value={"error": "no lists"}),
+     "openssh.client_effective: not collected"),
+    ("required-tool-missing", "off", set_path("openssl", value={"missing": "openssl"}), "openssl: not collected"),
+    ("sshd-timeout", "off", set_path("openssh", "server_effective", value={"timeout": "sshd -T"}),
+     "openssh.server_effective: not collected"),
+    ("gnutls-no-key-exchange", "off", drop_path("gnutls", "all", "Key Exchange Algorithms"),
+     "gnutls.all: keys"),
+    ("gnutls-table-title", "off", set_path("gnutls", "normal", "Cipher suites", value=["x"]), "gnutls.normal: keys"),
+    ("gnutls-all-unsorted", "off", set_path("gnutls", "all", "Ciphers", value=["B", "A"]), "gnutls.all.Ciphers: not sorted"),
+    ("gnutls-empty-section", "off", set_path("gnutls", "system", "Groups", value=[]), "gnutls.system.Groups: empty"),
+    ("ssh-key-missing", "off", drop_path("openssh", "server_effective", "macs"), "openssh.server_effective: keys"),
+    ("ssh-list-with-blank", "off", set_path("openssh", "supported", "kex", value=["a", " "]),
+     "openssh.supported.kex: not a list of non-empty strings"),
+    ("ssh-supported-unsorted", "off", set_path("openssh", "supported", "kex", value=["b", "a"]),
+     "openssh.supported.kex: not sorted"),
+    ("no-secp256r1", "off", set_path("openssl", "tls13_groups", value=["x25519"]), "no secp256r1"),
+    ("empty-kem", "off", set_path("openssl", "algorithms", "kem", value=[]), "openssl.algorithms.kem: empty"),
+    ("mode-differs", "env", set_path("meta", "fips", "mode", value="off"), "meta.fips.mode"),
+    ("kernel-flag-differs", "off", set_path("meta", "fips", "kernel_fips_enabled", value="1"),
+     "kernel_fips_enabled"),
+    ("schema", "off", set_path("meta", "schema", value=2), "meta.schema"),
+    ("packages-not-versions", "off", set_path("meta", "packages", "openssl-3", value="none"), "meta.packages"),
+    ("proc-crypto-fips-field-outside-kernel-mode", "off",
+     set_path("proc_crypto", "aes [aes-generic]", "fips", value="yes"), "fips field present"),
+    ("proc-crypto-fips-field-missing-in-kernel-mode", "kernel",
+     drop_path("proc_crypto", "aes [aes-generic]", "fips"), "fips field missing"),
+    ("proc-crypto-key", "off", set_path("proc_crypto", "aes", value={}), "is not 'name [driver]'"),
+    ("kernel-log-unreadable", "kernel", set_path("kernel_fips_disabled", value={"error": "no boot banner"}),
+     "kernel_fips_disabled: not collected"),
+    ("kernel-disabled-nothing", "kernel", set_path("kernel_fips_disabled", value=[]), "kernel_fips_disabled: empty"),
+    ("disabled-outside-kernel-mode", "env", set_path("kernel_fips_disabled", value=["md5"]),
+     "only the FIPS kernel disables algorithms"),
+    ("policy-with-blank", "off", set_path("crypto_policies", "policy", value="DEFAULT:X Y"), "crypto_policies.policy"),
+    ("backend-hash", "off", set_path("crypto_policies", "backends", "gnutls.config", "sha256", value="abc"), "sha256"),
+    ("postfix-parameter-lost", "off", drop_path("postfix", "effective", "tls_config_name"), "postfix.effective: keys"),
+    ("postfix-template", "off", set_path("postfix", "defaults", "tls_config_name", value=None), "not a string"),
+    ("stunnel-fips-value", "off", set_path("stunnel", "fips", value="maybe"), "stunnel.fips"),
+    ("stunnel-without-curves", "off", drop_path("stunnel", "curves"), "stunnel: lacks"),
+    ("section-lost", "off", drop_path("proc_crypto"), "proc_crypto: no such section"),
+]
+
+
+@pytest.mark.parametrize("mode, change, problem", [b[1:] for b in BAD_FINGERPRINTS], ids=[b[0] for b in BAD_FINGERPRINTS])
+def test_fingerprint_problems_finds(mode, change, problem):
+    problems = validate.fingerprint_problems(with_change(mode, change), mode)
+    assert any(problem in p for p in problems), f"{problem!r} not in {problems}"
+
+
+def test_fingerprint_problems_names_one_problem_once():
+    # A failed command is one problem, not one per check that needs its output
+    problems = validate.fingerprint_problems(with_change("off", set_path("openssl", "providers", value={"rc": 1})), "off")
+    assert problems == ["openssl.providers: not collected: {'rc': 1}"]
+
+
+def test_fingerprint_problems_is_not_fooled_by_the_types():
+    assert validate.fingerprint_problems([], "off") == ["the fingerprint is a list, not an object"]
+    problems = validate.fingerprint_problems(with_change("off", set_path("gnutls", value=[1])), "off")
+    assert problems == ["gnutls: not an object: [1]"]
