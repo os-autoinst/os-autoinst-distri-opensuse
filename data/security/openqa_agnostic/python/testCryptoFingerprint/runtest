@@ -37,12 +37,17 @@ for cmd in python3 openssl ssh ssh-keygen; do
 done
 
 # Exit 0 when results.xml has test cases, also when tests fail: see
-# testOpenSSHPQCKex/runtest for why agnosticTestRunner needs that.
+# testOpenSSHPQCKex/runtest for why agnosticTestRunner needs that. Not when
+# pytest itself broke (status 2 to 5) and left a partial results.xml: then
+# the job would pass with the tests that did not run missing. A collection
+# error is a test case with an <error> element, which the runner fails on.
 set +e
 pytest -v -s --tb=short parsers_test.py crypto_fingerprint_test.py --junitxml=results.xml
 rc=$?
 set -e
 if [ -f results.xml ] && grep -q '<testcase' results.xml; then
-    exit 0
+    if [ "$rc" -le 1 ] || grep -q '<error' results.xml; then
+        exit 0
+    fi
 fi
 exit $rc
