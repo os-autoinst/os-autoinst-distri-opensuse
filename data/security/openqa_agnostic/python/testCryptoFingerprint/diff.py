@@ -34,7 +34,8 @@ IGNORE = [
     "proc_crypto.*.priority",
     "pqc.meta.*",
 ]
-ORDERED = ["openssh.client_effective.*", "openssh.server_effective.*", "gnutls.system.*", "gnutls.normal.*"]
+ORDERED = ["openssh.client_effective.*", "openssh.server_effective.*", "gnutls.system.*", "gnutls.normal.*",
+           "openssl.ciphers.*"]
 
 
 def ignored(path):

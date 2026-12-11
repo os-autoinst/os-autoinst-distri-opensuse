@@ -273,8 +273,9 @@ def collect_openssl():
         prov = parse_providers(prov) or {"error": "no provider in the output of openssl list -providers"}
     out["providers"] = prov
     # algorithms: what is available from any provider, which is what the diff
-    # looks at. In FIPS mode the default provider is replaced by fips+base, so
-    # a per-provider view would report every algorithm as moved.
+    # looks at. In FIPS mode the default provider stays loaded, but it lists only
+    # what the default properties (fips=yes) can fetch: the same algorithms as the
+    # fips provider. A per-provider view would show them twice.
     algs, by_prov = {}, {}
     for cat in OPENSSL_CATEGORIES:
         res = run(["openssl", "list", f"-{cat}-algorithms"])
@@ -297,6 +298,10 @@ def collect_openssl():
     out["tls_signature_algorithms"] = sorted(set(sigalgs)) if isinstance(sigalgs, list) else sigalgs
     for flag, key in (("-tls1_3", "tls13_groups"), ("-tls1_2", "tls12_groups")):
         out[key] = colon_list(run(["openssl", "list", "-tls-groups", flag]), "groups")  # OpenSSL order
+    # The TLS cipher suites that the crypto policy and the FIPS mode leave, in the order of
+    # preference. -s lists only the ones that the library supports with this configuration
+    out["ciphers"] = {key: colon_list(run(["openssl", "ciphers", "-s", flag]), "cipher suites")
+                      for flag, key in (("-tls1_3", "tls13"), ("-tls1_2", "tls12"))}
     return out
 
 

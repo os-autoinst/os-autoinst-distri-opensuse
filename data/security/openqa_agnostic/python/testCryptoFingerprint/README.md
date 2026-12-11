@@ -76,7 +76,7 @@ Top-level keys of `fingerprint.json`; every list is sorted unless noted.
 | Key | Content |
 |---|---|
 | `meta` | `schema`, `os`, `kernel`, `arch`, `fips` (`mode`: off/env/kernel, `kernel_fips_enabled`, `cmdline_fips`, `env`, `libraries`: whether OpenSSL, GnuTLS, libgcrypt and NSS say they are in FIPS mode, see below), `packages` (name: version-release of every installed package built from a source package in `SOURCE_PACKAGES`; versions installed side by side are separated by a space) |
-| `openssl` | `providers` (name and status, from `openssl list -providers`); `algorithms.<category>` (available from any provider) and `algorithms_by_provider.<category>.<provider>` for digest, cipher, kdf, mac, public-key, kem, signature, key-exchange, asymcipher; `tls13_groups`, `tls12_groups` (implemented groups, in OpenSSL order), `tls_signature_algorithms` |
+| `openssl` | `providers` (name and status, from `openssl list -providers`); `algorithms.<category>` (available from any provider) and `algorithms_by_provider.<category>.<provider>` for digest, cipher, kdf, mac, public-key, kem, signature, key-exchange, asymcipher; `tls13_groups`, `tls12_groups` (implemented groups, in OpenSSL order), `tls_signature_algorithms`; `ciphers.tls13` and `ciphers.tls12` (`openssl ciphers -s`: the cipher suites that the crypto policy and the FIPS mode leave, in the order of preference) |
 | `openssh` | `supported` (`ssh -Q` kex, cipher, mac, key, sig), `client_effective` and `server_effective` (`ssh -G` / `sshd -T`, preference order kept), `server_config_source` |
 | `gnutls` | `system` and `normal` (`gnutls-cli --priority @SYSTEM` / `NORMAL --list`, preference order kept), `all` (`gnutls-cli --list`) |
 | `gnupg` | `pubkey`, `cipher`, `hash`, `aead`, `compression` from `gpg --version` |
@@ -111,10 +111,11 @@ snapshots.
 
 `diff.py` ignores version-only fields (`meta.packages`, `*.version`, back-end
 hashes, `/proc/crypto` priorities) and `openssl.algorithms_by_provider` (in
-FIPS mode every algorithm moves from the default to the fips provider),
+FIPS mode the default provider stays loaded, but lists only what the default
+properties `fips=yes` can fetch: the same algorithms as the fips provider),
 compares lists as sets, and reports order
 changes only for lists where order is the preference (`*_effective`,
-`gnutls.system`, `gnutls.normal`).
+`gnutls.system`, `gnutls.normal`, `openssl.ciphers`).
 
 ## PQC matrix
 

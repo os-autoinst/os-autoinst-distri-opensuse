@@ -56,6 +56,12 @@
   "reason": "X25519 and X448 are not FIPS approved on their own"},
  {"scope": "fips_off-vs-fips_*", "path": "openssl.tls_signature_algorithms", "op": "-", "value": "dsa_*",
   "reason": "DSA signing is not approved since FIPS 186-5"},
+ {"scope": "fips_off-vs-fips_*", "path": ["openssl.ciphers.tls13", "openssl.ciphers.tls12"], "op": "-",
+  "value": ["TLS_CHACHA20_POLY1305_SHA256", "*-CHACHA20-POLY1305"],
+  "reason": "ChaCha20-Poly1305 is not FIPS approved"},
+ {"scope": "fips_off-vs-fips_*", "path": "openssl.ciphers.tls12", "op": "-",
+  "value": ["AES256-GCM-SHA384", "AES256-CCM", "AES128-GCM-SHA256", "AES128-CCM", "AES256-SHA256", "AES128-SHA256", "AES256-SHA", "AES128-SHA"],
+  "reason": "the FIPS crypto-policy removes RSA key transport (-kRSA), which these suites use; the other suites keep their order"},
 
  {"scope": "fips_off-vs-fips_*", "path": ["openssh.supported.kex", "openssh.client_effective.kexalgorithms", "openssh.server_effective.kexalgorithms"], "op": "-",
   "value": "mlkem768x25519-sha256",

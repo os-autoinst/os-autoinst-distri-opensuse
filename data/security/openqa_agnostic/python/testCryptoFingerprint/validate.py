@@ -31,7 +31,7 @@ OPTIONAL = {("gnutls",), ("gnupg",), ("crypto_policies",), ("postfix",), ("stunn
 REQUIRED = {
     "meta": ("schema", "os", "kernel", "arch", "fips", "packages"),
     "openssl": ("version", "providers", "algorithms", "algorithms_by_provider", "tls_signature_algorithms",
-                "tls13_groups", "tls12_groups"),
+                "tls13_groups", "tls12_groups", "ciphers"),
     "openssh": ("version", "supported", "client_effective", "server_effective"),
     "gnutls": ("version", "system", "normal", "all"),
     "gnupg": ("version", "pubkey", "cipher", "hash"),
@@ -164,6 +164,9 @@ def fingerprint_problems(fp, mode):
                 for prov, names in per.items():
                     strings(f"openssl.algorithms_by_provider.{cat}.{prov}", names)
         strings("openssl.tls_signature_algorithms", ossl.get("tls_signature_algorithms"))
+        if obj("openssl.ciphers", ossl.get("ciphers"), ("tls13", "tls12")):
+            for key, suites in ossl["ciphers"].items():
+                strings(f"openssl.ciphers.{key}", suites, is_sorted=False)  # the order of preference
         for key in ("tls13_groups", "tls12_groups"):
             strings(f"openssl.{key}", ossl.get(key), is_sorted=False)  # OpenSSL's order
             if isinstance(ossl.get(key), list) and "secp256r1" not in ossl[key]:

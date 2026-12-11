@@ -14,6 +14,7 @@ import pytest
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import collect  # noqa: E402
+import diff  # noqa: E402
 import validate  # noqa: E402
 
 with open(os.path.join(HERE, "fixtures.json"), encoding="utf-8") as _f:
@@ -346,6 +347,8 @@ def valid_fingerprint(mode):
             "algorithms": {cat: [f"{cat}1", f"{cat}2"] for cat in collect.OPENSSL_CATEGORIES},
             "algorithms_by_provider": {cat: {"default": [f"{cat}1", f"{cat}2"]} for cat in collect.OPENSSL_CATEGORIES},
             "tls_signature_algorithms": ["ecdsa_secp256r1_sha256", "ed25519"],
+            "ciphers": {"tls13": ["TLS_AES_256_GCM_SHA384", "TLS_AES_128_GCM_SHA256"],
+                        "tls12": ["ECDHE-RSA-AES256-GCM-SHA384", "ECDHE-RSA-AES128-GCM-SHA256"]},
             "tls13_groups": ["secp256r1", "x25519"], "tls12_groups": ["secp256r1"]},
         "openssh": {
             "version": "OpenSSH_10.0", "server_config_source": "system",
@@ -442,6 +445,10 @@ BAD_FINGERPRINTS = [
      "openssh.supported.kex: not a list of non-empty strings"),
     ("ssh-supported-unsorted", "off", set_path("openssh", "supported", "kex", value=["b", "a"]),
      "openssh.supported.kex: not sorted"),
+    ("ciphers-lost", "off", drop_path("openssl", "ciphers"), "openssl: lacks ['ciphers']"),
+    ("ciphers-failed", "off", set_path("openssl", "ciphers", "tls12", value={"error": "no cipher suites in the output"}),
+     "openssl.ciphers.tls12: not collected"),
+    ("ciphers-unknown-protocol", "off", set_path("openssl", "ciphers", "tls11", value=["x"]), "openssl.ciphers: keys"),
     ("no-secp256r1", "off", set_path("openssl", "tls13_groups", value=["x25519"]), "no secp256r1"),
     ("empty-kem", "off", set_path("openssl", "algorithms", "kem", value=[]), "openssl.algorithms.kem: empty"),
     ("mode-differs", "env", set_path("meta", "fips", "mode", value="off"), "meta.fips.mode"),
@@ -577,3 +584,54 @@ def test_fips_libraries_are_collected_in_meta(monkeypatch):
         monkeypatch.setattr(collect, f"{name}_in_fips", lambda name=name: name == "nss")
     assert collect.collect_fips_libraries() == {"openssl": False, "gnutls": False, "libgcrypt": False, "nss": True}
     assert set(collect.collect_fips_libraries()) == set(validate.FIPS_LIBRARIES)
+
+
+# ---------------------------------------------------------------- the TLS cipher suites of OpenSSL
+
+CIPHERS_OFF = "openssl ciphers -s -tls1_{} | Leap 16.0, FIPS off"
+CIPHERS_KERNEL = "openssl ciphers -s -tls1_{} | Leap 16.0, FIPS kernel"
+
+
+def ciphers(template):
+    return {key: collect.colon_list(fixture(template.format(n)), "cipher suites") for key, n in (("tls13", 3), ("tls12", 2))}
+
+
+def test_ciphers_keep_the_order_of_preference():
+    off, kernel = ciphers(CIPHERS_OFF), ciphers(CIPHERS_KERNEL)
+    assert off["tls13"] == ["TLS_AES_256_GCM_SHA384", "TLS_CHACHA20_POLY1305_SHA256", "TLS_AES_128_GCM_SHA256",
+                            "TLS_AES_128_CCM_SHA256"]
+    assert kernel["tls13"] == ["TLS_AES_256_GCM_SHA384", "TLS_AES_128_GCM_SHA256", "TLS_AES_128_CCM_SHA256"]
+    assert (len(off["tls12"]), len(kernel["tls12"])) == (31, 20)
+    assert off["tls12"][:3] == ["ECDHE-ECDSA-AES256-GCM-SHA384", "ECDHE-RSA-AES256-GCM-SHA384",
+                                "ECDHE-ECDSA-CHACHA20-POLY1305"]
+    # What FIPS mode and the FIPS policy remove leaves the others in the same order
+    kept = [x for x in off["tls12"] if x in kernel["tls12"]]
+    assert kept == kernel["tls12"]
+
+
+def tree(ciphers_by_protocol):
+    return {"openssl": {"ciphers": ciphers_by_protocol}}
+
+
+def diff_lines(old, new):
+    lines = []
+    diff.walk(old, new, "", lines)
+    return lines
+
+
+def test_ciphers_diff_is_covered_by_the_approvals():
+    with open(os.path.join(HERE, "approvals.json"), encoding="utf-8") as f:
+        approvals = json.load(f)
+    lines = diff_lines(tree(ciphers(CIPHERS_OFF)), tree(ciphers(CIPHERS_KERNEL)))
+    removed = [value for op, _, value in lines if op == "-"]
+    assert len(removed) == 1 + 3 + 8  # ChaCha20 for TLS 1.3, then three TLS 1.2 suites, then eight RSA key transport
+    assert all(op == "-" for op, _, _ in lines)  # no suite is added, none is reordered
+    unapproved = [line for line in lines if not diff.approving(line, approvals, "fips_off-vs-fips_kernel")]
+    assert not unapproved, unapproved
+
+
+def test_ciphers_diff_reports_a_reorder():
+    suites = ["TLS_AES_256_GCM_SHA384", "TLS_AES_128_GCM_SHA256", "TLS_AES_128_CCM_SHA256"]
+    lines = diff_lines(tree({"tls13": suites}), tree({"tls13": suites[:1] + suites[:0:-1]}))
+    assert [(op, path) for op, path, _ in lines] == [("~", "openssl.ciphers.tls13")]
+    assert diff_lines(tree({"tls13": suites}), tree({"tls13": suites})) == []
