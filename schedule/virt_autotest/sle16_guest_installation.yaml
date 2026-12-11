@@ -22,6 +22,14 @@ conditional_schedule:
   host_installation:
     DO_NOT_INSTALL_HOST:
       0:
+        - '{{host_installation_method}}'
+  host_installation_method:
+    AGAMA:
+      0:
+        - autoyast/prepare_profile
+        - installation/ipxe_install
+        - autoyast/installation
+      1:
         - installation/ipxe_install
         - installation/agama_reboot
   do_preparation:
@@ -42,6 +50,8 @@ conditional_schedule:
   prepare_nvram_for_snapshot_QU_version:
     VERSION:
       '16.0':
+        - virt_autotest/prepare_nvram_for_snapshot
+      '16.1':
         - virt_autotest/prepare_nvram_for_snapshot
   virt_bridge_setup_test:
     ENABLE_VIRT_BRIDGE_SETUP_TEST:
