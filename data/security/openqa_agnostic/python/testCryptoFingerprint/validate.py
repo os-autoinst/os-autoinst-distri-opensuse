@@ -25,7 +25,7 @@ from collect import CLIENT_KEYS, GNUTLS_SECTIONS, OPENSSL_CATEGORIES, POSTFIX_PA
 # What run() and the collectors record when a command could not give a value
 FAILURE_KEYS = {"missing", "rc", "cmd", "stderr", "timeout", "error"}
 # Where {"missing": ...} is acceptable: the tool is not installed, and only what needs it is skipped
-OPTIONAL = {("gnutls",), ("gnupg",), ("crypto_policies",), ("postfix",), ("stunnel",),
+OPTIONAL = {("gnutls",), ("gnupg",), ("crypto_policies",), ("crypto_policies", "policy"), ("postfix",), ("stunnel",),
             ("openssh", "server_effective"), ("meta", "fips", "libraries", "gnutls"),
             ("meta", "fips", "libraries", "libgcrypt"), ("meta", "fips", "libraries", "nss")}
 REQUIRED = {
@@ -223,8 +223,10 @@ def fingerprint_problems(fp, mode):
             if not isinstance(policy, str) or not re.fullmatch(r"\S+", policy):
                 bad.append(f"crypto_policies.policy: {policy!r}")
         backends = policies.get("backends")
+        # Without update-crypto-policies there is no policy, and there can be no back-ends
+        no_policy_tool = isinstance(policy, dict) and set(policy) == {"missing"}
         if backends is not None and not is_failure(backends):
-            if not isinstance(backends, dict) or not backends:
+            if not isinstance(backends, dict) or (not backends and not no_policy_tool):
                 bad.append(f"crypto_policies.backends: {str(backends)[:100]}")
             else:
                 for name, b in backends.items():

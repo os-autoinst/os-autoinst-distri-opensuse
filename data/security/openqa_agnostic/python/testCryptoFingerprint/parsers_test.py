@@ -385,6 +385,18 @@ def test_fingerprint_problems_accepts_tools_that_are_not_installed():
     assert validate.fingerprint_problems(fp, "off") == []
 
 
+def test_fingerprint_problems_accepts_a_system_without_the_policy_tool():
+    # crypto-policies-scripts is installed by fips_setup, after the FIPS off run
+    fp = valid_fingerprint("off")
+    fp["crypto_policies"] = {"policy": {"missing": "update-crypto-policies"}, "backends": {}}
+    assert validate.fingerprint_problems(fp, "off") == []
+    fp["crypto_policies"]["policy"] = "DEFAULT"  # but a policy without back-ends is wrong
+    assert validate.fingerprint_problems(fp, "off") == ["crypto_policies.backends: {}"]
+    fp["crypto_policies"] = {"policy": {"rc": 1, "cmd": "update-crypto-policies --show", "stderr": ""},
+                             "backends": valid_fingerprint("off")["crypto_policies"]["backends"]}
+    assert len(validate.fingerprint_problems(fp, "off")) == 1
+
+
 def with_change(mode, change):
     fp = valid_fingerprint(mode)
     change(fp)
