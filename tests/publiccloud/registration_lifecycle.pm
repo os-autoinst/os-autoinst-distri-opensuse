@@ -96,8 +96,11 @@ sub run {
             }
 
             if ($instance->ssh_script_run(cmd => 'sudo test -s /var/log/cloudregister') == 0) {
-                my $log_content = $instance->ssh_script_output(cmd => 'sudo cat /var/log/cloudregister');
-                if ($log_content =~ /check_payg_byos.*Successful server query: BYOS/s) {
+                # guestregister is still writing the log while we read it and the BYOS
+                # line has been seen to land after this check (poo#210270)
+                my $byos = $instance->ssh_script_retry(cmd => 'sudo grep -qsE "check_payg_byos.*Successful server query: BYOS" /var/log/cloudregister',
+                    retry => 12, delay => 5, timeout => 30, die => 0);
+                if ($byos == 0) {
                     record_info('guestregister BYOS check', 'guestregister ran a BYOS/PAYG detection on boot and confirmed BYOS. No registration occurred.');
                 } else {
                     # guestregister.service is disabled on BYOS, so a log shipped in the image is never refreshed
