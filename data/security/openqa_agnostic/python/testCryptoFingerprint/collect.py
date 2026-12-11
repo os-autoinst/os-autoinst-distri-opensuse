@@ -41,16 +41,30 @@ OPENSSL_CATEGORIES = [
 FIPS_ENV_VARS = ["OPENSSL_FORCE_FIPS_MODE", "GNUTLS_FORCE_FIPS_MODE", "LIBGCRYPT_FORCE_FIPS_MODE", "NSS_FIPS"]
 
 
-def run(cmd, timeout=30):
-    """Run cmd; return stdout+stderr text, or a dict describing why it could not run."""
-    if shutil.which(cmd[0]) is None and not os.path.exists(cmd[0]):
+def tool(name, sbin_dirs=("/usr/sbin", "/sbin")):
+    """The path of a program, or None. A normal user has no sbin directory in PATH."""
+    return shutil.which(name) or next((p for p in (os.path.join(d, name) for d in sbin_dirs)
+                                       if os.access(p, os.X_OK)), None)
+
+
+def run(cmd, timeout=30, merge_stderr=False):
+    """Run cmd and return its stdout (with merge_stderr: stdout and stderr), or a
+    dict that says why it could not run: missing, timeout, or rc with the
+    start and the end of the error output."""
+    exe = cmd[0] if os.path.isabs(cmd[0]) and os.path.exists(cmd[0]) else tool(cmd[0])
+    if exe is None:
         return {"missing": cmd[0]}
     try:
-        p = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+        p = subprocess.run([exe] + cmd[1:], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                           stderr=subprocess.STDOUT if merge_stderr else subprocess.PIPE,
+                           text=True, timeout=timeout)
     except subprocess.TimeoutExpired:
         return {"timeout": " ".join(cmd)}
     if p.returncode != 0:
-        return {"rc": p.returncode, "cmd": " ".join(cmd), "stderr": p.stderr.strip()[-500:]}
+        err = (p.stdout if merge_stderr else p.stderr).strip()
+        if len(err) > 800:
+            err = err[:400] + " ... " + err[-400:]
+        return {"rc": p.returncode, "cmd": " ".join(cmd), "stderr": err}
     return p.stdout
 
 
@@ -148,8 +162,16 @@ def parse_providers(text):
     return providers
 
 
+def colon_list(res, what):
+    """The items of a colon separated list from openssl. An empty list is an error."""
+    if not ok(res):
+        return res
+    items = [x for x in res.strip().split(":") if x]
+    return items or {"error": f"no {what} in the output"}
+
+
 def collect_openssl():
-    if shutil.which("openssl") is None:
+    if tool("openssl") is None:
         return {"missing": "openssl"}
     ver = run(["openssl", "version"])
     out = {"version": ver.strip() if ok(ver) else ver}
@@ -178,11 +200,11 @@ def collect_openssl():
         by_prov[cat] = {p: sorted(v) for p, v in sorted(per_prov.items())}
     out["algorithms"] = algs
     out["algorithms_by_provider"] = by_prov
-    res = run(["openssl", "list", "-tls-signature-algorithms"])
-    out["tls_signature_algorithms"] = sorted(res.strip().split(":")) if ok(res) else res
+    sigalgs = colon_list(run(["openssl", "list", "-tls-signature-algorithms"]), "signature algorithms")
+    # FIPS mode lists some algorithms twice
+    out["tls_signature_algorithms"] = sorted(set(sigalgs)) if isinstance(sigalgs, list) else sigalgs
     for flag, key in (("-tls1_3", "tls13_groups"), ("-tls1_2", "tls12_groups")):
-        res = run(["openssl", "list", "-tls-groups", flag])
-        out[key] = res.strip().split(":") if ok(res) else res
+        out[key] = colon_list(run(["openssl", "list", "-tls-groups", flag]), "groups")  # OpenSSL order
     return out
 
 
@@ -203,10 +225,26 @@ def sshd_test_config(tmp):
     return ["-f", cfg, "-h", hostkey], "policy-backend-only (unprivileged)"
 
 
+CLIENT_KEYS = ("kexalgorithms", "ciphers", "macs", "hostkeyalgorithms", "pubkeyacceptedalgorithms",
+               "casignaturealgorithms")
+SERVER_KEYS = ("kexalgorithms", "ciphers", "macs", "hostkeyalgorithms", "pubkeyacceptedalgorithms")
+
+
+def parse_ssh_effective(text, keys):
+    """The algorithm lists of "ssh -G" or "sshd -T", in preference order."""
+    found = {}
+    for line in text.splitlines():
+        k, _, v = line.partition(" ")
+        if k.lower() in keys:
+            found[k.lower()] = [x for x in v.split(",") if x]
+    return found or {"error": "no algorithm lists in the output"}
+
+
 def collect_ssh():
-    if shutil.which("ssh") is None:
+    if tool("ssh") is None:
         return {"missing": "ssh"}
-    out = {"version": subprocess.run(["ssh", "-V"], capture_output=True, text=True).stderr.strip()}
+    ver = run(["ssh", "-V"], merge_stderr=True)  # ssh -V prints to stderr
+    out = {"version": ver.strip() if ok(ver) else ver}
     q = {}
     for what in ("kex", "cipher", "mac", "key", "sig"):
         res = run(["ssh", "-Q", what])
@@ -215,15 +253,8 @@ def collect_ssh():
     # -F keeps ~/.ssh/config out; SUSE moved the vendor file to /usr/etc
     sys_cfg = next((c for c in ("/etc/ssh/ssh_config", "/usr/etc/ssh/ssh_config") if os.path.exists(c)), None)
     g = run(["ssh", "-G", "-F", sys_cfg, "127.0.0.1"]) if sys_cfg else {"missing": "ssh_config"}
-    eff = {}
-    if ok(g):
-        for line in g.splitlines():
-            k, _, v = line.partition(" ")
-            if k.lower() in ("kexalgorithms", "ciphers", "macs", "hostkeyalgorithms",
-                             "pubkeyacceptedalgorithms", "casignaturealgorithms"):
-                eff[k.lower()] = v.split(",")  # order matters: keep it
-    out["client_effective"] = eff or g
-    sshd = shutil.which("sshd") or ("/usr/sbin/sshd" if os.path.exists("/usr/sbin/sshd") else None)
+    out["client_effective"] = parse_ssh_effective(g, CLIENT_KEYS) if ok(g) else g
+    sshd = tool("sshd")
     if sshd:
         with tempfile.TemporaryDirectory() as tmp:
             extra, source = sshd_test_config(tmp)
@@ -232,14 +263,7 @@ def collect_ssh():
                 return out
             out["server_config_source"] = source
             t = run([sshd, "-T", "-o", "PidFile=none"] + extra)
-            srv = {}
-            if ok(t):
-                for line in t.splitlines():
-                    k, _, v = line.partition(" ")
-                    if k.lower() in ("kexalgorithms", "ciphers", "macs", "hostkeyalgorithms",
-                                     "pubkeyacceptedalgorithms"):
-                        srv[k.lower()] = v.split(",")
-            out["server_effective"] = srv or t
+            out["server_effective"] = parse_ssh_effective(t, SERVER_KEYS) if ok(t) else t
     else:
         out["server_effective"] = {"missing": "sshd"}
     return out
@@ -309,20 +333,28 @@ def collect_proc_crypto():
     return dict(sorted(entries.items()))
 
 
+FIPS_DISABLED = re.compile(r"alg: (\S+) \(.*\) is disabled due to FIPS")
+BOOT_BANNER = "Linux version"  # the first message of every boot
+
+
+def parse_kernel_log(log):
+    """The algorithms that the kernel log reports as disabled due to FIPS:
+    'alg: ecb(cipher_null) (ecb-cipher_null) is disabled due to FIPS'. A log that
+    has lost the start of the boot cannot say that none is disabled."""
+    if BOOT_BANNER not in log:
+        return {"error": "the kernel log of this boot is not readable or has lost its start"}
+    return sorted({m.group(1) for m in map(FIPS_DISABLED.search, log.splitlines()) if m})
+
+
 def collect_kernel_fips_disabled():
-    """Algorithms the kernel refused to register in FIPS mode, from the kernel log:
-    'alg: ecb(cipher_null) (ecb-cipher_null) is disabled due to FIPS'."""
-    log = run(["journalctl", "-k", "-b", "-o", "cat", "--no-pager"], timeout=60)
-    if not ok(log):
+    enabled = read("/proc/sys/crypto/fips_enabled")
+    if not (ok(enabled) and enabled.strip() == "1"):
+        return []  # only the FIPS kernel disables algorithms
+    # journalctl exits 0 without output when the user may not read the journal
+    log = run(["journalctl", "-k", "-b", "-o", "cat", "--no-pager", "-q"], timeout=60)
+    if not ok(log) or BOOT_BANNER not in log:
         log = run(["dmesg"])
-    if not ok(log):
-        return log
-    found = set()
-    for line in log.splitlines():
-        m = re.search(r"alg: (\S+) \(.*\) is disabled due to FIPS", line)
-        if m:
-            found.add(m.group(1))
-    return sorted(found)
+    return parse_kernel_log(log) if ok(log) else log
 
 
 # ---------------------------------------------------------------- crypto-policies

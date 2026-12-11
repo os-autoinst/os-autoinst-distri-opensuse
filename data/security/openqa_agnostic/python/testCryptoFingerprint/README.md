@@ -16,9 +16,11 @@ instead of needing a hand-maintained list.
 | `parsers_test.py` | unit tests of the parsers with the real command output in `fixtures.json`; `runtest` runs them first |
 
 Everything is Python 3 stdlib. A missing tool is recorded as `{"missing": ...}`
-and only skips what needs it. A collector that fails is recorded as
-`{"error": ...}`, the other collectors still run, and `test_fingerprint_collected`
-fails.
+and only skips what needs it. A command that fails is recorded as `{"rc": ...}`
+with the start and the end of its error output, one that hangs as
+`{"timeout": ...}`, and output without the expected lists as `{"error": ...}`.
+A collector that raises is recorded as `{"error": ...}` too, the other
+collectors still run, and `test_fingerprint_collected` fails.
 
 ## Running it
 
@@ -74,13 +76,13 @@ Top-level keys of `fingerprint.json`; every list is sorted unless noted.
 | `gnutls` | `system` and `normal` (`gnutls-cli --priority @SYSTEM` / `NORMAL --list`, preference order kept), `all` (`gnutls-cli --list`) |
 | `gnupg` | `pubkey`, `cipher`, `hash`, `aead`, `compression` from `gpg --version` |
 | `proc_crypto` | `"<name> [<driver>]"`: every `/proc/crypto` field except `refcnt` |
-| `kernel_fips_disabled` | algorithms the kernel log reports as `is disabled due to FIPS` |
+| `kernel_fips_disabled` | algorithms the kernel log reports as `is disabled due to FIPS`: empty outside FIPS kernel mode; `{"error": ...}` when the log of this boot cannot be read (it must start with the `Linux version` line) |
 | `crypto_policies` | `policy`, `backends.<file>` (`target`, `sha256`, non-comment `lines`) |
 | `postfix` | `defaults` (`postconf -d`) and `effective` TLS group parameters |
 | `stunnel` | `curves`, `ciphers`, ... from `stunnel -version` (declared defaults) |
 
 A section that could not be collected holds `{"missing": "<cmd>"}`,
-`{"rc": N, ...}` or `{"timeout": ...}` instead.
+`{"rc": N, ...}`, `{"timeout": ...}` or `{"error": ...}` instead.
 
 `diff.py` ignores version-only fields (`meta.packages`, `*.version`, back-end
 hashes, `/proc/crypto` priorities) and `openssl.algorithms_by_provider` (in
