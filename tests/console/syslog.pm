@@ -23,7 +23,14 @@ sub run {
     select_serial_terminal;
 
     # Install runtime dependencies
+    my $had_rsyslog = script_run('rpm -q rsyslog') == 0;
     install_package('rsyslog', trup_reboot => 1);
+    unless ($had_rsyslog) {
+        # The install enables rsyslog but doesn't start it, and journald
+        # reads rsyslog's forwarding drop-in only when it starts
+        systemctl 'restart systemd-journald';
+        systemctl 'start rsyslog';
+    }
 
     my $test_log_msg = 'Test Log Message FOOBAR123';
     assert_script_run "logger $test_log_msg";
