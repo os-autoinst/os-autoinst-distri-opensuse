@@ -120,15 +120,21 @@ changes only for lists where order is the preference (`*_effective`,
 ## PQC matrix
 
 `probe_pqc.py` records one result per client/server pair: `proto`, `client`,
-`server`, `observer`, `negotiated`, `pqc`, and on failure a `raw_tail`.
+`server`, `observer`, `negotiated`, `pqc`, and for a failure `client_tail` and
+`server_tail` (the end of the output of both sides). A pair has a result
+(`negotiated`) only when the handshake finished: both Finished messages (TLS),
+or SSH2_MSG_NEWKEYS in both directions (SSH). A group that was selected without
+that is a failure; the row keeps it in `detail.selected`.
 
 - **TLS clients** connect to `openssl s_server -trace`. The ServerHello
-  key_share is the negotiated group, and the ClientHello part gives the key
-  shares the client offered (`detail`). The ServerHello is sent before the
-  client checks the certificate, so self-signed certificates are fine.
+  key_share is the negotiated group (before TLS 1.3, the curve of the
+  ServerKeyExchange), and the ClientHello part gives the groups the client
+  supports and the key shares it offered (`detail`). A group that this
+  OpenSSL cannot name is named by its code point.
 - **TLS servers** are probed with `openssl s_client -trace`.
 - **SSH clients** connect to a one-shot `sshd -d` with every authentication
-  method disabled, and sshd logs `kex: algorithm: ...`.
+  method disabled, and sshd logs `kex: algorithm: ...`. "(no match)" is a
+  failure: there is no common key exchange.
 - **Control rows** (`[no system policy]`, `[-F none: upstream defaults]`)
   show the upstream default without crypto-policies.
 
@@ -142,8 +148,8 @@ the gap from `expected.json`. It does not fail, so that the update with the fix
 does not turn red. `test_pair_names` fails on a pair name that `PAIRS` does not
 list, and `test_probed_pairs_listed` on a probed pair that it does not list.
 
-A probe that fails (no negotiated group) fails the test, unless its output
-matches a `known_probe_failures` entry (`pair: [{match: regex, reason}]`):
+A probe that fails (no negotiated group) fails the test, unless the output of
+the client or the server matches a `known_probe_failures` entry (`pair: [{match: regex, reason}]`):
 then it is an xfail. Match on the exact error message, so that other failures
 of the same pair still fail.
 

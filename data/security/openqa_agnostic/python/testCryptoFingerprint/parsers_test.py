@@ -15,6 +15,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import collect  # noqa: E402
 import diff  # noqa: E402
+import probe_pqc  # noqa: E402
 import validate  # noqa: E402
 
 with open(os.path.join(HERE, "fixtures.json"), encoding="utf-8") as _f:
@@ -321,8 +322,121 @@ def test_fips_mode_reads_the_real_environment(monkeypatch):
 
 
 def test_probe_uses_the_same_fips_mode():
-    import probe_pqc
     assert probe_pqc.fips_mode is collect.fips_mode and probe_pqc.fips_env is collect.fips_env
+
+
+# ---------------------------------------------------------------- the PQC probe
+
+def trace(key):
+    return probe_pqc.parse_openssl_trace(fixture(key))
+
+
+def test_trace_hybrid_group_and_all_groups_of_the_client():
+    t = trace("openssl s_server -trace | TW, default client (X25519MLKEM768)")
+    assert t["chosen"] == "X25519MLKEM768" and t["completed"] and not t["hrr"] and not t["tls12"]
+    assert t["key_shares_offered"] == ["X25519MLKEM768", "ecdh_x25519"]
+    # The NIST curves have a second name in brackets in the trace: they were dropped
+    assert t["supported_groups"][:3] == ["X25519MLKEM768", "SecP256r1MLKEM768", "SecP384r1MLKEM1024"]
+    assert {"secp256r1", "secp384r1", "secp521r1"} <= set(t["supported_groups"])
+
+
+def test_trace_client_that_offers_only_a_nist_curve():
+    t = trace("openssl s_server -trace | TW, client offers only P-256")
+    assert t["supported_groups"] == t["key_shares_offered"] == [t["chosen"]] == ["secp256r1"]
+    assert t["completed"] and not probe_pqc.is_pqc(t["chosen"])
+
+
+def test_trace_group_that_the_trace_table_cannot_name():
+    # OpenSSL 3.5 prints UNKNOWN (4589) for SecP384r1MLKEM1024: the group was recorded as UNKNOWN
+    t = trace("openssl s_server -trace | TW, client offers SecP384r1MLKEM1024")
+    assert t["chosen"] == "SecP384r1MLKEM1024" and probe_pqc.is_pqc(t["chosen"])
+    assert t["key_shares_offered"] == t["supported_groups"] == ["SecP384r1MLKEM1024"]
+
+
+@pytest.mark.parametrize("line, name", [
+    ("X25519MLKEM768 (4588)", "X25519MLKEM768"),
+    ("secp256r1 (P-256) (23)", "secp256r1"),
+    ("ecdh_x25519 (29)", "ecdh_x25519"),
+    ("UNKNOWN (4589)", "SecP384r1MLKEM1024"),
+    ("UNKNOWN (513)", "MLKEM768"),
+    ("UNKNOWN (65000)", "UNKNOWN(65000)"),
+])
+def test_group_line(line, name):
+    assert probe_pqc.group_name(*probe_pqc.GROUP_LINE.match(line).groups()) == name
+
+
+@pytest.mark.parametrize("line", ["mldsa44 (0x0904)", "uncompressed (0) x", "no number", "X25519MLKEM768 (4588) extra"])
+def test_group_line_refuses_other_lines(line):
+    assert probe_pqc.GROUP_LINE.match(line) is None
+
+
+def test_trace_hello_retry_request():
+    t = trace("openssl s_server -trace | TW, HelloRetryRequest to P-384")
+    assert t["hrr"] and t["server_hellos"] == 2 and t["completed"]
+    assert t["initial_key_shares"] == ["X25519MLKEM768", "ecdh_x25519"]
+    assert t["key_shares_offered"] == [t["chosen"]] == ["secp384r1"]
+
+
+def test_trace_tls12_names_the_curve_of_the_server_key_exchange():
+    # It was recorded as a failed probe, without a group
+    t = trace("openssl s_server -trace | TW, TLS 1.2 client")
+    assert t["tls12"] and t["chosen"] == "ecdh_x25519" and t["completed"]
+    assert t["key_shares_offered"] == []
+
+
+@pytest.mark.parametrize("key", [
+    "openssl s_server -trace | TW, client rejects the certificate",
+    "openssl s_client -trace | TW, client rejects the certificate",
+])
+def test_trace_without_both_finished_messages_is_not_complete(key):
+    # The server selected X25519MLKEM768, but the client stopped at the certificate: not a result
+    t = trace(key)
+    assert t["chosen"] == "X25519MLKEM768" and t["completed"] is False
+
+
+def test_trace_of_the_client_is_complete_too():
+    t = trace("openssl s_client -trace | TW, TLS 1.3 (X25519MLKEM768)")
+    assert t["chosen"] == "X25519MLKEM768" and t["completed"]
+
+
+def test_trace_without_a_server_hello_is_not_complete():
+    lines = [ln for ln in fixture("openssl s_server -trace | TW, default client (X25519MLKEM768)").splitlines()
+             if "ServerHello" not in ln]
+    t = probe_pqc.parse_openssl_trace("\n".join(lines))
+    assert t["completed"] is False and t["chosen"] is None
+    assert probe_pqc.parse_openssl_trace("")["completed"] is False
+
+
+@pytest.mark.parametrize("key, expected", [
+    ("sshd -d | TW, mlkem768x25519-sha256", (True, "mlkem768x25519-sha256", True)),
+    ("ssh -v | TW, mlkem768x25519-sha256", (True, "mlkem768x25519-sha256", True)),
+    # "(no match)" was read as the key exchange "(no", and then listed as a known gap
+    ("sshd -d | TW, no common key exchange", (True, None, False)),
+    ("ssh -v | TW, no common key exchange", (True, None, False)),
+    ("sshd -d | TW, client gone before SSH2_MSG_NEWKEYS (the log cut there)",
+     (True, "mlkem768x25519-sha256", False)),
+])
+def test_parse_ssh_kex(key, expected):
+    assert probe_pqc.parse_ssh_kex(fixture(key)) == expected
+
+
+def test_parse_ssh_kex_needs_newkeys_in_both_directions():
+    kex = "debug1: kex: algorithm: mlkem768x25519-sha256\n"
+    assert probe_pqc.parse_ssh_kex(kex + "debug1: SSH2_MSG_NEWKEYS received\n") == (True, "mlkem768x25519-sha256", False)
+    assert probe_pqc.parse_ssh_kex(kex + "debug1: SSH2_MSG_NEWKEYS sent\n") == (True, "mlkem768x25519-sha256", False)
+
+
+def test_parse_ssh_kex_without_a_negotiation():
+    assert probe_pqc.parse_ssh_kex("") == (False, None, False)
+    assert probe_pqc.parse_ssh_kex("debug1: Connection closed\n") == (False, None, False)
+
+
+def test_parse_ssh_kex_uses_the_last_negotiation():
+    text = ("debug1: kex: algorithm: curve25519-sha256 [preauth]\ndebug1: SSH2_MSG_NEWKEYS sent [preauth]\n"
+            "debug1: SSH2_MSG_NEWKEYS received [preauth]\n"
+            "debug1: kex: algorithm: mlkem768x25519-sha256 [preauth]\n")
+    # The NEWKEYS lines before the last negotiation do not count for it
+    assert probe_pqc.parse_ssh_kex(text) == (True, "mlkem768x25519-sha256", False)
 
 
 # ---------------------------------------------------------------- the shape of a fingerprint

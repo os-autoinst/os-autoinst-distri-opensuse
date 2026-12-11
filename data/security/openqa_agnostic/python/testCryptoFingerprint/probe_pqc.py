@@ -2,7 +2,10 @@
 """PQC default-negotiation probe.
 
 Runs loopback handshakes between crypto stacks with *default* settings and
-records the key-exchange group / KEX each pair ends up with.
+records the key-exchange group / KEX each pair ends up with. A pair counts
+only when the handshake finished: both sides sent their Finished message
+(TLS) or SSH2_MSG_NEWKEYS (SSH). Otherwise the row records no group, only
+the one that was selected, and the output of both sides.
 
 On a host it first moves itself into a private user+network namespace (only
 `lo`, unreachable from outside), so servers that bind 0.0.0.0 (gnutls-serv)
@@ -138,13 +141,38 @@ def nss_tool(name):
 
 # ---------------------------------------------------------------- parsers
 
+# An OpenSSL whose trace has no name for a group prints UNKNOWN: name it by its code point
+GROUP_CODES = {512: "MLKEM512", 513: "MLKEM768", 514: "MLKEM1024", 4587: "SecP256r1MLKEM768",
+               4588: "X25519MLKEM768", 4589: "SecP384r1MLKEM1024",
+               25497: "X25519Kyber768Draft00", 25498: "SecP256r1Kyber768Draft00"}
+# "X25519MLKEM768 (4588)", "ecdh_x25519 (29)" and "secp256r1 (P-256) (23)"
+GROUP_LINE = re.compile(r"^(\S+)(?: \([^)]*\))? \((\d+)\)$")
+
+
+def group_name(name, code):
+    if name == "UNKNOWN":
+        return GROUP_CODES.get(int(code), f"UNKNOWN({code})")
+    return name
+
+
 def parse_openssl_trace(text):
-    """Parse `openssl s_server|s_client -trace` output: client offers and server choice."""
+    """Parse `openssl s_server|s_client -trace` output: client offers and server choice.
+
+    The trace of one side shows the records that it received and sent. The
+    handshake is complete when it shows a ServerHello (a HelloRetryRequest is
+    one too) and the Finished message of both sides. Before TLS 1.3 the group
+    is in the ServerKeyExchange message."""
     res = {"client_hellos": 0, "server_hellos": 0, "key_shares_offered": [], "supported_groups": [],
-           "chosen": None}
-    section, ext = None, None
+           "chosen": None, "tls12": False}
+    section, ext, direction, finished = None, None, None, set()
     for line in text.splitlines():
         s = line.strip()
+        if s.startswith("Received TLS Record"):
+            direction = "in"
+            continue
+        if s.startswith("Sent TLS Record"):
+            direction = "out"
+            continue
         if s.startswith("ClientHello, Length"):
             section, ext = "ch", None
             res["client_hellos"] += 1
@@ -152,36 +180,58 @@ def parse_openssl_trace(text):
                 res["initial_key_shares"] = res["key_shares_offered"]
                 res["key_shares_offered"] = []
             continue
-        if s.startswith("ServerHello, Length") or s.startswith("HelloRetryRequest"):
+        if s.startswith("ServerHello, Length"):
             section, ext = "sh", None
             res["server_hellos"] += 1
             continue
-        if re.match(r"^(EncryptedExtensions|Certificate|Finished|NewSessionTicket)", s):
+        if s.startswith("ServerKeyExchange, Length"):
+            section, ext = "ske", None
+            res["tls12"] = True
+            continue
+        if re.match(r"^(EncryptedExtensions|Certificate|Finished|NewSessionTicket|ServerHelloDone|ClientKeyExchange)", s):
+            if s.startswith("Finished, Length"):
+                finished.add(direction)
             section = None
             continue
         m = re.match(r"extension_type=(\w+)\(\d+\)", s)
         if m:
             ext = m.group(1)
             continue
-        if section == "ch" and ext == "key_share":
-            m = re.match(r"NamedGroup: (\S+)", s)
-            if m:
-                res["key_shares_offered"].append(m.group(1))
+        m = re.match(r"NamedGroup: (.+)$", s)
+        g = GROUP_LINE.match(m.group(1)) if m else None
+        if g and section == "ch" and ext == "key_share":
+            res["key_shares_offered"].append(group_name(*g.groups()))
+        elif g and section == "sh" and ext == "key_share":
+            res["chosen"] = group_name(*g.groups())
         elif section == "ch" and ext == "supported_groups" and res["client_hellos"] == 1:
-            m = re.match(r"^(\S+) \((\d+)\)$", s)
-            if m:
-                res["supported_groups"].append(m.group(1))
-        elif section == "sh" and ext == "key_share":
-            m = re.match(r"NamedGroup: (\S+)", s)
-            if m:
-                res["chosen"] = m.group(1)
+            g = GROUP_LINE.match(s)
+            if g:
+                res["supported_groups"].append(group_name(*g.groups()))
+        elif section == "ske":
+            m = re.match(r"named_curve: (.+)$", s)
+            g = GROUP_LINE.match(m.group(1)) if m else None
+            if g:
+                res["chosen"] = group_name(*g.groups())
     res["hrr"] = res["client_hellos"] > 1
+    res["completed"] = res["server_hellos"] > 0 and finished == {"in", "out"}
     return res
 
 
 def parse_ssh_kex(text):
-    m = re.findall(r"kex: algorithm: (\S+)", text)
-    return m[-1] if m else None
+    """The key exchange of `sshd -d` or `ssh -v` output.
+
+    Returns (found, kex, completed). found: there is a "kex: algorithm" line.
+    kex: its last value, None for "(no match)" (no common algorithm).
+    completed: both sides then sent SSH2_MSG_NEWKEYS."""
+    lines = text.splitlines()
+    at = [i for i, line in enumerate(lines) if "kex: algorithm: " in line]
+    if not at:
+        return False, None, False
+    value = re.sub(r" \[preauth\]$", "", lines[at[-1]].split("kex: algorithm: ", 1)[1].strip())
+    if value == "(no match)":
+        return True, None, False
+    rest = "\n".join(lines[at[-1]:])
+    return True, value, "SSH2_MSG_NEWKEYS sent" in rest and "SSH2_MSG_NEWKEYS received" in rest
 
 
 def parse_gnutls_cli(text):
@@ -192,6 +242,14 @@ def parse_gnutls_cli(text):
 
 
 # ---------------------------------------------------------------- probes
+
+def trace_detail(t, keys=("key_shares_offered", "supported_groups", "hrr", "initial_key_shares", "tls12")):
+    return {k: t[k] for k in keys if k in t and (t[k] or k == "hrr")}
+
+
+def join_notes(*notes):
+    return "; ".join(n for n in notes if n) or None
+
 
 class Probe:
     def __init__(self, tmp):
@@ -208,17 +266,25 @@ class Probe:
         self.noconf = os.path.join(tmp, "empty.cnf")
         open(self.noconf, "w").close()
 
-    def record(self, proto, client_name, server_name, observer, negotiated, note=None, detail=None, raw=None):
+    def record(self, proto, client_name, server_name, observer, negotiated, note=None, detail=None,
+               client_out="", server_out="", completed=True):
+        """One row of the matrix. `negotiated` is None when the probe failed. A group or KEX
+        that was selected without a finished handshake is not a result."""
+        if negotiated is not None and not completed:
+            note = f"the handshake did not finish after {negotiated} was selected" + (f"; {note}" if note else "")
+            detail = dict(detail or {}, selected=negotiated)
+            negotiated = None
         r = {"proto": proto, "client": client_name, "server": server_name, "observer": observer,
              "negotiated": negotiated, "pqc": is_pqc(negotiated)}
         if note:
             r["note"] = note
         if detail:
             r["detail"] = detail
-        if negotiated is None and raw:
-            r["raw_tail"] = raw[-3000:]
+        if negotiated is None:
+            r["client_tail"] = client_out[-1500:]
+            r["server_tail"] = server_out[-1500:]
         self.results.append(r)
-        print(f"  {proto:4} {client_name:38} -> {server_name:32} {negotiated}", file=sys.stderr)
+        print(f"  {proto:4} {client_name:38} -> {server_name:32} {negotiated or 'FAILED'}", file=sys.stderr)
 
     # --- TLS: openssl s_server as observer for arbitrary clients
     def tls_vs_openssl_server(self, client_name, mkcmd, env=None, www=False, note=None):
@@ -229,23 +295,24 @@ class Probe:
         try:
             if not wait_log(srv.log, r"ACCEPT"):
                 return self.record("tls", client_name, "openssl s_server", "server", None,
-                                   note="s_server did not start", raw=srv.output())
+                                   note="s_server did not start", server_out=srv.output())
             out = client(mkcmd(port), stdin_data="", env=env)
             time.sleep(0.3)
         finally:
             srv.stop()
         t = parse_openssl_trace(srv.output())
-        self.record("tls", client_name, "openssl s_server", "s_server -trace", t["chosen"], note=note,
-                    detail={k: t[k] for k in ("key_shares_offered", "supported_groups", "hrr",
-                                              "initial_key_shares") if k in t},
-                    raw=out + srv.output())
+        self.record("tls", client_name, "openssl s_server", "s_server -trace", t["chosen"],
+                    note=join_notes(note, "TLS 1.2" if t["tls12"] else None), detail=trace_detail(t),
+                    client_out=out, server_out=srv.output(), completed=t["completed"])
 
     # --- TLS: openssl s_client as observer against arbitrary servers
-    def tls_openssl_client_vs(self, server_name, port, env=None, note=None):
+    def tls_openssl_client_vs(self, server_name, port, srv, env=None, note=None):
         out = client(["openssl", "s_client", "-connect", f"127.0.0.1:{port}", "-trace"], stdin_data="", env=env)
         t = parse_openssl_trace(out)
-        self.record("tls", "openssl s_client", server_name, "s_client -trace", t["chosen"], note=note,
-                    detail={k: t[k] for k in ("key_shares_offered", "hrr")}, raw=out)
+        self.record("tls", "openssl s_client", server_name, "s_client -trace", t["chosen"],
+                    note=join_notes(note, "TLS 1.2" if t["tls12"] else None),
+                    detail=trace_detail(t, ("key_shares_offered", "hrr", "tls12")),
+                    client_out=out, server_out=srv.output(), completed=t["completed"])
 
     def openssl_pair(self):
         self.tls_vs_openssl_server("openssl s_client",
@@ -280,14 +347,16 @@ class Probe:
         try:
             if not wait_port(port):
                 self.record("tls", "gnutls-cli", "gnutls-serv", "-", None, note="gnutls-serv did not start",
-                            raw=srv.output())
+                            server_out=srv.output())
             else:
                 out = client(cli(port))
-                self.record("tls", "gnutls-cli", "gnutls-serv", "gnutls-cli", parse_gnutls_cli(out), raw=out)
+                self.record("tls", "gnutls-cli", "gnutls-serv", "gnutls-cli", parse_gnutls_cli(out),
+                            client_out=out, server_out=srv.output())
                 out = client(cli(port, ("--priority", "NORMAL")))
                 self.record("tls", "gnutls-cli [--priority NORMAL]", "gnutls-serv", "gnutls-cli",
-                            parse_gnutls_cli(out), note="apps that hard-code NORMAL instead of @SYSTEM", raw=out)
-                self.tls_openssl_client_vs("gnutls-serv", port)
+                            parse_gnutls_cli(out), note="apps that hard-code NORMAL instead of @SYSTEM",
+                            client_out=out, server_out=srv.output())
+                self.tls_openssl_client_vs("gnutls-serv", port, srv)
         finally:
             srv.stop()
         self.tls_vs_openssl_server("gnutls-cli", lambda p: cli(p))
@@ -315,7 +384,8 @@ class Probe:
             p = subprocess.run(cmd, capture_output=True, text=True)
             if p.returncode != 0:
                 return self.record("tls", "openssl s_client", "nss selfserv", "-", None,
-                                   note=f"NSS database setup failed: {' '.join(cmd[:2])}", raw=p.stdout + p.stderr)
+                                   note=f"NSS database setup failed: {' '.join(cmd[:2])}",
+                                   client_out=p.stdout + p.stderr)
         if tstclnt:
             self.tls_vs_openssl_server("nss tstclnt",
                                        lambda p: [tstclnt, "-h", "127.0.0.1", "-p", str(p), "-d", db,
@@ -329,10 +399,10 @@ class Probe:
                           os.path.join(self.tmp, "selfserv.pid")], self.tmp, f"selfserv_{port}")
             try:
                 if wait_port(port):
-                    self.tls_openssl_client_vs("nss selfserv", port)
+                    self.tls_openssl_client_vs("nss selfserv", port, srv)
                 else:
                     self.record("tls", "openssl s_client", "nss selfserv", "-", None, note="selfserv did not start",
-                                raw=srv.output())
+                                server_out=srv.output())
             finally:
                 srv.stop()
 
@@ -349,10 +419,10 @@ class Probe:
         srv = Server(["stunnel", cfg], self.tmp, f"stunnel_srv_{port}")
         try:
             if wait_port(port):
-                self.tls_openssl_client_vs("stunnel (server mode)", port)
+                self.tls_openssl_client_vs("stunnel (server mode)", port, srv)
             else:
                 self.record("tls", "openssl s_client", "stunnel (server mode)", "-", None,
-                            note="stunnel did not start", raw=srv.output())
+                            note="stunnel did not start", server_out=srv.output())
         finally:
             srv.stop()
 
@@ -378,12 +448,12 @@ class Probe:
         b = subprocess.run(["go", "build", "-o", exe, src], capture_output=True, text=True, env=env)
         if b.returncode != 0:
             return self.record("tls", "go crypto/tls", "go crypto/tls", "-", None, note="go build failed",
-                               raw=b.stdout + b.stderr)
+                               client_out=b.stdout + b.stderr)
         ver = subprocess.run(["go", "version"], capture_output=True, text=True, env=env).stdout.strip()
         out = client([exe, "pair", self.cert, self.key])
         m = re.search(r"curve=(\S+)", out)
         self.record("tls", "go crypto/tls", "go crypto/tls", "go ConnectionState", m.group(1) if m else None,
-                    note=ver, raw=out)
+                    note=ver, client_out=out)
         self.tls_vs_openssl_server("go crypto/tls", lambda p: [exe, "client", f"127.0.0.1:{p}"], note=ver)
 
     # --- SSH: sshd -d as observer for arbitrary clients
@@ -423,17 +493,20 @@ class Probe:
                           "-h", self.hostkey] + noauth + cfg_args, self.tmp, f"sshd_{port}")
             try:
                 if not wait_log(srv.log, rf"Server listening on 127\.0\.0\.1 port {port}"):
-                    self.record("ssh", name, "sshd", "-", None, note=f"sshd did not start ({src})", raw=srv.output())
+                    self.record("ssh", name, "sshd", "-", None, note=f"sshd did not start ({src})",
+                                server_out=srv.output())
                     continue
                 out = client(mk(port))
                 time.sleep(0.3)
             finally:
                 srv.stop()
-            kex = parse_ssh_kex(srv.output()) or parse_ssh_kex(out)
-            note = f"{note}; sshd config: {src}" if note else f"sshd config: {src}"
-            # client last: record() keeps only the tail
-            self.record("ssh", name, "sshd", "sshd -d", kex, note=note,
-                        raw=srv.output() + "\n--- client ---\n" + out)
+            found, kex, completed = parse_ssh_kex(srv.output())
+            if not found:  # the client log may show a negotiation that sshd did not log
+                found, kex, completed = parse_ssh_kex(out)
+            note = join_notes(note, f"sshd config: {src}",
+                              "sshd and ssh have no common key exchange: (no match)" if found and kex is None else None)
+            self.record("ssh", name, "sshd", "sshd -d", kex, note=note, client_out=out, server_out=srv.output(),
+                        completed=completed)
 
 
 def sshd_vendor_config_readable():

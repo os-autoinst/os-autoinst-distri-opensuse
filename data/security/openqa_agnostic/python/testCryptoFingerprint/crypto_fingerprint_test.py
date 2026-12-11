@@ -18,7 +18,9 @@ survives reboots, so a later run in another FIPS mode can diff against it.
   probe agree on the pair names, so that no expectation is silently unused
 - test_pqc_default[pair]: the pair negotiated a PQC group when expected.json
   says so for this FIPS mode; known gaps are xfail, other pairs are recorded.
-  A probe that fails with an output listed in known_probe_failures is xfail.
+  A pair whose handshake did not finish is a failed probe. A probe that fails
+  with an output (of the client or of the server) listed in known_probe_failures
+  is xfail.
   A known gap that negotiates PQC passes and is listed in known_gaps_fixed.txt
 - test_kernel_algorithms_kept: in FIPS kernel mode, no /proc/crypto algorithm
   is gone unless the kernel reports it disabled due to FIPS
@@ -201,10 +203,12 @@ def test_pqc_default(matrix, pair):
         note = r.get("note", "")
         if "not installed" in note or "not shipped" in note:
             pytest.skip(note)
+        output = r.get("client_tail", "") + "\n" + r.get("server_tail", "")
         for known in KNOWN_PROBE_FAILURES.get(pair, []):
-            if re.search(known["match"], r.get("raw_tail", "")):
+            if re.search(known["match"], output):
                 pytest.xfail(f"known bug: {known['reason']}")
-        pytest.fail(f"probe failed: {note}\n{r.get('raw_tail', '')[-1500:]}", pytrace=False)
+        pytest.fail(f"probe failed: {note}\n--- client ---\n{r.get('client_tail', '')[-700:]}"
+                    f"\n--- server ---\n{r.get('server_tail', '')[-700:]}", pytrace=False)
     print(f"{pair}: {r['negotiated']} (pqc={r['pqc']})")
     if EXPECTED is None:
         pytest.skip(f"no expectations for FIPS mode {MODE}: see test_expectations_defined")
