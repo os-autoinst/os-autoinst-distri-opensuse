@@ -9,6 +9,8 @@ import json
 import os
 import sys
 
+import pytest
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import collect  # noqa: E402
@@ -258,3 +260,64 @@ def test_collect_stunnel_reads_stderr(monkeypatch):
     assert collect.collect_stunnel() == {"rc": 1}
     monkeypatch.setattr(collect, "tool", lambda name, **kw: None)
     assert collect.collect_stunnel() == {"missing": "stunnel"}
+
+
+# What each library did with each value of its variable, as measured with the library itself
+# (gnutls-cli --fips140-mode, gcry_control(GCRYCTL_FIPS_MODE_P), modutil -chkfips true,
+# openssl list -providers) on Tumbleweed, Leap 16.0 and SLE 15 SP7
+FIPS_ENV_VALUES = [
+    ("OPENSSL_FORCE_FIPS_MODE", ["0", "1", "", "no", "off", "yes"], []),
+    ("LIBGCRYPT_FORCE_FIPS_MODE", ["0", "1", "", "no"], []),
+    ("GNUTLS_FORCE_FIPS_MODE", ["1", "3", "4", "1x"], ["0", "2", "5", "", "01", " 1", "yes"]),
+    ("NSS_FIPS", ["1", "y", "Y", "yes", "fips", "FIPS", "true", "True", "on", "1x"],
+     ["0", "2", "", "n", "no", "off"]),
+]
+
+
+@pytest.mark.parametrize("name, value, turns_on", [
+    (name, value, value in on) for name, on, off in FIPS_ENV_VALUES for value in on + off])
+def test_fips_env_value(name, value, turns_on):
+    assert collect.fips_env({name: value}) == ([name] if turns_on else [])
+
+
+def test_fips_env_variables_have_a_rule():
+    # a new variable in FIPS_ENV_RULES needs rows in the table above
+    assert list(collect.FIPS_ENV_RULES) == collect.FIPS_ENV_VARS
+    assert set(collect.FIPS_ENV_VARS) == {name for name, _, _ in FIPS_ENV_VALUES}
+
+
+def test_fips_env_ignores_other_variables_and_keeps_rule_order():
+    environ = {"PATH": "/usr/bin", "FIPS": "1", "NSS_FIPS": "1", "OPENSSL_FORCE_FIPS_MODE": "1",
+               "GNUTLS_FORCE_FIPS_MODE": "2"}
+    assert collect.fips_env(environ) == ["OPENSSL_FORCE_FIPS_MODE", "NSS_FIPS"]
+    assert collect.fips_env({}) == []
+
+
+def test_fips_mode(monkeypatch):
+    def proc(content):
+        monkeypatch.setattr(collect, "read", lambda path: content)
+
+    proc("1\n")
+    assert collect.fips_mode({}) == "kernel"
+    assert collect.fips_mode({"OPENSSL_FORCE_FIPS_MODE": "1"}) == "kernel"  # the kernel wins
+    proc("0\n")
+    assert collect.fips_mode({}) == "off"
+    assert collect.fips_mode({"OPENSSL_FORCE_FIPS_MODE": "1"}) == "env"
+    assert collect.fips_mode({"GNUTLS_FORCE_FIPS_MODE": "2"}) == "off"  # not a FIPS value
+    proc({"error": "/proc/sys/crypto/fips_enabled: No such file or directory"})
+    assert collect.fips_mode({}) == "off"
+    assert collect.fips_mode({"LIBGCRYPT_FORCE_FIPS_MODE": ""}) == "env"  # set is enough for libgcrypt
+
+
+def test_fips_mode_reads_the_real_environment(monkeypatch):
+    monkeypatch.setattr(collect, "read", lambda path: "0\n")
+    for name in collect.FIPS_ENV_VARS:
+        monkeypatch.delenv(name, raising=False)
+    assert collect.fips_mode() == "off"
+    monkeypatch.setenv("NSS_FIPS", "on")
+    assert collect.fips_mode() == "env"
+
+
+def test_probe_uses_the_same_fips_mode():
+    import probe_pqc
+    assert probe_pqc.fips_mode is collect.fips_mode and probe_pqc.fips_env is collect.fips_env

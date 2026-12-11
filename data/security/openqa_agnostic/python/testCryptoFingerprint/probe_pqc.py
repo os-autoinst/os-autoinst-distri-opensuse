@@ -27,7 +27,7 @@ import time
 HERE = os.path.dirname(os.path.abspath(__file__))
 TIMEOUT = 15
 sys.path.insert(0, HERE)  # -I drops the script directory from sys.path
-from collect import FIPS_ENV_VARS  # noqa: E402
+from collect import fips_env, fips_mode, ok, read  # noqa: E402
 
 
 # ---------------------------------------------------------------- isolation
@@ -478,12 +478,12 @@ def main():
             if "=" in line:
                 k, v = line.rstrip().split("=", 1)
                 osr[k] = v.strip('"')
-    with open("/proc/sys/crypto/fips_enabled") as f:
-        fips = f.read().strip()
+    enabled = read("/proc/sys/crypto/fips_enabled")
+    fips = enabled.strip() if ok(enabled) else "n/a"
     policy = (subprocess.run(["update-crypto-policies", "--show"], capture_output=True, text=True).stdout.strip()
               if shutil.which("update-crypto-policies") else "n/a (crypto-policies-scripts missing)")
     curl_v = subprocess.run(["curl", "-V"], capture_output=True, text=True).stdout if have("curl") else ""
-    meta = {"os": osr.get("PRETTY_NAME"), "version": osr.get("VERSION_ID"), "fips_enabled": fips,
+    meta = {"os": osr.get("PRETTY_NAME"), "version": osr.get("VERSION_ID"), "mode": fips_mode(), "fips_enabled": fips,
             "policy": policy, "euid": os.geteuid(), "netns": not args.no_netns,
             "curl": curl_v.splitlines()[0] if curl_v else None,
             "curl_protocols": next((ln for ln in curl_v.splitlines() if ln.startswith("Protocols:")), None)}
@@ -504,12 +504,12 @@ def main():
             except Exception as e:  # one broken probe must not hide the others
                 pr.record("?", step.__name__, "?", "-", None, note=f"probe error: {e!r}")
         doc = {"meta": meta, "results": pr.results}
-    env = [v for v in FIPS_ENV_VARS if v in os.environ]
+    env = fips_env()
     meta["fips_env"] = env
     with open(args.output, "w") as f:
         json.dump(doc, f, indent=1)
         f.write("\n")
-    fips_txt = f"fips_enabled={fips}" + (f", FIPS env: {' '.join(env)}" if env else "")
+    fips_txt = f"mode={meta['mode']}, fips_enabled={fips}" + (f", FIPS env: {' '.join(env)}" if env else "")
     label = f"{meta['os']} {meta['version'] or ''} ({fips_txt}, policy={policy})"
     if args.md:
         with open(args.md, "w") as f:

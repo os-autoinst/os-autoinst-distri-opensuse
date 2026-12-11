@@ -38,7 +38,18 @@ OPENSSL_CATEGORIES = [
     "digest", "cipher", "kdf", "mac", "public-key", "kem", "signature", "key-exchange",
     "asymcipher",
 ]
-FIPS_ENV_VARS = ["OPENSSL_FORCE_FIPS_MODE", "GNUTLS_FORCE_FIPS_MODE", "LIBGCRYPT_FORCE_FIPS_MODE", "NSS_FIPS"]
+# The variables that turn on the FIPS mode of one library, and which values do it
+# (checked with each library on Tumbleweed, Leap 16.0 and SLE 15 SP7). OpenSSL and
+# libgcrypt only test that the variable is set: OPENSSL_FORCE_FIPS_MODE=0 turns FIPS on.
+# GnuTLS reads the first character: 1 is strict, 3 is lax, 4 only logs, and 2 runs the
+# self-tests without FIPS mode. NSS accepts 1, y, yes, true, on and fips, in any case
+FIPS_ENV_RULES = {
+    "OPENSSL_FORCE_FIPS_MODE": lambda value: True,
+    "GNUTLS_FORCE_FIPS_MODE": lambda value: value[:1] in ("1", "3", "4"),
+    "LIBGCRYPT_FORCE_FIPS_MODE": lambda value: True,
+    "NSS_FIPS": lambda value: value[:1] in ("1", "y", "Y") or value.lower() in ("fips", "true", "on"),
+}
+FIPS_ENV_VARS = list(FIPS_ENV_RULES)
 
 
 def tool(name, sbin_dirs=("/usr/sbin", "/sbin")):
@@ -80,14 +91,20 @@ def ok(x):
     return isinstance(x, str)
 
 
-def fips_mode():
+def fips_env(environ=None):
+    """The FIPS variables of the environment that turn on the FIPS mode of their library."""
+    environ = os.environ if environ is None else environ
+    return [v for v, turns_on in FIPS_ENV_RULES.items() if v in environ and turns_on(environ[v])]
+
+
+def fips_mode(environ=None):
     """The FIPS mode of the running system: kernel, env or off. This is the one
-    definition: the pytest suite imports it and the openQA module runs
-    collect.py --print-mode."""
+    definition: the pytest suite and probe_pqc.py import it, and the openQA module
+    runs collect.py --print-mode."""
     enabled = read("/proc/sys/crypto/fips_enabled")
     if ok(enabled) and enabled.strip() == "1":
         return "kernel"
-    return "env" if any(v in os.environ for v in FIPS_ENV_VARS) else "off"
+    return "env" if fips_env(environ) else "off"
 
 
 # ---------------------------------------------------------------- meta

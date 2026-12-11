@@ -42,8 +42,12 @@ for env mode yet: add one from a verification run before scheduling it, or
 FIPS is not supported) only the FIPS-off run happens.
 
 The FIPS mode is defined once, by `fips_mode()` in `collect.py`: kernel when
-`/proc/sys/crypto/fips_enabled` is 1, env when one of the `FIPS_ENV_VARS` is
-set, off otherwise. The test suite and `probe_pqc.py` import it, and the openQA
+`/proc/sys/crypto/fips_enabled` is 1, env when one of the `FIPS_ENV_VARS` has a
+value that turns on FIPS mode in its library (`FIPS_ENV_RULES`), off otherwise.
+OpenSSL and libgcrypt only test that the variable is set, so even
+`OPENSSL_FORCE_FIPS_MODE=0` turns FIPS on. GnuTLS reads the first character of
+its variable (1, 3 and 4 turn FIPS on, 2 does not) and NSS accepts 1, y, yes,
+true, on and fips. The test suite and `probe_pqc.py` import it, and the openQA
 module names its results after `python3 -I collect.py --print-mode`.
 
 Standalone, as root, with the agnosticTestRunner layout (`../lib/helper.sh`):
