@@ -3,7 +3,9 @@
 #
 # Single node inventory for the suse.trento.site playbook of ansible-trento,
 # based on examples/single-node/inventory.yml in
-# https://github.com/trento-project/ansible, without alerting and with TLS.
+# https://github.com/trento-project/ansible, with TLS. Alerting is enabled with a
+# placeholder SMTP server, as in trento-installation-automation, so the alerting
+# settings of Trento Web are available to the Cypress tests.
 # The ${...} placeholders are replaced by the test.
 
 ---
@@ -50,3 +52,11 @@ all:
     provision_rabbitmq: true
     provision_prometheus: true
     provision_proxy: true
+
+    web_enable_alerting: true
+    web_alert_sender: "trento@localhost"
+    web_alert_recipient: "admin@localhost"
+    web_smtp_server: "localhost"
+    web_smtp_port: 1025
+    web_smtp_user: "trentouser"
+    web_smtp_password: "pass"
