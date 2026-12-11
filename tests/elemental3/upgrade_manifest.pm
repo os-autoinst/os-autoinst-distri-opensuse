@@ -277,43 +277,13 @@ sub post_fail_hook {
 
     record_info(__PACKAGE__ . ':' . 'post_fail_hook');
 
-    # No GUI, easier and quicker to use the serial console. If the console
-    # cannot be used (e.g. the node is not logged in), record it and skip the
-    # diagnostics that need a shell
-    my $logged_in = eval { select_serial_terminal(); 1 };
-    unless ($logged_in) {
-        record_info('Post Fail', "No serial login: ${@}", result => 'softfail');
-        return $self->SUPER::post_fail_hook;
+    # Check the upgrade status, the recent events (webhook errors) and the
+    # LCM logs, only if the serial console can be used
+    if (collect_k8s_logs()) {
+        record_info('Post Fail Upgrade', script_output('kubectl get release upgrade-manifest -o yaml 2>&1', proceed_on_failure => 1));
+        record_info('Post Fail Events', script_output('kubectl get events -A --sort-by=.lastTimestamp 2>&1 | tail -n 50', proceed_on_failure => 1));
+        record_info('Post Fail LCM logs', script_output('kubectl logs -n elemental-system deploy/elemental-lifecycle-manager --tail=200 2>&1', proceed_on_failure => 1));
     }
-
-    # Useful to debug K8s starting issues
-    foreach my $svc ('k8s-config-installer', 'k8s-resource-installer', 'k3s', 'rke2-server', 'rke2-agent') {
-        my $log_file = "/tmp/${svc}_log";
-        script_run("journalctl -xeu $svc.service >$log_file");
-        # Upload only if the file is not empty
-        upload_logs($log_file, failok => 1) unless (script_run("[[ -s $log_file ]]"));
-    }
-
-    # Log all resources for debugging
-    # NOTE: only if kubectl is available and the API server answers, otherwise
-    #       the error message would be parsed as a list of resources
-    my $res_file = '/tmp/k8s_api_resources';
-    my @resources;
-    @resources = split(/\n/, script_output("cat $res_file"))
-      if (script_run("kubectl api-resources --verbs=list -o name >$res_file 2>/dev/null") == 0);
-    foreach my $res (@resources) {
-        my $log_file = "/tmp/k8s_get_${res}.log";
-        script_run("kubectl get $res -A --ignore-not-found >$log_file 2>&1");
-        # Upload only if the file is not empty
-        upload_logs($log_file, failok => 1) unless (script_run("[[ -s $log_file ]]"));
-    }
-
-    # Check upgrade status
-    record_info('Post Fail Upgrade', script_output('kubectl get release upgrade-manifest -o yaml 2>&1', proceed_on_failure => 1));
-
-    # Check the LCM and K8s state: pods (image pulls, crashes) and recent events (webhook errors)
-    record_info('Post Fail Pods', script_output('kubectl get pods -A -o wide 2>&1', proceed_on_failure => 1));
-    record_info('Post Fail Events', script_output('kubectl get events -A --sort-by=.lastTimestamp 2>&1 | tail -n 50', proceed_on_failure => 1));
 
     # Execute the common part
     $self->SUPER::post_fail_hook;
