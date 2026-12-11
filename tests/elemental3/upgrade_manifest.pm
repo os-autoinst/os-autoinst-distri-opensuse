@@ -9,7 +9,7 @@ use Mojo::Base 'opensusebasetest';
 use testapi;
 use elemental3;
 use serial_terminal qw(select_serial_terminal);
-use utils qw(file_content_replace);
+use utils qw(file_content_replace script_retry);
 
 sub run {
     my ($self) = @_;
@@ -81,6 +81,48 @@ sub run {
     record_info('Upgrade apply', script_output("cat ${apply_log}", proceed_on_failure => 1));
     die $@ unless $apply_ok;
     record_info('Upgrade Plan status', script_output('kubectl get release upgrade-manifest -o yaml 2>&1'));
+
+    # Force the LCM version, only if LCM_REGISTRY is defined. This is done only
+    # after the LCM upgrade phase: this phase sets the LCM HelmCharts to the
+    # charts and version of the release manifest, so an earlier patch would be
+    # overwritten.
+    # NOTE: LCM_REGISTRY is the full image repository, as in generate_image.pm
+    if (my $lcm_registry = get_var('LCM_REGISTRY')) {
+        # Without LCM_TAG, use the newest chart version and its appVersion as
+        # image tag: Helm does not accept 'latest' as a chart version, and an
+        # empty image tag makes the chart use its appVersion
+        my $lcm_tag = get_var('LCM_TAG', '');
+        my $version = $lcm_tag ? "\"${lcm_tag}\"" : 'null';
+        # Charts are published in a 'charts' tree next to the 'containers' one:
+        #   <prj>/containers/<path>/<name> => <prj>/charts/<path>/charts/<name>
+        my $chart_registry = get_var('LCM_CHART_REGISTRY');
+        unless ($chart_registry) {
+            ($chart_registry = $lcm_registry) =~ s{/containers/(.*)/[^/]+$}{/charts/$1/charts}
+              or die "Cannot find the LCM charts path from '${lcm_registry}', set LCM_CHART_REGISTRY!";
+        }
+
+        # Patch as soon as the LCM upgrade phase is done, to limit what the
+        # release LCM does before the forced one takes over
+        script_retry(
+            q{kubectl get release upgrade-manifest -o jsonpath='{.status.conditions[?(@.type=="LCMUpgraded")].status}' | grep -qx True},
+            delay => 2,
+            retry => int($timeout / 2),
+            fail_message => 'LCM upgrade phase did not complete'
+        );
+        # The CRDs chart has to match the LCM version as well
+        foreach my $chart ('elemental-lifecycle-manager-crds', 'elemental-lifecycle-manager') {
+            my $set = ($chart eq 'elemental-lifecycle-manager')
+              ? ", \"set\": {\"image.repository\": \"${lcm_registry}\", \"image.tag\": \"${lcm_tag}\"}"
+              : '';
+            kubectl_cmd(
+                cmd => "patch helmchart ${chart} -n kube-system --type merge -p "
+                  . "'{\"spec\": {\"chart\": \"oci://${chart_registry}/${chart}\", "
+                  . "\"insecureSkipTLSVerify\": true, \"version\": ${version}${set}}}'"
+            );
+        }
+        record_info('LCM charts patched',
+            "charts: oci://${chart_registry} / image: ${lcm_registry} / version: " . ($lcm_tag || 'newest chart, image tag is its appVersion'));
+    }
 
     # Select SUT for bootloader
     select_console('sut');
@@ -164,6 +206,9 @@ sub get_versions {
     # Helm: the revision of each release, it changes even if the chart
     # version does not, so it shows if a chart has been redeployed
     $versions{helm} = script_output(q{kubectl get secrets -A -l owner=helm -o custom-columns=NAME:.metadata.name --no-headers | sort});
+    # Helm: the chart actually deployed for each Helm managed Deployment, as
+    # the HelmChart version can be empty (newest chart used)
+    $versions{deployed_charts} = script_output(q{kubectl get deployments -A -l app.kubernetes.io/managed-by=Helm -o custom-columns='NAME:.metadata.name,CHART:.metadata.labels.helm\.sh/chart' --no-headers | sort});
 
     return \%versions;
 }
