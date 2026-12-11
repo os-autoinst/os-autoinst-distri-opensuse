@@ -13,6 +13,7 @@ instead of needing a hand-maintained list.
 | `expected.json` | which pairs must negotiate a post-quantum group, per FIPS mode |
 | `approvals.json` | accepted diff lines |
 | `crypto_fingerprint_test.py` | pytest suite run by `runtest` and by openQA |
+| `parsers_test.py` | unit tests of the parsers with the real command output in `fixtures.json`; `runtest` runs them first |
 
 Everything is Python 3 stdlib. A missing tool is recorded as `{"missing": ...}`
 and only skips what needs it. A collector that fails is recorded as
@@ -49,6 +50,7 @@ Standalone, as root, with the agnosticTestRunner layout (`../lib/helper.sh`):
 
 Or the tools directly, also as a normal user:
 
+    python3 -m pytest parsers_test.py   # no root, no crypto tools needed
     python3 -I collect.py -o fp.json
     python3 -I probe_pqc.py -o pqc.json --md pqc.md   # isolates itself in a private netns
     python3 -I diff.py old.json new.json --approved approvals.json --scope 16.0-vs-16.1
@@ -67,7 +69,7 @@ Top-level keys of `fingerprint.json`; every list is sorted unless noted.
 | Key | Content |
 |---|---|
 | `meta` | `schema`, `os`, `kernel`, `arch`, `fips` (`mode`: off/env/kernel, `kernel_fips_enabled`, `cmdline_fips`, `env`), `packages` (name: version-release of every installed package built from a source package in `SOURCE_PACKAGES`; versions installed side by side are separated by a space) |
-| `openssl` | `providers` (name, status); `algorithms.<category>` (available from any provider) and `algorithms_by_provider.<category>.<provider>` for digest, cipher, kdf, mac, public-key, kem, signature, key-exchange, asymcipher; `tls13_groups`, `tls12_groups` (implemented groups, in OpenSSL order), `tls_signature_algorithms` |
+| `openssl` | `providers` (name and status, from `openssl list -providers`); `algorithms.<category>` (available from any provider) and `algorithms_by_provider.<category>.<provider>` for digest, cipher, kdf, mac, public-key, kem, signature, key-exchange, asymcipher; `tls13_groups`, `tls12_groups` (implemented groups, in OpenSSL order), `tls_signature_algorithms` |
 | `openssh` | `supported` (`ssh -Q` kex, cipher, mac, key, sig), `client_effective` and `server_effective` (`ssh -G` / `sshd -T`, preference order kept), `server_config_source` |
 | `gnutls` | `system` and `normal` (`gnutls-cli --priority @SYSTEM` / `NORMAL --list`, preference order kept), `all` (`gnutls-cli --list`) |
 | `gnupg` | `pubkey`, `cipher`, `hash`, `aead`, `compression` from `gpg --version` |
@@ -153,7 +155,9 @@ outside openQA, such as the 16.0 and 16.1 matrices of two jobs.
 
 1. Write a `collect_<name>()` function in `collect.py` that returns a dict.
    Use `run()` for commands: it returns the output, or a dict that says why
-   the command could not run.
+   the command could not run. Parse the output in a separate `parse_<name>()`
+   function, and test it in `parsers_test.py` with the real output, added to
+   `fixtures.json`.
 2. Return capabilities, not versions: put versions in `meta.packages` (add the
    source package to `SOURCE_PACKAGES`). Sort lists unless the order is a
    preference.

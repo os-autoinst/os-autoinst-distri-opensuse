@@ -120,6 +120,8 @@ def collect_meta():
 
 ALG_LINE = re.compile(r"^\s*(?:IDs:\s*)?(?:\{\s*(?P<set>[^}]*)\}|(?P<one>\S+))\s*@\s*(?P<prov>\S+)(?P<rest>.*)$")
 OID = re.compile(r"^[0-9]+(\.[0-9]+)+$")
+PROVIDER_LINE = re.compile(r"^  (\S+)\s*$")
+PROVIDER_PROPERTY = re.compile(r"^    (name|status):\s*(.*?)\s*$")
 
 
 def alg_name(aliases):
@@ -127,27 +129,35 @@ def alg_name(aliases):
     return "/".join(sorted(set(names))) if names else aliases.strip()
 
 
+def parse_providers(text):
+    """Return the name and status of each provider in "openssl list -providers".
+
+    A provider name has an indent of two spaces, its properties have an
+    indent of four spaces. Keep only name and status, and keep the first
+    value: with -verbose, OpenSSL also shows the parameter types at six
+    spaces, with the same keys. A line with less indent ends the provider."""
+    providers, cur = {}, None
+    for line in text.splitlines():
+        m = PROVIDER_LINE.match(line)
+        if m:
+            cur = providers.setdefault(m.group(1), {})
+        elif not line.startswith("    "):
+            cur = None
+        elif cur is not None and (m := PROVIDER_PROPERTY.match(line)):
+            cur.setdefault(m.group(1), m.group(2))
+    return providers
+
+
 def collect_openssl():
     if shutil.which("openssl") is None:
         return {"missing": "openssl"}
     ver = run(["openssl", "version"])
     out = {"version": ver.strip() if ok(ver) else ver}
-    prov = run(["openssl", "list", "-providers", "-verbose"])
-    providers = {}
+    # No -verbose: it adds only the build info and the parameter types
+    prov = run(["openssl", "list", "-providers"])
     if ok(prov):
-        cur = None
-        for line in prov.splitlines():
-            m = re.match(r"^  (\S+)$", line)
-            if m:
-                cur = m.group(1)
-                providers[cur] = {}
-            elif cur and ":" in line:
-                k, v = line.strip().split(":", 1)
-                providers[cur][k.strip()] = v.strip()
-        for p in providers.values():  # versions are meta, not capability
-            p.pop("version", None)
-            p.pop("build info", None)
-    out["providers"] = providers
+        prov = parse_providers(prov) or {"error": "no provider in the output of openssl list -providers"}
+    out["providers"] = prov
     # algorithms: what is available from any provider, which is what the diff
     # looks at. In FIPS mode the default provider is replaced by fips+base, so
     # a per-provider view would report every algorithm as moved.

@@ -27,7 +27,7 @@ set -e
 
 source ../lib/helper.sh
 
-TEST_FILES=(crypto_fingerprint_test.py collect.py probe_pqc.py diff.py gotls.go expected.json approvals.json)
+TEST_FILES=(crypto_fingerprint_test.py parsers_test.py collect.py probe_pqc.py diff.py gotls.go expected.json approvals.json fixtures.json)
 
 handle_args "$0" "$@"
 
@@ -39,7 +39,7 @@ done
 # Exit 0 when results.xml has test cases, also when tests fail: see
 # testOpenSSHPQCKex/runtest for why agnosticTestRunner needs that.
 set +e
-pytest -v -s --tb=short crypto_fingerprint_test.py --junitxml=results.xml
+pytest -v -s --tb=short parsers_test.py crypto_fingerprint_test.py --junitxml=results.xml
 rc=$?
 set -e
 if [ -f results.xml ] && grep -q '<testcase' results.xml; then
