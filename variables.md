@@ -143,6 +143,9 @@ KIRK_RS_REPO | string | https://download.opensuse.org/repositories/devel:/openSU
 KUBECTL_CLUSTER | string | | Defines the cluster used to test `kubectl`. Currently only `k3s` is supported.
 KUBECTL_VERSION | string | v1.22.12 | Defines the kubectl version.
 KUBERNETES_VERSIONS | string | | List of Kubernetes versions to install.
+KUBEVIRT_CDI_VERSION | string | | On SLE 16.x, select the exact CDI RPM stream (e.g. `1.67`). The test fails if the matching manifests package is unavailable. If unset, CDI is paired with the selected KubeVirt stream by relative order in the repositories.
+KUBEVIRT_IMAGE_SOURCE | string | released | SLE 16.x only, non-incident runs: set to slfo-test to take the kubevirt and CDI operator images from the SLFO BCI test registry (`registry.suse.de/suse/slfo/products/bci/<VERSION>/test/containerfile/suse/sles/<VERSION>/`) instead of the released `registry.suse.com`. The newest tag matching the installed package version is discovered at run time and recorded. During an incident, the affected component uses the maintenance image and the other uses the released image, regardless of this setting.
+KUBEVIRT_VERSION | string | | For the SLE 16.x server/agent suite, select the versioned KubeVirt tests and virtctl RPM stream (e.g. `1.10`). Pair with `KUBEVIRT_CDI_VERSION` to pin both streams.
 KEEP_DISKS | boolean | false | Prevents disks wiping for remote backends without snapshots support, e.g. ipmi, powerVM, zVM
 KEEP_GRUB_TIMEOUT | boolean | false | Prevents disabling the bootloader timeout during installation and system configuration. When set to 1, tests skip the bootloader menu check. When set to 0, tests force matching of the bootloader menu.
 KEEP_ONLINE_REPOS | boolean | false | openSUSE specific variable, not to replace original repos in the installed system with snapshot mirrors which are not yet published.

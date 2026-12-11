@@ -1,0 +1,29 @@
+name: kubevirt-tests-sle161-smoke
+description: >
+    Run the initial SLES 16.1 traditional KubeVirt smoke test as a linked
+    server and agent pair. Maintenance jobs use the separate SUSE Linux
+    Enterprise 16 KubeVirt schedule.
+vars:
+    MAX_JOB_TIME: 72000
+    RUN_TEST_ONLY: '0'
+    KUBEVIRT_TEST: core
+    KUBEVIRT_VERSION: '1.10'
+    KUBEVIRT_CDI_VERSION: '1.67'
+    KUBEVIRT_IMAGE_SOURCE: slfo-test
+schedule:
+    - '{{barrier_setup}}'
+    - installation/ipxe_install
+    - installation/agama_reboot
+    - virt_autotest/login_console
+    - '{{kubevirt_tests}}'
+conditional_schedule:
+    barrier_setup:
+        SERVICE:
+            rke2-server:
+                - virt_autotest/kubevirt_barriers
+    kubevirt_tests:
+        SERVICE:
+            rke2-server:
+                - virt_autotest/kubevirt_tests_server
+            rke2-agent:
+                - virt_autotest/kubevirt_tests_agent

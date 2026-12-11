@@ -14,12 +14,15 @@ use Exporter;
 use base 'opensusebasetest';
 use strict;
 use warnings;
+use Mojo::JSON qw(decode_json);
 use testapi;
 use utils;
-use version_utils qw(is_transactional);
+use version_utils qw(is_transactional package_version_cmp);
 use bootloader_setup qw(change_grub_config);
 
 our @EXPORT = qw(
+  kubevirt_image_source
+  operator_image
   set_grub_timeout
   install_cni_plugins
   select_kubevirt_packages
@@ -82,25 +85,126 @@ sub select_kubevirt_packages {
         $virt_tests_pkg = $kubevirt_tests[-1];
     }
 
-    my @kubevirt_streams = map { /^kubevirt([0-9.]+)-tests$/ ? $1 : () } @kubevirt_tests;
     my @cdi_manifests = _versioned_packages('containerized-data-importer', 'containerized-data-importer', 'manifests', $manifests_repo);
-    my $kubevirt_list = join(', ', @kubevirt_tests);
     my $cdi_list = @cdi_manifests ? join(', ', @cdi_manifests) : 'none';
-    die "No versioned CDI manifests package (containerized-data-importer<major>.<minor>-manifests) is in $repo_label ('zypper se containerized-data-importer')"
-      unless @cdi_manifests;
+    my $requested_cdi = get_var('KUBEVIRT_CDI_VERSION');
+    my $cdi_manifests_pkg;
+    if (defined $requested_cdi && $requested_cdi ne '') {
+        $cdi_manifests_pkg = "containerized-data-importer$requested_cdi-manifests";
+        die "Requested CDI manifests package $cdi_manifests_pkg is not in $repo_label; available: $cdi_list"
+          unless grep { $_ eq $cdi_manifests_pkg } @cdi_manifests;
+    } else {
+        die "No versioned CDI manifests package (containerized-data-importer<major>.<minor>-manifests) is in $repo_label ('zypper se containerized-data-importer')"
+          unless @cdi_manifests;
 
-    my ($kubevirt_stream) = $virt_tests_pkg =~ /^kubevirt([0-9.]+)-tests$/;
-    my ($index) = grep { $kubevirt_streams[$_] eq $kubevirt_stream } 0 .. $#kubevirt_streams;
-    die "KubeVirt stream $kubevirt_stream has no CDI counterpart in $repo_label; KubeVirt tests packages: $kubevirt_list; CDI manifests packages: $cdi_list"
-      unless defined $index;
+        my ($index) = grep { $kubevirt_tests[$_] eq $virt_tests_pkg } 0 .. $#kubevirt_tests;
+        # A lone KubeVirt stream pairs with the newest CDI stream even when
+        # older CDI streams remain in the repository.
+        my $rank = @kubevirt_tests == 1 ? 1 : $index / $#kubevirt_tests;
+        my $cdi_index = int($rank * $#cdi_manifests + 0.5);
+        $cdi_manifests_pkg = $cdi_manifests[$cdi_index];
+    }
 
-    # Pair by relative rank. A lone KubeVirt stream pairs with the newest CDI
-    # stream even when older CDI streams remain in the repository.
-    my $rank = @kubevirt_streams == 1 ? 1 : $index / $#kubevirt_streams;
-    my $cdi_index = int($rank * $#cdi_manifests + 0.5);
-    my $cdi_manifests_pkg = $cdi_manifests[$cdi_index];
     record_info('KubeVirt package selection', "KubeVirt tests: $virt_tests_pkg\nCDI manifests: $cdi_manifests_pkg\nRepository: $repo_label");
     return ($virt_tests_pkg, $cdi_manifests_pkg);
+}
+
+# Operator images (virt-operator, cdi-operator) on SLE 16.x
+#
+# Choosing an image is two independent steps:
+#   1. kubevirt_image_source() picks the source for one component (kubevirt or
+#      cdi). An incident replaces only its own component (maintenance) and keeps
+#      the other one released. Outside incidents KUBEVIRT_IMAGE_SOURCE=slfo-test
+#      selects the pre-release BCI test registry, otherwise released.
+#   2. The resolver for that source finds the registry path and tag.
+# operator_image() joins both steps, so a test module asks for an image once
+# and never branches on the source itself.
+
+sub kubevirt_image_source {
+    my ($component, $incident_component, $use_slfo_test) = @_;
+    return $component eq $incident_component ? 'maintenance' : 'released' if $incident_component;
+    return $use_slfo_test ? 'slfo-test' : 'released';
+}
+
+my $registry_curl = 'curl -fsS --retry 2 --connect-timeout 10 --max-time 30';
+
+sub _registry_tags {
+    # Fetch a registry tags/list response and return its tag names
+    my ($image, $command) = @_;
+    my $response = script_output($command, timeout => 120);
+    my $listing = eval { decode_json($response) };
+    die "Invalid tag listing for $image" unless ref $listing eq 'HASH' && exists $listing->{tags};
+    my $tags = $listing->{tags} // [];
+    die "Invalid tag listing for $image" unless ref $tags eq 'ARRAY';
+    return grep { defined $_ && !ref $_ } @$tags;
+}
+
+sub _newest_build_tag {
+    # Newest <version>-<build> tag for the exact version; registries keep only
+    # current builds, so the tag is discovered rather than rebuilt from an old one
+    my ($component, $image, $version, @tags) = @_;
+    my @matches = grep { /^\Q$version\E-\d+(?:\.\d+)*$/ } @tags;
+    die "No $component tag for $version in $image" unless @matches;
+    my ($tag) = sort { package_version_cmp($b, $a) || $b cmp $a } @matches;
+    return $tag;
+}
+
+sub maintenance_registry_image {
+    # A kubevirt or CDI incident publishes to the maintenance registry, tagged
+    # with the VERSION-RELEASE of the incident RPM (bsc#1252126)
+    my (%args) = @_;
+    my $incident_id = get_required_var('INCIDENT_ID');
+    my $host = 'registry.suse.de';
+    my $base = "suse/maintenance/$incident_id/containerfile/suse/sles/$args{os_version}";
+    my $image = "$host/$base/$args{image}";
+    die "No RPM VERSION-RELEASE tag for $args{image}" unless $args{rpm_tag};
+    my @tags = _registry_tags($image, "$registry_curl https://$host/v2/$base/$args{image}/tags/list");
+    die "$image:$args{rpm_tag} is not published; available tags: @tags" unless grep { $_ eq $args{rpm_tag} } @tags;
+    return ($host, $base, $args{rpm_tag});
+}
+
+sub test_registry_image {
+    # SLE 16.x pre-release images live in the SLFO BCI test tree (poo#195341,
+    # bsc#1252126#c15), with the BCI build tag pinned (bsc#1252126#c17)
+    my (%args) = @_;
+    die "KUBEVIRT_IMAGE_SOURCE needs a version for $args{image}" unless $args{version};
+    my $host = 'registry.suse.de';
+    my $base = "suse/slfo/products/bci/$args{os_version}/test/containerfile/suse/sles/$args{os_version}";
+    my $image = "$host/$base/$args{image}";
+    my @tags = _registry_tags($image, "$registry_curl https://$host/v2/$base/$args{image}/tags/list");
+    return ($host, $base, _newest_build_tag($args{image}, $image, $args{version}, @tags));
+}
+
+sub released_registry_image {
+    # Released images on registry.suse.com need an SCC bearer token. The token
+    # stays in a shell variable so it is not written to the test log.
+    my (%args) = @_;
+    my $host = 'registry.suse.com';
+    my $base = "suse/sles/$args{os_version}";
+    my $repo = "$base/$args{image}";
+    my $image = "$host/$repo";
+    my $scc_url = get_var('SCC_URL', 'https://scc.suse.com');
+    my $authorize = "$scc_url/api/registry/authorize?service=SUSE%20Linux%20Docker%20Registry&scope=repository:$repo:pull";
+    my @tags = _registry_tags($image,
+        qq(token=\$($registry_curl "$authorize" | jq -r .token) && $registry_curl --oauth2-bearer "\$token" https://$host/v2/$repo/tags/list));
+    return ($host, $base, _newest_build_tag($args{image}, $image, $args{version}, @tags));
+}
+
+my %image_resolvers = (
+    maintenance => \&maintenance_registry_image,
+    'slfo-test' => \&test_registry_image,
+    released => \&released_registry_image,
+);
+
+sub operator_image {
+    # Named arguments: component (kubevirt|cdi), image (virt-operator|cdi-operator),
+    # os_version, version (RPM VERSION), rpm_tag (RPM VERSION-RELEASE),
+    # incident_component and use_slfo_test
+    my (%args) = @_;
+    my $source = kubevirt_image_source(@args{qw(component incident_component use_slfo_test)});
+    my ($host, $base, $tag) = $image_resolvers{$source}->(%args);
+    record_info("$args{image} image", "Source: $source\n$host/$base/$args{image}:$tag");
+    return ($host, $base, $tag);
 }
 
 sub replace_operator_images {
@@ -110,8 +214,10 @@ sub replace_operator_images {
     my ($version) = $tag =~ /^([^-]+)/;
     my $version_re = $version;
     $version_re =~ s/\./\\./g;
+    # Match the complete tag and keep its trailing separator or quote.
+    my $end = q{([[:space:]\"']|$)};
     foreach my $manifest (@manifest_paths) {
-        assert_script_run(qq(sed -E -i "s#quay\\.io/kubevirt/($component_pattern):v?$version_re#$registry_host/$repo/\\1:$tag#g" $manifest));
+        assert_script_run(qq(sed -E -i "s#quay\\.io/kubevirt/($component_pattern):v?$version_re$end#$registry_host/$repo/\\1:$tag\\2#g" $manifest));
     }
 }
 
