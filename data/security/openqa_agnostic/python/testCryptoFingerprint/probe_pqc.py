@@ -504,8 +504,10 @@ class Probe:
         if not have("go"):
             return self.skip("go", "go is not installed")
         # Build in a module of our own: a go.mod above the suite directory would set the GODEBUG
-        # defaults of an older Go, and GODEBUG or GOFIPS140 of the caller would change crypto/tls
-        env = {k: v for k, v in os.environ.items() if k not in ("GODEBUG", "GOFIPS140", "GOEXPERIMENT")}
+        # defaults of an older Go. GODEBUG and GOFIPS140 of the caller would change crypto/tls, when
+        # it builds and when the program runs (GODEBUG is read at run time): drop them for both
+        run_env = {k: v for k, v in os.environ.items() if k not in ("GODEBUG", "GOFIPS140", "GOEXPERIMENT")}
+        env = dict(run_env)
         env.update(GOTOOLCHAIN="local", GOPROXY="off", GOWORK="off", GOFLAGS="", CGO_ENABLED="0",
                    GOCACHE=os.path.join(self.tmp, "gocache"), HOME=self.tmp)
         ver = subprocess.run(["go", "version"], capture_output=True, text=True, env=env).stdout.strip()
@@ -520,11 +522,11 @@ class Probe:
             b = subprocess.run(cmd, capture_output=True, text=True, env=env, cwd=src)
             if b.returncode != 0:
                 return self.fail("go", f"{' '.join(cmd[:2])} failed: {ver}", client_out=b.stdout + b.stderr)
-        out = client([exe, "pair", self.cert, self.key])
+        out = client([exe, "pair", self.cert, self.key], env=run_env)
         m = re.search(r"curve=(\S+)", out)
         self.record("tls", "go crypto/tls", "go crypto/tls", "go ConnectionState", m.group(1) if m else None,
                     note=ver, client_out=out)
-        self.tls_vs_openssl_server("go crypto/tls", lambda p: [exe, "client", f"127.0.0.1:{p}"], note=ver)
+        self.tls_vs_openssl_server("go crypto/tls", lambda p: [exe, "client", f"127.0.0.1:{p}"], env=run_env, note=ver)
 
     # --- SSH: sshd -d as observer for arbitrary clients
     def ssh(self):

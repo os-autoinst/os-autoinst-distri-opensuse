@@ -567,6 +567,35 @@ def test_go_is_built_in_a_module_of_its_own_without_the_environment_of_the_calle
     assert "build says no" in pr.results[0]["client_tail"]
 
 
+def test_go_program_runs_without_the_godebug_of_the_caller(tmp_path, monkeypatch):
+    # GODEBUG=tlsmlkem=0 is read when the program runs: the go pair then negotiated a classical group
+    bindir = tmp_path / "bin"
+    bindir.mkdir()
+    log = tmp_path / "run.log"
+    go = bindir / "go"
+    go.write_text(f"""#!/bin/sh
+case "$1" in
+  version) echo "go version go1.26.1 linux/amd64" ;;
+  mod) ;;
+  build) printf '#!/bin/sh\\necho "GODEBUG=$GODEBUG GOFIPS140=$GOFIPS140" >> {log}\\necho "version=TLS 1.3 curve=X25519MLKEM768"\\n' > "$3"
+         chmod +x "$3" ;;
+esac
+""")
+    go.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{bindir}:{os.environ['PATH']}")
+    monkeypatch.setenv("GODEBUG", "tlsmlkem=0")
+    monkeypatch.setenv("GOFIPS140", "latest")
+    pr = new_probe()
+    pr.tmp, pr.cert, pr.key = str(tmp_path), "cert.pem", "key.pem"
+    second = []
+    pr.tls_vs_openssl_server = lambda name, mkcmd, env=None, **kw: second.append((name, env))
+    pr.go()
+    assert pr.results[0]["negotiated"] == "X25519MLKEM768"
+    assert log.read_text() == "GODEBUG= GOFIPS140=\n"
+    assert second[0][0] == "go crypto/tls"
+    assert "GODEBUG" not in second[0][1] and "GOFIPS140" not in second[0][1]
+
+
 def test_wait_for_a_dead_server_does_not_run_to_the_timeout(tmp_path):
     import subprocess
     import time
