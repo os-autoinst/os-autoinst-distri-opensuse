@@ -708,6 +708,8 @@ sub record_avc_selinux_alerts {
     my (@permitted_raw, @unpermitted_raw);
 
     for my $ln (@avc) {
+        # poo#210618: Ignore AVCs that are denied but in permissive mode, as they are not real denials
+        next if $ln =~ /type=AVC.*denied.*\bpermissive=1\b/;
         my $events = _avc_parse_line($ln);
 
         if (!@$events) {
