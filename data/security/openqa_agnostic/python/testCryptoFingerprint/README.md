@@ -78,8 +78,8 @@ Top-level keys of `fingerprint.json`; every list is sorted unless noted.
 | `proc_crypto` | `"<name> [<driver>]"`: every `/proc/crypto` field except `refcnt` |
 | `kernel_fips_disabled` | algorithms the kernel log reports as `is disabled due to FIPS`: empty outside FIPS kernel mode; `{"error": ...}` when the log of this boot cannot be read (it must start with the `Linux version` line) |
 | `crypto_policies` | `policy`, `backends.<file>` (`target`, `sha256`, non-comment `lines`) |
-| `postfix` | `defaults` (`postconf -d`) and `effective` TLS group parameters |
-| `stunnel` | `curves`, `ciphers`, ... from `stunnel -version` (declared defaults) |
+| `postfix` | `defaults` (`postconf -d`) and `effective` (`postconf -x`) TLS group parameters. `-x` expands the default of `smtp_tls_security_level`, which depends on `compatibility_level` |
+| `stunnel` | `fips` (the global option, only if the FIPS provider is installed), `curves`, `ciphers`, `ciphersuites`, `options` and `sslVersion*` from `stunnel -version` (declared defaults). `stunnel -version` prints a line for `fips = yes` and one for `fips = no`: the record keeps the one for the value of `fips` |
 
 A section that could not be collected holds `{"missing": "<cmd>"}`,
 `{"rc": N, ...}`, `{"timeout": ...}` or `{"error": ...}` instead.

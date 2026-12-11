@@ -134,3 +134,127 @@ def test_parse_providers_edge_cases():
     text = ("Providers:\n  default \n    name: \n    status: inactive\n    status: active\n"
             "WARNING: unexpected line\n    name: not a property of default\n")
     assert collect.parse_providers(text) == {"default": {"name": "", "status": "inactive"}}
+
+
+GNUTLS_ALL = "gnutls-cli --list | TW, FIPS off"
+GNUTLS_SYSTEM = "gnutls-cli --priority @SYSTEM --list | TW, FIPS off"
+GNUTLS_NORMAL = "gnutls-cli --priority NORMAL --list | TW, FIPS off"
+
+
+def test_parse_gnutls_list_all():
+    # --list prints "Key exchange algorithms" (lower case), --priority prints "Key Exchange Algorithms"
+    text = fixture(GNUTLS_ALL)
+    assert "Key exchange algorithms:" in text and "Key Exchange Algorithms:" not in text
+    sections = collect.parse_gnutls_list(text)
+    assert set(sections) == set(collect.GNUTLS_SECTIONS)
+    assert all(sections[name] for name in sections)
+    assert sections["Key Exchange Algorithms"][:3] == ["ECDHE-RSA", "ECDHE-ECDSA", "RSA"]
+    assert sections["Compression"][0] == "COMP-NULL"
+
+
+def test_parse_gnutls_list_priority():
+    for key, first in ((GNUTLS_SYSTEM, "VERS-TLS1.3"), (GNUTLS_NORMAL, "VERS-TLS1.3")):
+        text = fixture(key)
+        assert "Key Exchange Algorithms:" in text
+        sections = collect.parse_gnutls_list(text)
+        assert list(sections) == ["Protocols", "Ciphers", "MACs", "Key Exchange Algorithms", "Groups", "PK-signatures"]
+        assert sections["Protocols"][0] == first
+    # The priority order is kept: @SYSTEM prefers the hybrid groups
+    assert collect.parse_gnutls_list(fixture(GNUTLS_SYSTEM))["Groups"][0] == "GROUP-X25519-MLKEM768"
+    # The table of cipher suites that comes first is not a section
+    assert "Cipher suites" not in collect.parse_gnutls_list(fixture(GNUTLS_NORMAL))
+
+
+def test_gnutls_sections(monkeypatch):
+    text = fixture(GNUTLS_ALL)
+    monkeypatch.setattr(collect, "run", lambda cmd, **kw: text)
+    ordered = collect.gnutls_sections(["--list"])
+    unordered = collect.gnutls_sections(["--list"], unordered=True)
+    assert set(ordered) == set(unordered)
+    for name, values in unordered.items():
+        assert values == sorted(set(ordered[name])), name
+    # --list repeats some entries: RSA in the public key systems, three signatures
+    assert len(ordered["Public Key Systems"]) - len(unordered["Public Key Systems"]) == 1
+    assert len(ordered["PK-signatures"]) - len(unordered["PK-signatures"]) == 3
+    # a failure and an output without sections stay visible
+    monkeypatch.setattr(collect, "run", lambda cmd, **kw: {"rc": 1})
+    assert collect.gnutls_sections(["--list"]) == {"rc": 1}
+    monkeypatch.setattr(collect, "run", lambda cmd, **kw: "GnuTLS 3.8\n")
+    assert "error" in collect.gnutls_sections(["--list"])
+
+
+def test_parse_postconf():
+    # -x expands the template of smtp_tls_security_level for the compatibility level in use
+    new = collect.parse_postconf(fixture("postconf -x | Leap 16.0, compatibility_level 3.11"))
+    old = collect.parse_postconf(fixture("postconf -x | Leap 16.0, compatibility_level 3.6"))
+    assert set(new) == set(old) == set(collect.POSTFIX_PARAMS)
+    assert new["smtp_tls_security_level"] == "may" and old["smtp_tls_security_level"] == ""
+    assert new["tls_eecdh_auto_curves"] == "?X25519MLKEM768:DEFAULT" and new["tls_ffdhe_auto_groups"] == ""
+    # without -x, every level prints the same template: that value would not show a change
+    raw = collect.parse_postconf(fixture("postconf | Leap 16.0, compatibility_level 3.6"))
+    assert raw["smtp_tls_security_level"].startswith("${{$compatibility_level}")
+
+
+def test_collect_postfix_asks_for_expanded_values(monkeypatch):
+    calls = []
+
+    def fake_run(cmd, **kw):
+        calls.append(cmd)
+        return fixture("postconf -x | Leap 16.0, compatibility_level 3.11")
+
+    monkeypatch.setattr(collect, "tool", lambda name, **kw: "/usr/sbin/" + name)
+    monkeypatch.setattr(collect, "run", fake_run)
+    out = collect.collect_postfix()
+    assert [c[:2] for c in calls] == [["postconf", "-d"], ["postconf", "-x"]]
+    assert all(c[2:] == collect.POSTFIX_PARAMS for c in calls)
+    assert set(out) == {"defaults", "effective"} and out["effective"]["smtp_tls_security_level"] == "may"
+    # postconf that prints no parameter is an error, not an empty record
+    monkeypatch.setattr(collect, "run", lambda cmd, **kw: "postconf: warning: something\n")
+    assert all("error" in v for v in collect.collect_postfix().values())
+    monkeypatch.setattr(collect, "tool", lambda name, **kw: None)
+    assert collect.collect_postfix() == {"missing": "postconf"}
+
+
+STUNNEL_CIPHERSUITES = "TLS_AES_256_GCM_SHA384:TLS_AES_128_GCM_SHA256:TLS_CHACHA20_POLY1305_SHA256 (with TLSv1.3)"
+
+
+def test_parse_stunnel_version_without_fips_provider():
+    # Leap 16.0 without the FIPS provider: no fips option, and no variants to choose from
+    out = collect.parse_stunnel_version(fixture("stunnel -version | Leap 16.0, no FIPS provider"))
+    assert out == {"ciphers": ["PROFILE=SYSTEM"], "ciphersuites": [STUNNEL_CIPHERSUITES],
+                   "curves": ["X25519:P-256:X448:P-521:P-384"], "options": ["NO_SSLv2", "NO_SSLv3"]}
+
+
+def test_parse_stunnel_version_fips_no():
+    # The "fips = yes" variants are listed too: keep only the one for the value of fips
+    out = collect.parse_stunnel_version(fixture("stunnel -version | TW, FIPS provider, fips = no"))
+    assert out["fips"] == "no"
+    assert out["curves"] == ["X25519MLKEM768:X25519:P-256:X448:P-521:P-384"]
+    assert out["ciphers"] == ["PROFILE=SYSTEM"] and out["ciphersuites"] == [STUNNEL_CIPHERSUITES]
+
+
+def test_parse_stunnel_version_fips_yes():
+    out = collect.parse_stunnel_version(fixture("stunnel -version | Leap 16.1, FIPS env, fips = yes"))
+    assert out["fips"] == "yes"
+    assert out["curves"] == ["P-256:P-521:P-384"]  # no X25519MLKEM768: bsc#1292862
+    assert out["ciphers"] == ["PROFILE=SYSTEM"] and out["options"] == ["NO_SSLv2", "NO_SSLv3"]
+    assert not [v for values in out.values() for v in values if "fips =" in v]
+
+
+def test_collect_stunnel_reads_stderr(monkeypatch):
+    seen = []
+
+    def fake_run(cmd, **kw):
+        seen.append((cmd, kw))
+        return fixture("stunnel -version | Leap 16.1, FIPS env, fips = yes")
+
+    monkeypatch.setattr(collect, "tool", lambda name, **kw: "/usr/sbin/" + name)
+    monkeypatch.setattr(collect, "run", fake_run)
+    assert collect.collect_stunnel()["fips"] == "yes"
+    assert seen == [(["stunnel", "-version"], {"merge_stderr": True})]
+    monkeypatch.setattr(collect, "run", lambda cmd, **kw: "stunnel 5.0\n")
+    assert "error" in collect.collect_stunnel()
+    monkeypatch.setattr(collect, "run", lambda cmd, **kw: {"rc": 1})
+    assert collect.collect_stunnel() == {"rc": 1}
+    monkeypatch.setattr(collect, "tool", lambda name, **kw: None)
+    assert collect.collect_stunnel() == {"missing": "stunnel"}

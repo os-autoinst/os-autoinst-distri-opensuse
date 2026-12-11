@@ -99,9 +99,10 @@
  {"scope": "fips_off-vs-fips_*", "path": "gnupg.pubkey", "op": "-", "value": "Kyber",
   "reason": "gpg offers no composite Kyber (ML-KEM + ECC) keys in FIPS mode: to be clarified", "ref": "poo#211221"},
 
- {"scope": "fips_off-vs-fips_*", "path": "stunnel.curves", "op": "+", "value": "P-256:P-521:P-384 (with \"fips = yes\")",
-  "reason": "known bug: stunnel hard-codes classical curves in FIPS mode", "ref": "bsc#1292862"},
- {"scope": "fips_off-vs-fips_*", "path": ["stunnel.curves", "stunnel.ciphers"],
-  "value": ["*(with \"fips = no\")", "PROFILE=SYSTEM*", "X25519*:P-384"],
-  "reason": "with FIPS on, stunnel -version prints the defaults for fips = yes and for fips = no"}
+ {"scope": "fips_off-vs-fips_*", "path": "stunnel.fips", "value": ["no -> yes", "yes"],
+  "reason": "FIPS mode turns on the FIPS option of stunnel"},
+ {"scope": "fips_off-vs-fips_*", "path": "stunnel.curves", "op": "-", "value": "X25519*",
+  "reason": "known bug: stunnel hard-codes classical curves when fips = yes, and drops X25519MLKEM768", "ref": "bsc#1292862"},
+ {"scope": "fips_off-vs-fips_*", "path": "stunnel.curves", "op": "+", "value": "P-256:P-521:P-384",
+  "reason": "known bug: stunnel hard-codes classical curves when fips = yes", "ref": "bsc#1292862"}
 ]

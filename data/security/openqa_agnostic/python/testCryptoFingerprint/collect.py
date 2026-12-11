@@ -271,27 +271,43 @@ def collect_ssh():
 
 # ---------------------------------------------------------------- gnutls
 
+GNUTLS_SECTIONS = ("Protocols", "Ciphers", "MACs", "Key Exchange Algorithms", "Groups", "PK-signatures",
+                   "Public Key Systems", "Compression", "Certificate types", "Digests")
+GNUTLS_NAMES = {name.lower(): name for name in GNUTLS_SECTIONS}
+
+
 def parse_gnutls_list(text):
+    """The sections of "gnutls-cli --list". The case of a title depends on the options:
+    --list prints "Key exchange algorithms", --priority prints "Key Exchange Algorithms".
+    The sections keep the names above, as the approvals use them."""
     sections = {}
     for line in text.splitlines():
-        m = re.match(r"^(Protocols|Ciphers|MACs|Key Exchange Algorithms|Groups|PK-signatures"
-                     r"|Public Key Systems|Compression|Certificate types|Digests):\s*(.*)$", line)
-        if m:
-            vals = [v.strip() for v in m.group(2).split(",") if v.strip()]
-            sections[m.group(1)] = vals  # keep priority order
+        title, colon, rest = line.partition(":")
+        name = GNUTLS_NAMES.get(title.strip().lower()) if colon else None
+        if name:
+            sections[name] = [v.strip() for v in rest.split(",") if v.strip()]  # keep priority order
     return sections
 
 
+def gnutls_sections(args, unordered=False):
+    res = run(["gnutls-cli"] + args)
+    if not ok(res):
+        return res
+    sections = parse_gnutls_list(res)
+    if not sections:
+        return {"error": "no section in the output of gnutls-cli --list"}
+    # "--list" has no priority order, and it repeats some entries (RSA, three signatures)
+    return {k: sorted(set(v)) for k, v in sections.items()} if unordered else sections
+
+
 def collect_gnutls():
-    if shutil.which("gnutls-cli") is None:
+    if tool("gnutls-cli") is None:
         return {"missing": "gnutls-cli"}
     ver = run(["gnutls-cli", "--version"])
     out = {"version": ver.splitlines()[0] if ok(ver) and ver.strip() else ver}
     for key, prio in (("system", "@SYSTEM"), ("normal", "NORMAL")):
-        res = run(["gnutls-cli", "--priority", prio, "--list"])
-        out[key] = parse_gnutls_list(res) if ok(res) else res
-    res = run(["gnutls-cli", "--list"])
-    out["all"] = {k: sorted(v) for k, v in parse_gnutls_list(res).items()} if ok(res) else res
+        out[key] = gnutls_sections(["--priority", prio, "--list"])
+    out["all"] = gnutls_sections(["--list"], unordered=True)
     return out
 
 
@@ -382,36 +398,70 @@ def collect_crypto_policies():
 
 # ---------------------------------------------------------------- apps with their own defaults
 
+POSTFIX_PARAMS = ["tls_eecdh_auto_curves", "tls_ffdhe_auto_groups", "tls_config_file", "tls_config_name",
+                  "smtpd_tls_eecdh_grade", "smtpd_tls_security_level", "smtp_tls_security_level"]
+
+
+def parse_postconf(text):
+    """The "name = value" lines of postconf."""
+    vals = {}
+    for line in text.splitlines():
+        m = re.match(r"^(\S+)\s*=\s*(.*)$", line)
+        if m:
+            vals[m.group(1)] = m.group(2).strip()
+    return vals
+
+
 def collect_postfix():
-    postconf = shutil.which("postconf") or ("/usr/sbin/postconf" if os.path.exists("/usr/sbin/postconf") else None)
-    if not postconf:
+    if tool("postconf") is None:
         return {"missing": "postconf"}
-    params = ["tls_eecdh_auto_curves", "tls_ffdhe_auto_groups", "tls_config_file", "tls_config_name",
-              "smtpd_tls_eecdh_grade", "smtpd_tls_security_level", "smtp_tls_security_level"]
     out = {}
-    for key, cmd in (("defaults", [postconf, "-d"] + params), ("effective", [postconf] + params)):
-        res = run(cmd)
-        vals = {}
-        if ok(res):
-            for line in res.splitlines():
-                m = re.match(r"^(\S+)\s*=\s*(.*)$", line)
-                if m:
-                    vals[m.group(1)] = m.group(2).strip()
-        out[key] = vals or res
+    # -d prints the built-in defaults as templates. -x expands $name and ${...} in
+    # the values in use: the default of smtp_tls_security_level depends on
+    # compatibility_level, and without -x every level prints the same template
+    for key, flag in (("defaults", "-d"), ("effective", "-x")):
+        res = run(["postconf", flag] + POSTFIX_PARAMS)
+        out[key] = (parse_postconf(res) or {"error": "no parameter in the output of postconf"}) if ok(res) else res
+    return out
+
+
+STUNNEL_OPTION = re.compile(r"^\s*(\w+)\s*=\s*(.*?)\s*$")
+FIPS_VARIANT = re.compile(r'^(.*) \(with "fips = (yes|no)"\)$')
+STUNNEL_KEYS = re.compile(r"curves|ciphers|ciphersuites|options|sslVersion\w*")
+
+
+def parse_stunnel_version(text):
+    """The options of "stunnel -version" that matter, and the value of the global
+    option fips. With the FIPS provider installed, stunnel prints a line for
+    fips = yes and another for fips = no: keep the one that applies. Without the
+    provider there is no fips option and the lines have no suffix."""
+    opts = {}
+    for line in text.splitlines():
+        m = STUNNEL_OPTION.match(line)
+        if m:
+            opts.setdefault(m.group(1), []).append(m.group(2))
+    fips = opts.get("fips", [None])[0]
+    out = {"fips": fips} if fips else {}
+    for key, values in opts.items():
+        if STUNNEL_KEYS.fullmatch(key):
+            applies = []
+            for v in values:
+                m = FIPS_VARIANT.match(v)
+                if not m:
+                    applies.append(v)
+                elif m.group(2) == (fips or "no"):
+                    applies.append(m.group(1))
+            out[key] = applies
     return out
 
 
 def collect_stunnel():
-    if shutil.which("stunnel") is None:
+    if tool("stunnel") is None:
         return {"missing": "stunnel"}
-    p = subprocess.run(["stunnel", "-version"], capture_output=True, text=True)
-    text = p.stdout + p.stderr
-    out = {}
-    for line in text.splitlines():
-        m = re.match(r"^\s*(curves|ciphers|ciphersuites|sslVersion\w*|options)\s*=\s*(.*)$", line)
-        if m:
-            out.setdefault(m.group(1), []).append(m.group(2).strip())
-    return out or {"raw": text[-800:]}
+    res = run(["stunnel", "-version"], merge_stderr=True)  # it prints to stderr
+    if not ok(res):
+        return res
+    return parse_stunnel_version(res) or {"error": "no option in the output of stunnel -version"}
 
 
 def main():
