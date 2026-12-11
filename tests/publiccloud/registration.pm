@@ -46,6 +46,14 @@ sub run {
     # Double confirm system is correctly registered, and quit earlier if anything wrong
     # see bsc#1253777, we may need have to rerun the failed job in this case
     record_info('Check registration status');
+    # bsc#1246995: the system can be dropped from SCC shortly after a successful
+    # registration. SUSEConnect -s then returns 67 and retrying cannot help, so
+    # clean up and register once more instead of waiting out the retry loop.
+    if ($args->{my_instance}->ssh_script_run(cmd => "sudo SUSEConnect -s") == 67) {
+        record_info('Registration lost', 'SUSEConnect -s returned 67, the system is gone from SCC. Re-registering.');
+        $args->{my_instance}->ssh_script_run(cmd => 'sudo SUSEConnect --cleanup', timeout => 180);
+        registercloudguest($args->{my_instance});
+    }
     # Workaround for sporadic issue 'System management is locked by the application with pid xxx (/usr/bin/zypper)'
     $args->{my_instance}->ssh_script_retry(cmd => "sudo SUSEConnect -s", retry => 10, delay => 60);
     my $reg_status = $args->{my_instance}->ssh_script_output("sudo SUSEConnect -s");
