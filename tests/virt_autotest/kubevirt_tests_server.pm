@@ -409,44 +409,35 @@ sub deploy_kubevirt_manifests {
     my @testing_manifests = map { "$kubevirt_share_prefix/manifests/testing/$_" } qw(rbac-for-testing.yaml disks-images-provider.yaml uploadproxy-nodeport.yaml);
     if (is_sle('>=16.0')) {
         my $release_base = "https://github.com/kubevirt/kubevirt/releases/download/v$kubevirt_ver";
-        assert_script_run("curl -sLO $release_base/kubevirt-operator.yaml");
-        assert_script_run("curl -sLO $release_base/kubevirt-cr.yaml");
+        assert_script_run("curl -fsSLO $release_base/kubevirt-operator.yaml");
+        assert_script_run("curl -fsSLO $release_base/kubevirt-cr.yaml");
         # The versioned tests package ships the testing manifests (bsc#1252126),
         # use the upstream release copies only when the package does not
         my ($kubevirt_minor) = $kubevirt_ver =~ /^(\d+\.\d+)/;
         my $testing_dir = "/usr/share/kube-virt-$kubevirt_minor/manifests/testing";
-        my @testing_files = qw(rbac-for-testing.yaml disks-images-provider.yaml uploadproxy-nodeport.yaml);
-        if (script_run("test -f $testing_dir/rbac-for-testing.yaml") == 0) {
-            @testing_manifests = map { "$testing_dir/$_" } @testing_files;
-        } else {
-            assert_script_run("curl -sLO $release_base/$_") foreach (@testing_files);
-            @testing_manifests = @testing_files;
+        @testing_manifests = ();
+        foreach my $file (qw(rbac-for-testing.yaml disks-images-provider.yaml uploadproxy-nodeport.yaml)) {
+            my $packaged = "$testing_dir/$file";
+            if (script_run("test -f $packaged") == 0) {
+                push @testing_manifests, $packaged;
+            } else {
+                assert_script_run("curl -fsSLO $release_base/$file");
+                push @testing_manifests, $file;
+            }
         }
 
-        # A kubevirt MU publishes its images to the maintenance registry, which
-        # tags every component with the VERSION-RELEASE of the incident RPM
-        # (bsc#1252126); every other case uses the published registry.suse.com tag
-        my $os_version = get_var('VERSION');
-        my $scc_url = get_var('SCC_URL', 'https://scc.suse.com');
-        my ($registry_host, $registry_base, $tag);
-        if ($incident_component && $incident_component eq 'kubevirt') {
-            my $incident_id = get_required_var('INCIDENT_ID');
-            $registry_host = 'registry.suse.de';
-            $registry_base = "suse/maintenance/$incident_id/containerfile/suse/sles/$os_version";
-            $tag = $kubevirt_rpm_tag;
-            assert_script_run(qq(curl -fsS https://$registry_host/v2/$registry_base/virt-operator/tags/list | jq -e --arg tag "$tag" '.tags | index(\$tag)' >/dev/null));
-        } else {
-            $registry_host = 'registry.suse.com';
-            $registry_base = "suse/sles/$os_version";
-            my $repo = "$registry_base/virt-operator";
-            my $token = script_output(qq(curl -s "$scc_url/api/registry/authorize?service=SUSE%20Linux%20Docker%20Registry&scope=repository:$repo:pull" | jq -r .token));
-            $tag = script_output(qq(curl -s --oauth2-bearer "$token" https://registry.suse.com/v2/$repo/tags/list | jq -r '.tags[]' | grep -E '^$kubevirt_ver-[0-9.]+\$' | sort -V | tail -1));
-            die "No virt-operator tag found for kubevirt $kubevirt_ver in registry.suse.com/$repo" unless $tag;
-        }
-        record_info('virt-operator image', "$registry_host/$registry_base/virt-operator:$tag");
+        # Image source rules live in kubevirt_utils::operator_image (incident,
+        # SLFO test registry or released); this module only consumes the result.
+        my %image_args = (
+            os_version => get_var('VERSION'),
+            incident_component => $incident_component,
+            use_slfo_test => check_var('KUBEVIRT_IMAGE_SOURCE', 'slfo-test'),
+        );
+        my ($registry_host, $registry_base, $tag) = operator_image(%image_args,
+            component => 'kubevirt', image => 'virt-operator', version => $kubevirt_ver, rpm_tag => $kubevirt_rpm_tag);
         replace_operator_images($registry_host, $registry_base, $tag, 'virt-operator', 'kubevirt-operator.yaml');
         # sed exits 0 when it replaces nothing, so assert the expected reference
-        assert_script_run("grep -q '$registry_host/$registry_base/virt-operator:$tag' kubevirt-operator.yaml");
+        assert_script_run("grep -Fq '$registry_host/$registry_base/virt-operator:$tag' kubevirt-operator.yaml");
 
         # The versioned CDI manifests RPM installs under /usr/share/cdi-<version> and
         # references a quay.io tag upstream never published (its tags are 'v'-prefixed),
@@ -455,29 +446,14 @@ sub deploy_kubevirt_manifests {
         assert_script_run("cp /usr/share/cdi-$1/manifests/release/cdi-operator.yaml /usr/share/cdi-$1/manifests/release/cdi-cr.yaml .");
         $cdi_operator_manifest = 'cdi-operator.yaml';
         $cdi_cr_manifest = 'cdi-cr.yaml';
-        my ($cdi_registry_host, $cdi_registry_base, $cdi_tag);
-        if ($incident_component && $incident_component eq 'cdi') {
-            # A CDI MU publishes cdi-operator to the maintenance registry with the
-            # VERSION-RELEASE tag of its installed manifests RPM (bsc#1252126).
-            my $incident_id = get_required_var('INCIDENT_ID');
-            $cdi_registry_host = 'registry.suse.de';
-            $cdi_registry_base = "suse/maintenance/$incident_id/containerfile/suse/sles/$os_version";
-            $cdi_tag = $cdi_rpm_tag;
-            assert_script_run(qq(curl -fsS https://$cdi_registry_host/v2/$cdi_registry_base/cdi-operator/tags/list | jq -e --arg tag "$cdi_tag" '.tags | index(\$tag)' >/dev/null));
-        } else {
-            $cdi_registry_host = 'registry.suse.com';
-            $cdi_registry_base = "suse/sles/$os_version";
-            my $cdi_repo = "$cdi_registry_base/cdi-operator";
-            my $cdi_token = script_output(qq(curl -s "$scc_url/api/registry/authorize?service=SUSE%20Linux%20Docker%20Registry&scope=repository:$cdi_repo:pull" | jq -r .token));
-            $cdi_tag = script_output(qq(curl -s --oauth2-bearer "$cdi_token" https://registry.suse.com/v2/$cdi_repo/tags/list | jq -r '.tags[]' | grep -E '^$cdi_ver-[0-9.]+\$' | sort -V | tail -1));
-            die "No cdi-operator tag found for CDI $cdi_ver in registry.suse.com/$cdi_repo" unless $cdi_tag;
-        }
-        record_info('cdi-operator image', "$cdi_registry_host/$cdi_registry_base/cdi-operator:$cdi_tag");
+        my ($cdi_registry_host, $cdi_registry_base, $cdi_tag) = operator_image(%image_args,
+            component => 'cdi', image => 'cdi-operator', version => $cdi_ver, rpm_tag => $cdi_rpm_tag);
         # The manifests carry the non-v quay tag on the operator image: line AND in
         # the CONTROLLER/IMPORTER/CLONER/OVIRT_POPULATOR/APISERVER/UPLOAD_SERVER/
         # UPLOAD_PROXY env values; rewrite every cdi-* reference component-wise so
         # no operand is left pointing at a tag quay never published
         replace_operator_images($cdi_registry_host, $cdi_registry_base, $cdi_tag, 'cdi-[a-z-]+', 'cdi-operator.yaml');
+        assert_script_run("grep -Fq '$cdi_registry_host/$cdi_registry_base/cdi-operator:$cdi_tag' cdi-operator.yaml");
         assert_script_run("! grep -q \"quay.io/kubevirt/cdi-.*:$cdi_ver\" cdi-operator.yaml");
 
         $operator_manifest = 'kubevirt-operator.yaml';
@@ -739,12 +715,12 @@ EOF
     my $reg_tags = script_output("curl $private_reg/v2/alpine-container-disk-demo/tags/list | jq -r '.tags[]' | sort -V");
     die "Container tag $container_tag is not mirrored in the private registry $private_reg, present tags:\n$reg_tags" if ($reg_tags !~ /^\Q$container_tag\E$/m);
 
-    if ($kubevirt_ver ge "0.50.0" and $kubevirt_ver le "1.7.0") {
+    if (package_version_cmp($kubevirt_ver, '0.50.0') >= 0 && package_version_cmp($kubevirt_ver, '1.7.0') <= 0) {
         $additional_reg_tag = "$additional_reg_tag " .
           "-container-prefix=$private_reg -container-tag=$container_tag " .
           "-previous-utility-container-registry=$private_reg " .
           "-previous-utility-container-tag=$utility_container_tag";
-    } elsif ($kubevirt_ver gt "1.7.0") {
+    } elsif (package_version_cmp($kubevirt_ver, '1.7.0') > 0) {
         $additional_reg_tag = "$additional_reg_tag " .
           "-container-prefix=$private_reg -container-tag=$container_tag " .
           "-utility-container-prefix=$private_reg " .
