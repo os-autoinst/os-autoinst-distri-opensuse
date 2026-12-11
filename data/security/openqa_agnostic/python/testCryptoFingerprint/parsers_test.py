@@ -660,10 +660,25 @@ def test_known_gap_prefers_a_version_to_the_wildcard():
     assert expectations.known_gap({}, "16.0") is None
 
 
-def test_applicable_failures_by_machine():
+def test_known_gap_prefers_the_most_specific_key_in_any_order():
+    # The first key in the file won, so "16" shadowed "16.0"
+    for gaps in ({"16": "sixteen", "16.0": "sixteen.0", "*": "any"}, {"*": "any", "16.0": "sixteen.0", "16": "sixteen"}):
+        assert expectations.known_gap(gaps, "16.0") == "sixteen.0"
+        assert expectations.known_gap(gaps, "16.1") == "sixteen"
+        assert expectations.known_gap(gaps, "15.7") == "any"
+
+
+def test_applicable_failures_by_machine_and_version():
     everywhere, s390x = {"match": "a", "reason": "r"}, {"match": "b", "reason": "r", "arch": ["s390x"]}
-    assert expectations.applicable_failures([everywhere, s390x], "s390x") == [everywhere, s390x]
-    assert expectations.applicable_failures([everywhere, s390x], "x86_64") == [everywhere]
+    assert expectations.applicable_failures([everywhere, s390x], "s390x", "16.1") == [everywhere, s390x]
+    assert expectations.applicable_failures([everywhere, s390x], "x86_64", "16.1") == [everywhere]
+    # curl 8.20 is in 16.1, and not in 16.0: a probe that works there is not a fixed bug
+    curl = {"match": "c", "reason": "r", "arch": ["s390x"], "version": ["16.1", "15.7"]}
+    assert expectations.applicable_failures([curl], "s390x", "16.1") == [curl]
+    assert expectations.applicable_failures([curl], "s390x", "15.7") == [curl]
+    assert expectations.applicable_failures([curl], "s390x", "16.0") == []
+    assert expectations.applicable_failures([curl], "s390x", "16.10") == []
+    assert expectations.applicable_failures([curl], "x86_64", "16.1") == []
 
 
 def expected_doc():
@@ -716,13 +731,17 @@ def gap(doc):
     (lambda d: d["known_probe_failures"]["ssh: curl sftp (libssh) -> sshd"][0].update(match="("), "not a regular expression"),
     (lambda d: d["known_probe_failures"]["ssh: curl sftp (libssh) -> sshd"][0].update(arch=["s390"]), "arch is a list of"),
     (lambda d: d["known_probe_failures"]["ssh: curl sftp (libssh) -> sshd"][0].update(arch=[]), "arch is a list of"),
+    (lambda d: d["known_probe_failures"]["ssh: curl sftp (libssh) -> sshd"][0].update(version=[]), "version is a list of"),
+    (lambda d: d["known_probe_failures"]["ssh: curl sftp (libssh) -> sshd"][0].update(version=["*"]), "version is a list of"),
+    (lambda d: d["known_probe_failures"]["ssh: curl sftp (libssh) -> sshd"][0].update(version="16.1"), "version is a list of"),
+    (lambda d: d["known_probe_failures"]["ssh: curl sftp (libssh) -> sshd"][0].update(version=["16.x"]), "version is a list of"),
     (lambda d: d["known_probe_failures"]["ssh: curl sftp (libssh) -> sshd"][0].pop("reason"), "needs the keys match and reason"),
     (lambda d: d["known_probe_failures"]["ssh: curl sftp (libssh) -> sshd"][0].update(reason="big endian"), "the reason needs a reference"),
     (lambda d: d["modes"].update({"env": {"expect_pqc": []}}), "needs expect_pqc"),
     (lambda d: d.update(modes={}), "no FIPS mode"),
 ], ids=["twice", "unknown-expectation", "unknown-gap-pair", "gap-without-expectation", "bad-version", "extra-key",
         "no-negotiated", "empty-negotiated", "text-negotiated", "pqc-gap", "blank-reason", "reason-without-bug",
-        "reason-with-half-a-bug", "unknown-failure-pair", "bad-regex", "bad-arch", "empty-arch",
+        "reason-with-half-a-bug", "unknown-failure-pair", "bad-regex", "bad-arch", "empty-arch", "empty-version", "any-version", "text-version", "bad-version-id",
         "no-failure-reason", "failure-reason-without-bug", "mode-without-gaps", "no-modes"])
 def test_expected_problems(change, message):
     problems = mutate(change)
@@ -1264,14 +1283,6 @@ def test_required_change_is_not_asked_without_a_scope(tmp_path):
     assert subprocess.run(cmd, capture_output=True, text=True).returncode == 0  # a diff of 16.0 and 16.1, for instance
 
 
-def test_required_changes_of_the_repository():
-    with open(os.path.join(HERE, "approvals.json"), encoding="utf-8") as f:
-        required = [a for a in json.load(f) if a.get("required")]
-    # Every FIPS mode must change OpenSSL, and OpenSSH. The kernel one is only for the kernel
-    assert {a["path"] for a in required if a["scope"] == "fips_off-vs-fips_*"} == {
-        "openssl.providers.fips", "openssl.algorithms.cipher", "openssl.ciphers.tls13", "openssh.supported.cipher"}
-    assert [a["path"] for a in required if a["scope"] == "fips_off-vs-fips_kernel"] == ["kernel_fips_disabled"]
-    assert all(approved(a["op"], a["path"], a["value"], a["scope"].replace("*", "kernel")) for a in required)
 def test_required_change_without_a_scope_key_is_not_asked_without_a_scope(tmp_path):
     import subprocess
     same = tmp_path / "same.json"
@@ -1286,3 +1297,11 @@ def test_required_change_without_a_scope_key_is_not_asked_without_a_scope(tmp_pa
     assert result.returncode == 1 and "! missing required change" in result.stdout
 
 
+def test_required_changes_of_the_repository():
+    with open(os.path.join(HERE, "approvals.json"), encoding="utf-8") as f:
+        required = [a for a in json.load(f) if a.get("required")]
+    # Every FIPS mode must change OpenSSL, and OpenSSH. The kernel one is only for the kernel
+    assert {a["path"] for a in required if a["scope"] == "fips_off-vs-fips_*"} == {
+        "openssl.providers.fips", "openssl.algorithms.cipher", "openssl.ciphers.tls13", "openssh.supported.cipher"}
+    assert [a["path"] for a in required if a["scope"] == "fips_off-vs-fips_kernel"] == ["kernel_fips_disabled"]
+    assert all(approved(a["op"], a["path"], a["value"], a["scope"].replace("*", "kernel")) for a in required)

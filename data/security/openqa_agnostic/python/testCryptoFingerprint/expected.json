@@ -12,7 +12,7 @@
   "with the bug. The pair is xfail only for one of them: any other result fails, so that a new bug does not hide",
   "behind the old one. A pair that negotiates the expected group is listed in known_gaps_fixed.txt.",
   "known_probe_failures: pair -> [{match, reason, arch}]; a failed probe whose client or server output matches",
-  "is xfail, in every FIPS mode. arch (platform.machine()) limits the entry to those machines. A probe that works",
+  "is xfail, in every FIPS mode. arch (platform.machine()) and version (VERSION_IDs) limit the entry to those machines and versions. A probe that works",
   "where an entry applies is listed in known_gaps_fixed.txt."
  ],
  "modes": {
@@ -104,7 +104,8 @@
    {
     "match": "Could not set remote port",
     "reason": "bsc#1292913: curl >= 8.20 passes a uint16_t port to libssh, which breaks big-endian (s390x) for ports >= 32768",
-    "arch": ["s390x"]
+    "arch": ["s390x"],
+    "version": ["16.1"]
    }
   ]
  }

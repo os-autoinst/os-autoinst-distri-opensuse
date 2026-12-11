@@ -170,11 +170,14 @@ key that is not a VERSION_ID.
 
 A probe that fails (no negotiated group) fails the test, unless the output of
 the client or the server matches a `known_probe_failures` entry
-(`pair: [{match: regex, reason, arch}]`): then it is an xfail. Match on the exact
-error message, so that other failures of the same pair still fail. `arch` is a
-list of machine names (`platform.machine()`): the entry is for those machines
-only. When the probe works on a machine where an entry applies, the entry is
-written to `known_gaps_fixed.txt` too. A skipped row is the only one that skips.
+(`pair: [{match: regex, reason, arch, version}]`): then it is an xfail. Match on
+the exact error message, so that other failures of the same pair still fail.
+`arch` is a list of machine names (`platform.machine()`) and `version` a list
+of VERSION_IDs (16.1 matches 16.1 and its minor versions): the entry is for
+those machines and versions only. When the probe works where an entry applies,
+the entry is written to `known_gaps_fixed.txt` too, so an entry that is too wide
+would tell you to remove a bug that is still there on other versions. A skipped
+row is the only one that skips.
 
 The FIPS lists have the pairs of the FIPS-off list, except Go and the controls
 (`[no system policy]`, `[-F none: upstream defaults]`). Go does not follow the

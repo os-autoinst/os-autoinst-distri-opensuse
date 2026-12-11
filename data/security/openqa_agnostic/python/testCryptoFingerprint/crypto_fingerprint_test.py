@@ -22,7 +22,7 @@ survives reboots, so a later run in another FIPS mode can diff against it.
   In FIPS mode only ML-KEM counts (expectations.py). A known gap holds only
   for the classical results that it lists: any other result fails.
   A known gap that negotiates PQC passes and is listed in known_gaps_fixed.txt,
-  and so is a known probe failure that did not occur on its machine
+  and so is a known probe failure that did not occur on its machine and version
 - test_kernel_algorithms_kept: in FIPS kernel mode, no /proc/crypto algorithm
   is gone unless the kernel reports it disabled due to FIPS
 - test_kernel_disabled_algorithms_listed: in FIPS kernel mode, every algorithm
@@ -174,7 +174,7 @@ def test_pqc_default(matrix, pair):
         pytest.fail("the matrix has no row for this pair", pytrace=False)
     if r.get("skipped"):
         pytest.skip(r["skipped"])
-    known_failures = applicable_failures(KNOWN_PROBE_FAILURES.get(pair, []), platform.machine())
+    known_failures = applicable_failures(KNOWN_PROBE_FAILURES.get(pair, []), platform.machine(), version_id())
     if r["negotiated"] is None:
         output = r.get("client_tail", "") + "\n" + r.get("server_tail", "")
         for known in known_failures:

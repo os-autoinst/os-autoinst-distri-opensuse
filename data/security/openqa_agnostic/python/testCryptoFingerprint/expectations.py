@@ -33,16 +33,23 @@ def pqc_expected(mode, row):
 def known_gap(gaps, version):
     """The known gap of a pair for a VERSION_ID, or None. A key matches that
     version and its minor versions (16 matches 16.0), and "*" matches every
-    version. A version beats "*"."""
-    for key, gap in sorted(gaps.items(), key=lambda item: item[0] == "*"):
-        if key == "*" or version == key or version.startswith(key + "."):
+    version. The most specific key wins: 16.0 beats 16, and any version beats "*"."""
+    # The most specific key first: 16.0 before 16, and "*" last
+    for key, gap in sorted(gaps.items(), key=lambda item: (item[0] == "*", -len(item[0]))):
+        if matches_version(key, version):
             return gap
     return None
 
 
-def applicable_failures(failures, arch):
-    """The known probe failures that occur on this machine (platform.machine())."""
-    return [f for f in failures if "arch" not in f or arch in f["arch"]]
+def matches_version(key, version):
+    return key == "*" or version == key or version.startswith(key + ".")
+
+
+def applicable_failures(failures, arch, version):
+    """The known probe failures that occur on this machine (platform.machine())
+    and this VERSION_ID. An entry without arch or version is for every one."""
+    return [f for f in failures if ("arch" not in f or arch in f["arch"])
+            and ("version" not in f or any(matches_version(v, version) for v in f["version"]))]
 
 
 def is_text(x):
@@ -69,8 +76,8 @@ def gap_problems(where, gap):
 
 
 def failure_problems(where, known):
-    if not isinstance(known, dict) or not {"match", "reason"} <= set(known) <= {"match", "reason", "arch"}:
-        return [f"{where}: needs the keys match and reason, and arch if it is not on every machine"]
+    if not isinstance(known, dict) or not {"match", "reason"} <= set(known) <= {"match", "reason", "arch", "version"}:
+        return [f"{where}: needs the keys match and reason, and arch or version if it is not on every system"]
     problems = []
     try:
         re.compile(known["match"])
@@ -80,6 +87,10 @@ def failure_problems(where, known):
     arch = known.get("arch", [])
     if not isinstance(arch, list) or not set(arch) <= ARCHES or ("arch" in known and not arch):
         problems.append(f"{where}: arch is a list of {sorted(ARCHES)}")
+    versions = known.get("version", [])
+    if not isinstance(versions, list) or ("version" in known and not versions) \
+            or not all(isinstance(v, str) and VERSION.match(v) and v != "*" for v in versions):
+        problems.append(f"{where}: version is a list of VERSION_IDs such as 16.1")
     return problems
 
 
