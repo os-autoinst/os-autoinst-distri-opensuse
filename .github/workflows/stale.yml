@@ -1,0 +1,42 @@
+---
+name: 'Mark stale issues and pull requests'
+# yamllint disable-line rule:truthy
+on:
+  schedule:
+    - cron: '0 0 * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  stale:
+    permissions:
+      issues: write
+      pull-requests: write
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/stale@4391f3da665fdf50b6810c1a66712fb9ba21aa93  # v11.0.0
+        with:
+          repo-token: ${{ secrets.GITHUB_TOKEN }}
+          # Staged rollout: the first run has dozens of idle items; keep the
+          # per-run cap low so the initial comments spread over several days.
+          operations-per-run: 30
+          days-before-stale: 90
+          days-before-close: 7
+          stale-issue-label: stale
+          stale-pr-label: stale
+          exempt-issue-labels: notready,WIP
+          exempt-pr-labels: notready,WIP
+          stale-issue-message: >
+            This issue has been automatically marked as stale because it has not had
+            recent activity. It will be closed if no further activity occurs. Thank you
+            for your contributions. If it's still needed, you can add labels WIP or
+            notready to it.
+          stale-pr-message: >
+            This pull request has been automatically marked as stale because it has not
+            had recent activity. It will be closed if no further activity occurs. Thank
+            you for your contributions. If it's still needed, you can add labels WIP or
+            notready to it.
+          close-pr-message: >
+            This pull request has been automatically closed as it didn't have any
+            activity in the last 97 days. Thank you.
