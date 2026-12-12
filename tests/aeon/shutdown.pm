@@ -17,6 +17,7 @@ sub run {
 
     # Initiate shutdown
     type_string 'shutdown';
+    assert_screen 'gnome-shell-search-poweroff';
     send_key 'ret';
     assert_and_click 'gnome-shell-confirm-poweroff';
     assert_shutdown;
