@@ -1,0 +1,57 @@
+---
+# Collect HANA runtime diagnostics (trace logs, replication state, process
+# list, configuration) from a deployed cluster node into a tarball.
+#
+# Kept separate from collect_logs.yaml on purpose:
+#   - collect_logs.yaml stays a generic executor driven by the 'logs' extra
+#     variable. Its ansible-playbook invocation is typed on the SUT serial
+#     console, so the -e payload must stay short (a ~2.4 KB payload overflows
+#     the console screen buffer and os-autoinst's echo verification times out).
+#   - The commands below are hardcoded here because they are static and
+#     provider independent; only the bundle path is passed via -e.
+# As in collect_logs.yaml, every command output is written on the remote host
+# and only the resulting tarball leaves it (via qesap_ansible_fetch_file), so
+# no log content transits the Ansible control node memory.
+
+- name: "Collect HANA runtime diagnostics from remote host into a tarball"
+  hosts: all
+  vars:
+    workdir: '/tmp/qesap_hana_logs'
+    bundle: '/tmp/hana_logs.tar.gz'
+    # SID and instance number are discovered on the fly via /usr/sap globs;
+    # HANA tools are invoked through the <sid>adm user with su. Commands run
+    # as root and must not contain their own redirections: the task below
+    # redirects stdout/stderr itself (enforced by unit tests).
+    hana_logs:  # yamllint disable rule:line-length
+      - cmd: '(for d in /usr/sap/*/HDB*/; do echo "===== $d ====="; find -L "$d" \( -name "daemon_*.trc" -o -name "nameserver_*.trc" -o -name "indexserver_*.trc" \) 2>/dev/null | while IFS= read -r f; do echo "----- $f -----"; tail -c 5242880 "$f"; echo; done; done)'
+        file: 'hana_worklog_traces.txt'
+      - cmd: '(for d in /usr/sap/*/HDB*; do adm=$(basename "$(dirname "$d")" | tr "[:upper:]" "[:lower:]")adm; echo "===== $d ====="; su - "$adm" -s /bin/bash -c "hdbnsutil -sr_state"; done)'
+        file: 'hdbnsutil_sr_state.txt'
+      - cmd: '(for d in /usr/sap/*/HDB*; do nn=$(basename "$d" | cut -d@ -f1); inn=${nn#HDB}; adm=$(basename "$(dirname "$d")" | tr "[:upper:]" "[:lower:]")adm; echo "===== $d ====="; su - "$adm" -s /bin/bash -c "sapcontrol -nr $inn -function GetProcessList"; done)'
+        file: 'sapcontrol_getprocesslist.txt'
+      - cmd: 'SAPHanaSR-showAttr'
+        file: 'SAPHanaSR-showAttr.txt'
+      - cmd: '(for f in /usr/sap/*/SYS/global/hdb/custom/config/*.ini; do [ -r "$f" ] || continue; echo "===== $f ====="; cat "$f"; done)'
+        file: 'hana_ini_files.txt'
+      - cmd: '(for d in /usr/sap/*/HDB*; do adm=$(basename "$(dirname "$d")" | tr "[:upper:]" "[:lower:]")adm; echo "===== $d ====="; su - "$adm" -s /bin/bash -c "$d/HDBSettings.sh systemReplicationStatus.py"; done)'
+        file: 'system_replication_status.txt'
+  tasks:  # yamllint enable rule:line-length
+    - name: 'Create work directory'
+      ansible.builtin.file:
+        path: "{{ workdir }}"
+        state: directory
+        mode: '0755'
+
+    - name: 'Run HANA diagnostics and save output on the remote host'
+      ansible.builtin.shell: "{{ item.cmd }} > {{ workdir }}/{{ item.file }} 2>&1; echo $? > {{ workdir }}/{{ item.file }}.rc"
+      loop: "{{ hana_logs }}"
+      changed_when: false
+      failed_when: false
+
+    - name: 'Create the tarball'
+      ansible.builtin.shell: "tar -czf {{ bundle }} -C {{ workdir | dirname }} {{ workdir | basename }}"
+
+    - name: 'Remove the work directory'
+      ansible.builtin.file:
+        path: "{{ workdir }}"
+        state: absent

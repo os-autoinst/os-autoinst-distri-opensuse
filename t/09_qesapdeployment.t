@@ -6,7 +6,7 @@ use Test::Warnings;
 use Test::MockModule;
 use Test::Mock::Time;
 
-use List::Util qw(any none);
+use List::Util qw(all any none);
 use NetAddr::IP;
 
 use testapi 'set_var';
@@ -1186,9 +1186,10 @@ subtest '[qesap_cluster_logs] log collection runs in the deployment venv' => sub
     set_var('QESAP_INSTALL_VERSION', undef);
     qesap_cluster_logs();
 
-    my @collect_calls = grep { ($_->{cmd} // '') =~ /collect_logs\.yaml/ } @exec_calls;
+    my @collect_calls = grep { ($_->{cmd} // '') =~ /collect(_hana)?_logs\.yaml/ } @exec_calls;
     my @reach_calls = grep { ($_->{cmd} // '') =~ /-m ping/ } @exec_calls;
-    is_deeply([map { $_->{venv} } @collect_calls], ['/root/exec_venv', '/root/exec_venv'],
+    is_deeply([map { $_->{venv} } @collect_calls],
+        ['/root/exec_venv', '/root/exec_venv', '/root/exec_venv', '/root/exec_venv'],
         'log collection uses the venv next to the deployment folder');
     is_deeply([map { $_->{venv} } @reach_calls], ['/root/exec_venv', '/root/exec_venv'],
         'reachability checks use the venv next to the deployment folder');
@@ -1200,13 +1201,13 @@ subtest '[qesap_cluster_logs] log collection runs in the deployment venv' => sub
     set_var('QESAP_INSTALL_VERSION', undef);
     set_var('PUBLIC_CLOUD_PROVIDER', undef);
 
-    @collect_calls = grep { ($_->{cmd} // '') =~ /collect_logs\.yaml/ } @exec_calls;
+    @collect_calls = grep { ($_->{cmd} // '') =~ /collect(_hana)?_logs\.yaml/ } @exec_calls;
     is_deeply([map { $_->{venv} } @collect_calls],
-        ['/root/qesap_cache/2.6.15/exec_venv', '/root/qesap_cache/2.6.15/exec_venv'],
+        [map { '/root/qesap_cache/2.6.15/exec_venv' } 1 .. 4],
         'log collection uses the venv baked in the cache');
 };
 
-subtest '[qesap_cluster_logs] collects one tarball per host' => sub {
+subtest '[qesap_cluster_logs] collects two tarballs per host' => sub {
     my $qesap = Test::MockModule->new('sles4sap::qesap::qesapdeployment', no_auto => 1);
     my @exec_calls;
     my @fetch_calls;
@@ -1238,28 +1239,42 @@ subtest '[qesap_cluster_logs] collects one tarball per host' => sub {
     qesap_cluster_logs();
     set_var('PUBLIC_CLOUD_PROVIDER', undef);
 
-    my @playbooks = grep { /collect_logs\.yaml/ } @exec_calls;
-    note("\n  PLAYBOOK-->  " . join("\n  PLAYBOOK-->  ", @playbooks));
+    my @cluster_playbooks = grep { /collect_logs\.yaml/ } @exec_calls;
+    my @hana_playbooks = grep { /collect_hana_logs\.yaml/ } @exec_calls;
+    note("\n  PLAYBOOK-->  " . join("\n  PLAYBOOK-->  ", @cluster_playbooks));
+    note("\n  HANA_PLAYBOOK-->  " . join("\n  HANA_PLAYBOOK-->  ", @hana_playbooks));
     note("\n  FETCH-->  " . join("\n  FETCH-->  ", @fetch_calls));
     note("\n  UPLOAD-->  " . join("\n  UPLOAD-->  ", @upload_calls));
 
-    is(scalar @playbooks, 2, 'one log collection playbook run per host');
-    ok((any { /-l hana\[0\].*hana0-qesap_logs\.tar\.gz/ } @playbooks), 'hana0 playbook call uses the expected host and tarball name');
-    ok((any { /-l hana\[1\].*hana1-qesap_logs\.tar\.gz/ } @playbooks), 'hana1 playbook call uses the expected host and tarball name');
+    is(scalar @cluster_playbooks, 2, 'one cluster log collection playbook run per host');
+    is(scalar @hana_playbooks, 2, 'one HANA log collection playbook run per host');
+    ok((any { /-l hana\[0\].*hana0-qesap_logs\.tar\.gz/ } @cluster_playbooks), 'hana0 playbook call uses the expected host and tarball name');
+    ok((any { /-l hana\[1\].*hana1-qesap_logs\.tar\.gz/ } @cluster_playbooks), 'hana1 playbook call uses the expected host and tarball name');
+    ok((any { /-l hana\[0\].*hana0-hana_logs\.tar\.gz/ } @hana_playbooks), 'hana0 HANA playbook call uses the expected host and tarball name');
+    ok((any { /-l hana\[1\].*hana1-hana_logs\.tar\.gz/ } @hana_playbooks), 'hana1 HANA playbook call uses the expected host and tarball name');
 
     # The remote commands are JSON encoded in the ansible-playbook -e argument
-    ok((any { /zypper\.log/ } @playbooks), 'zypper.log is collected');
-    ok((any { /rpm -qa/ } @playbooks), 'rpm -qa is collected');
-    ok((any { /cloud-init\.log/ } @playbooks), 'provider specific cloud-init.log is collected');
-    ok((none { /lsblk/ } @playbooks), 'lsblk is not collected');
-    ok((none { /lsscsi/ } @playbooks), 'lsscsi is not collected');
-    ok((none { /cloudregister/ } @playbooks), 'cloudregister is not collected');
-    ok((none { /"cmd":"[^"]*>/ } @playbooks), 'collected commands do not redirect their output');
+    ok((any { /zypper\.log/ } @cluster_playbooks), 'zypper.log is collected');
+    ok((any { /rpm -qa/ } @cluster_playbooks), 'rpm -qa is collected');
+    ok((any { /cloud-init\.log/ } @cluster_playbooks), 'provider specific cloud-init.log is collected');
+    ok((none { /lsblk/ } @cluster_playbooks), 'lsblk is not collected');
+    ok((none { /lsscsi/ } @cluster_playbooks), 'lsscsi is not collected');
+    ok((none { /cloudregister/ } @cluster_playbooks), 'cloudregister is not collected');
+    ok((none { /"cmd":"[^"]*>/ } @cluster_playbooks), 'collected commands do not redirect their output');
 
-    is_deeply(\@fetch_calls, ['hana0-qesap_logs.tar.gz', 'hana1-qesap_logs.tar.gz'], 'tarball fetched once per host');
+    # The HANA playbook has its commands hardcoded in the YAML, so its
+    # -e payload must stay free of a logs list: a long -e payload overflows
+    # the SUT serial console screen buffer.
+    ok((none { /"logs"/ } @hana_playbooks), 'HANA playbook call carries no logs extra variable');
+    ok(all { length($_) < 1000 } @hana_playbooks, 'HANA playbook calls stay short enough for the serial console');
+
+    is_deeply(\@fetch_calls,
+        ['hana0-qesap_logs.tar.gz', 'hana0-hana_logs.tar.gz', 'hana1-qesap_logs.tar.gz', 'hana1-hana_logs.tar.gz'],
+        'both tarballs fetched once per host');
     is_deeply(\@upload_calls,
-        ['/tmp/ansible_script_output/hana0-qesap_logs.tar.gz', '/tmp/ansible_script_output/hana1-qesap_logs.tar.gz'],
-        'tarball uploaded once per host');
+        ['/tmp/ansible_script_output/hana0-qesap_logs.tar.gz', '/tmp/ansible_script_output/hana0-hana_logs.tar.gz',
+            '/tmp/ansible_script_output/hana1-qesap_logs.tar.gz', '/tmp/ansible_script_output/hana1-hana_logs.tar.gz'],
+        'both tarballs uploaded once per host');
     is_deeply(\@crm_report_calls, ['hana[0]', 'hana[1]'], 'crm report collected once per host');
 };
 
