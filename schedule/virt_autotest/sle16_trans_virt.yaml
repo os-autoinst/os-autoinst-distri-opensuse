@@ -59,6 +59,7 @@ conditional_schedule:
             Transactional-Base-qcow:
                 - microos/disk_boot
             VIRT-Immutable-Base-qcow-Updates-Staging:
+                - microos/disable_secureboot
                 - microos/disk_boot
             Transactional-Base-encrypted:
                 - installation/bootloader_uefi
