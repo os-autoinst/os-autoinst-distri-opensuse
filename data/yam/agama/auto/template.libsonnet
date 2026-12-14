@@ -87,6 +87,6 @@ function(access_ssh_enabled=false,
               if multipath_activate then answers_lib.questions_activate_multipath(deprecated_properties),
             ]),
           },
-          [if storage != '' then 'storage']: storage_lib[storage],
+          [if storage != '' then 'storage']: storage_lib(deprecated_properties)[storage],
           [if user == true then 'user']: base_lib['user'],
         })

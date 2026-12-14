@@ -36,7 +36,7 @@ local resize() = {
   ],
 };
 
-local lvm(encrypted=false, encryption='luks2') = {
+local lvm(encrypted=false, encryption='luks2', deprecated_properties=false) = {
   drives: [
     {
       alias: 'pvs-disk',
@@ -52,9 +52,16 @@ local lvm(encrypted=false, encryption='luks2') = {
         {
           [if encrypted == true then 'generate']: {
             targetDevices: ['pvs-disk'],
-            encryption: {
-              [encryption]: { password: 'nots3cr3t' },
-            },
+            encryption: 
+              if encryption == 'tpmFde' && !deprecated_properties then {
+                luks2: {
+                  password: 'nots3cr3t',
+                  tpm: true,
+                },
+              }
+              else {
+                [encryption]: { password: 'nots3cr3t' },
+              },
           },
           [if encrypted == false then 'generate']: ['pvs-disk'],
         },
@@ -363,11 +370,11 @@ local btrfs_without_snapshots() = {
   ]
 };
 
-{
+function(deprecated_properties=false) {
   home_on_iscsi: home_on_iscsi(),
   lvm: lvm(false),
   lvm_encrypted: lvm(true),
-  lvm_tpm_fde: lvm(true, 'tpmFde'),
+  lvm_tpm_fde: lvm(true, 'tpmFde', deprecated_properties),
   lvm_2_disks: lvm_2_disks(),
   lvm_2_disks_dasd: lvm_2_disks(true),
   raid0: raid('raid0'),
