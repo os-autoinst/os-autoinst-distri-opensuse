@@ -1,8 +1,12 @@
 local repo = '{{INCIDENT_REPO}}';
 local urls = std.split(repo, ',');
 local transactional = '{{TRANSACTIONAL}}';
+local version = '{{VERSION}}';
+local extra_boot_params = '{{EXTRABOOTPARAMS}}';
 # Unfilled or empty placeholder must not enable the immutable mode
 local is_immutable = transactional == '1';
+local is_headless_installation = std.length(std.findSubstr('systemd.unit=multi-user.target', extra_boot_params)) > 0;
+local remove_headless_boot_param = is_headless_installation && version == '16.0';
 {
   product: {
     id: '{{AGAMA_PRODUCT_ID}}',
@@ -67,6 +71,35 @@ local is_immutable = transactional == '1';
           systemctl enable sshd
         |||
       }
-    ]
+    ] + (if remove_headless_boot_param then [
+      {
+        name: 'remove headless boot parameter',
+        chroot: true,
+        content: |||
+          #!/usr/bin/env bash
+          set -euo pipefail
+
+          # The installer kernel command line is copied to the target system.
+          # Remove the headless target so that the desktop starts.
+          for file in /etc/default/grub /etc/kernel/cmdline; do
+              if [ -f "$file" ]; then
+                  sed -i \
+                      -e 's/[[:space:]]*systemd\.unit=multi-user\.target[[:space:]]*/ /g' \
+                      -e 's/^[[:space:]]*//' \
+                      -e 's/[[:space:]]*$//' \
+                      "$file"
+              fi
+          done
+
+          if [ -f /etc/default/grub ] && command -v grub2-mkconfig >/dev/null 2>&1; then
+              grub2-mkconfig -o /boot/grub2/grub.cfg
+          fi
+
+          if [ -f /etc/kernel/cmdline ] && command -v sdbootutil >/dev/null 2>&1; then
+              sdbootutil update-all-entries
+          fi
+        |||
+      }
+    ] else [])
   }
 }
