@@ -259,7 +259,7 @@ subtest '[pc_refresh] always plain zypper with gpg auto import' => sub {
     my $inst = _instance_mock();
     pc_refresh($inst);
     is($cmd, '--gpg-auto-import-keys ref', 'refresh uses gpg-auto-import-keys ref');
-    is($opts_seen{retry}, 3, 'default retry=3');
+    is($opts_seen{retry}, 6, 'default retry=6');
     is($opts_seen{delay}, 60, 'default delay=60');
     is($opts_seen{timeout}, 90, 'default timeout=90');
 };
@@ -301,7 +301,7 @@ subtest '[pc_pkg_call] routing transactional vs plain' => sub {
     ok(!defined $seen{transactional}, 'no translation on non-transactional host');
 };
 
-subtest '[pc_pkg_call] _handle_transient_failure EXIT_REPOS_SKIPPED (106) fails immediately, not retried' => sub {
+subtest '[pc_pkg_call] _handle_transient_failure EXIT_REPOS_SKIPPED (106) without auth lag fails immediately' => sub {
     my $mod = Test::MockModule->new('publiccloud::zypper', no_auto => 1);
     $mod->redefine(record_info => sub { note(join(' ', 'RECORD_INFO -->', @_)) });
     $mod->redefine(is_transactional => sub { 0 });
@@ -309,9 +309,22 @@ subtest '[pc_pkg_call] _handle_transient_failure EXIT_REPOS_SKIPPED (106) fails 
     my $inst = _instance_mock(run_rc => EXIT_REPOS_SKIPPED);
     throws_ok { pc_pkg_call($inst, 'in -y docker', retry => 3, delay => 0) }
     qr/failed with code: 106.*poo#204057/s,
-      'dies with a poo#204057 pointer instead of silently retrying (not enough evidence yet it is safe to mask)';
+      'dies with a poo#204057 pointer when the last zypper session has no auth failure';
     my @attempts = grep { $_->{m} eq 'run' && $_->{cmd} eq "sudo env ZYPP_LOCK_TIMEOUT=$T zypper -n in -y docker" } @{$inst->{calls}};
     is(scalar @attempts, 1, 'only the first attempt was made -- no retry');
+};
+
+subtest '[pc_pkg_call] _handle_transient_failure EXIT_REPOS_SKIPPED (106) with auth lag is retried' => sub {
+    my $mod = Test::MockModule->new('publiccloud::zypper', no_auto => 1);
+    $mod->redefine(record_info => sub { note(join(' ', 'RECORD_INFO -->', @_)) });
+    $mod->redefine(is_transactional => sub { 0 });
+
+    my $inst = _instance_mock(run_rc => [EXIT_REPOS_SKIPPED, 0],
+        output => 'Login failed. (https://smt.example/repo/repodata/repomd.xml): 401');
+    my $ret = pc_pkg_call($inst, 'in -y docker', retry => 2, delay => 0);
+    is($ret, 0, '106 with a 401 in the last zypper session is retried and the retry succeeds');
+    my @attempts = grep { $_->{m} eq 'run' && $_->{cmd} eq "sudo env ZYPP_LOCK_TIMEOUT=$T zypper -n in -y docker" } @{$inst->{calls}};
+    is(scalar @attempts, 2, 'both attempts were made');
 };
 
 sub _capture_pkg_call {
