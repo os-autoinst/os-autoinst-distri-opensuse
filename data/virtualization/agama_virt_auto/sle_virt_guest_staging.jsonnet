@@ -83,6 +83,10 @@ local urls = if repo != '' then std.split(repo, ',') else [];
           ip a | grep eth0 | grep -Po '(?<=inet )[\d.]+' > /root/{{GUEST}} || \
           ip -4 addr show | grep -E "inet.*scope global" | head -1 | grep -Po '(?<=inet )[\d.]+' > /root/{{GUEST}}
           logger "SLES16 Guest {{GUEST}} IP is written into file: $(cat /root/{{GUEST}} 2>/dev/null || echo 'FAILED')"
+          # bsc#1289491: curl 8.22.0 with libssh fails SFTP password authentication when no client private key exists
+          export HOME=/root
+          mkdir -p -m 700 /root/.ssh
+          [ -e /root/.ssh/id_rsa ] || ssh-keygen -q -t rsa -N '' -f /root/.ssh/id_rsa
           curl -k -u root:{{PASS}} -T /root/{{GUEST}} sftp://{{SUT_IP}}/tmp/guests_ip/ --ftp-create-dirs
           exit 0
           EOF
