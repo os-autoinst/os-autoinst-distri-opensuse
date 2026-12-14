@@ -70,6 +70,7 @@ sub create_agama_profile {
     # Save the generated Agama profile
     my $profile_filename = "${vm_name}_agama.jsonnet";
     save_tmp_file($profile_filename, $profile);
+    record_soft_failure("bsc#1289491 - Apply the curl/libssh SFTP authentication workaround for $vm_name");
 
     # Copy profile to ulogs directory for debugging
     make_path('ulogs');
