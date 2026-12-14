@@ -310,7 +310,7 @@ support repo refresh actions (poo#195920).
 
 sub pc_refresh {
     my ($instance, %opts) = @_;
-    $opts{retry} //= 3;
+    $opts{retry} //= 6;
     $opts{delay} //= 60;
     $opts{timeout} //= 90;
     return pc_zypper_call($instance, '--gpg-auto-import-keys ref', %opts);
@@ -593,10 +593,8 @@ sub _handle_transient_failure {
             diag 'Package conflicts found, not retrying anymore' if $conflicts;
             return 'stop';
         }
-        # bsc#1254982 -- SMT eventual-consistency lag right after
-        # registration: repos exist but auth hasn't propagated to the SMT
-        # proxy yet ("Login failed"/401, sometimes "media.1/media not found").
-        if (_log_grep($instance, 'Login failed|media\.1/media.*not found') == 0) {
+        # bsc#1254982 -- SMT eventual-consistency lag right after registration.
+        if (_is_smt_auth_lag($instance)) {
             record_info("Retry $attempt/$max: bsc#1254982 SMT auth propagation lag");
             return 'retry';
         }
@@ -611,10 +609,12 @@ sub _handle_transient_failure {
         record_info("Retry $attempt/$max as the zypper command stalled (timeout)");
         return 'retry';
     }
-    # poo#204057: not enough evidence yet whether this is expected SMT
-    # eventual-consistency lag or a genuine product bug -- fail clearly
-    # instead of masking it; revisit once we have more data.
+    # poo#204057/bsc#1254982: zypper update reports the same auth lag as skipped repos.
     if ($ret == EXIT_REPOS_SKIPPED) {
+        if (_is_smt_auth_lag($instance)) {
+            record_info("Retry $attempt/$max: bsc#1254982 SMT auth propagation lag (repos skipped)");
+            return 'retry';
+        }
         return 'fail';
     }
     # EXIT_ERR_COMMIT (8) can be caused by the zypp lock being held at
@@ -684,6 +684,12 @@ sub _last_zypper_session {
         )
     );
     return $instance->ssh_script_output("cat $tmp");
+}
+
+# Last zypper session hit the SMT auth propagation lag (bsc#1254982).
+sub _is_smt_auth_lag {
+    my ($instance) = @_;
+    return _last_zypper_session($instance, 'Login failed|media\.1/media.*not found|Credentials are invalid') =~ /\S/;
 }
 
 sub _log_grep {

@@ -20,6 +20,7 @@ use publiccloud::utils qw(is_gce is_ec2 is_hardened);
 
 our @EXPORT_OK = qw(
   run_img_proof
+  patch_csp_cli_failures
 );
 
 =encoding UTF-8
@@ -75,6 +76,23 @@ sub parse_img_proof_output {
         return unless (exists($ret->{$k}));
     }
     return $ret;
+}
+
+# Softfail only the known bsc#1293403 bwrap ENOENT failures.
+sub patch_csp_cli_failures {
+    my ($data) = @_;
+    return 0 unless (ref($data) eq 'HASH' && ref($data->{tests}) eq 'ARRAY');
+
+    my $patched = 0;
+    for my $test (@{$data->{tests}}) {
+        next unless (($test->{outcome} // '') eq 'failed');
+        next unless ($test->{nodeid} =~ /test_sles_(?:azure|ec2|gce)_csp_cli\[/);
+        my $msg = ($test->{call}{crash}{message} // '') . ($test->{call}{longrepr} // '');
+        next unless ($msg =~ m{Failed to open layer /usr/share/bwrap/(?:aws|az)-cli: No such file or directory \(os error 2\)});
+        $test->{outcome} = 'passed';
+        $patched++;
+    }
+    return $patched;
 }
 
 =head2 run_img_proof

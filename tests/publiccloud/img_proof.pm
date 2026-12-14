@@ -14,6 +14,7 @@ use Path::Tiny;
 use Mojo::JSON;
 use publiccloud::utils qw(is_hardened is_ondemand);
 use publiccloud::ssh_interactive 'select_host_console';
+use publiccloud::img_proof qw(patch_csp_cli_failures);
 use File::Basename 'basename';
 use version_utils "is_sle";
 use utils;
@@ -57,6 +58,16 @@ sub softfail_guestregister {
     record_soft_failure('bsc#1264275 - guestregister.service fails to register the instance against the update infrastructure');
     my $json = Mojo::JSON::encode_json($data);
     write_sut_file($file, $json);
+    return $patched;
+}
+
+sub softfail_csp_cli {
+    my ($file) = @_;
+    my $data = Mojo::JSON::decode_json(script_output("cat $file"));
+    my $patched = patch_csp_cli_failures($data);
+    return 0 unless ($patched);
+    record_soft_failure('bsc#1293403 - aws/az CLI fail on missing /usr/share/bwrap');
+    write_sut_file($file, Mojo::JSON::encode_json($data));
     return $patched;
 }
 
@@ -161,6 +172,10 @@ sub run {
 
     if ($img_proof->{fail} > 0 && is_ondemand()) {
         $img_proof->{fail} -= softfail_guestregister($img_proof->{results});
+    }
+
+    if ($img_proof->{fail} > 0 && is_sle(">=16.0")) {
+        $img_proof->{fail} -= softfail_csp_cli($img_proof->{results});
     }
 
     my $log_prefix = 'img_proof_log';

@@ -52,5 +52,35 @@ subtest 'save and read ulog' => sub {
 
 };
 
+subtest 'permissive AVCs are ignored' => sub {
+    my (@avc_lines, @avc_info);
+    $log->redefine(current_console => sub { 'root' });
+    $log->redefine(script_output => sub { join "\n", @avc_lines });
+    $log->redefine(_load_avc_whitelist => sub { [] });
+    $log->redefine(record_info => sub { push @avc_info, [@_] });
+    $log->redefine(get_var => sub { 0 });
+
+    my @cases = (
+        {
+            permissive => 0,
+            line => 'type=AVC msg=audit(1794816604.007:19): avc: denied { read } tclass=file permissive=0',
+            reported => 1,
+        },
+        {
+            permissive => 1,
+            line => 'type=AVC msg=audit(1794816604.007:19): avc: denied { read } tclass=file permissive=1',
+            reported => 0,
+        },
+    );
+
+    for my $case (@cases) {
+        push @avc_lines, $case->{line};
+        my $before = @avc_info;
+        Utils::Logging::record_avc_selinux_alerts({post_fail_hook_running => 0});
+        is @avc_info - $before, $case->{reported}, "permissive=$case->{permissive}";
+        is $avc_info[-1][1], $case->{line}, 'reported AVC line' if $case->{reported};
+    }
+};
+
 chdir $orig;
 done_testing;
