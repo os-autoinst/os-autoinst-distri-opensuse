@@ -25,8 +25,8 @@ sub load_maintenance_publiccloud_tests {
     loadtest "publiccloud/download_repos" unless (check_var('PUBLIC_CLOUD_SKIP_MU', 1));
     loadtest "publiccloud/prepare_instance", run_args => $args;
     loadtest "publiccloud/network_test", run_args => $args;
-    loadtest "publiccloud/check_boottime", run_args => $args unless is_azure();    # Skip on Azure for bsc#1270217
-    loadtest "publiccloud/check_services", run_args => $args unless (get_var('PUBLIC_CLOUD_LTP') || get_var('PUBLIC_CLOUD_XFS') || get_var("PUBLIC_CLOUD_IMG_PROOF_TESTS"));
+    loadtest "publiccloud/check_boottime", run_args => $args if (get_var('PUBLIC_CLOUD_SMOKETEST') && !is_azure());    # Skip on Azure for bsc#1270217
+    loadtest "publiccloud/check_services", run_args => $args if (get_var('PUBLIC_CLOUD_SMOKETEST'));
     loadtest "publiccloud/kdump", run_args => $args;
     loadtest "publiccloud/check_cloudinit", run_args => $args;
     if (get_var('PUBLIC_CLOUD_REGISTRATION_TESTS')) {
@@ -36,10 +36,10 @@ sub load_maintenance_publiccloud_tests {
     }
     loadtest "publiccloud/transfer_repos", run_args => $args unless (check_var('PUBLIC_CLOUD_SKIP_MU', 1));
     loadtest "publiccloud/patch_and_reboot", run_args => $args;
-    loadtest "publiccloud/check_boottime", run_args => $args unless is_azure();    # Skip on Azure for bsc#1270217
+    loadtest "publiccloud/check_boottime", run_args => $args if (get_var('PUBLIC_CLOUD_SMOKETEST') && !is_azure());    # Skip on Azure for bsc#1270217
     loadtest "publiccloud/check_cloudinit", run_args => $args;
     if (get_var('PUBLIC_CLOUD_IMG_PROOF_TESTS')) {
-        loadtest "publiccloud/check_services", run_args => $args;
+        loadtest "publiccloud/check_services", run_args => $args if (get_var('PUBLIC_CLOUD_SMOKETEST'));
         loadtest("publiccloud/img_proof", run_args => $args);
     } elsif (get_var('PUBLIC_CLOUD_MIGRATION')) {
         if (is_sle('=12-SP5') || is_sle('=15-SP7')) {
@@ -48,7 +48,7 @@ sub load_maintenance_publiccloud_tests {
             die('Currently supported versions to migrate from are SLE12 SP5 and SLE15 SP7.');
         }
     } elsif (get_var('PUBLIC_CLOUD_FUNCTIONAL')) {
-        loadtest "publiccloud/check_services", run_args => $args;
+        loadtest "publiccloud/check_services", run_args => $args if (get_var('PUBLIC_CLOUD_SMOKETEST'));
         loadtest('publiccloud/metadata', run_args => $args);
         loadtest('publiccloud/cloud_netconfig', run_args => $args);
         loadtest('publiccloud/suspending', run_args => $args) if (is_sle('15-SP6+'));
@@ -135,19 +135,19 @@ sub load_latest_publiccloud_tests {
     } else {    # All test cases below require prepare_instance
         loadtest "publiccloud/prepare_instance", run_args => $args;
         loadtest "publiccloud/network_test", run_args => $args;
-        loadtest "publiccloud/check_boottime", run_args => $args unless is_azure();    # Skip on Azure for bsc#1270217
+        loadtest "publiccloud/check_boottime", run_args => $args if (get_var('PUBLIC_CLOUD_SMOKETEST') && !is_azure());    # Skip on Azure for bsc#1270217
         loadtest "publiccloud/kdump", run_args => $args;
         loadtest "publiccloud/check_cloudinit", run_args => $args;
         if (get_var('PUBLIC_CLOUD_REGISTRATION_TESTS')) {
             loadtest "publiccloud/registration_lifecycle", run_args => $args;
         }
         elsif (get_var('PUBLIC_CLOUD_IMG_PROOF_TESTS')) {
-            loadtest "publiccloud/check_services", run_args => $args;
+            loadtest "publiccloud/check_services", run_args => $args if (get_var('PUBLIC_CLOUD_SMOKETEST'));
             loadtest "publiccloud/img_proof", run_args => $args;
         } else {    # All test cases below require registration
             loadtest("publiccloud/registration", run_args => $args);
             if (get_var('PUBLIC_CLOUD_FUNCTIONAL')) {
-                loadtest "publiccloud/check_services", run_args => $args;
+                loadtest "publiccloud/check_services", run_args => $args if (get_var('PUBLIC_CLOUD_SMOKETEST'));
                 loadtest('publiccloud/metadata', run_args => $args);
                 loadtest('publiccloud/cloud_netconfig', run_args => $args);
                 loadtest('publiccloud/suspending', run_args => $args) if (is_sle('15-SP6+'));
