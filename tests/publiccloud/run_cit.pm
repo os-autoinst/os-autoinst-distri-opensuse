@@ -81,7 +81,13 @@ sub run_cit_tests {
     my $filter = join('|', @_);
     my $zone = sprintf('%s-%s', get_var('PUBLIC_CLOUD_REGION', ''), get_var('PUBLIC_CLOUD_AVAILABILITY_ZONE', ''));
     my $gce_store = get_var('PUBLIC_CLOUD_IMAGE_STORE', 'projects/suse-gce-qa/global/images/');
-    my $image = sprintf('%s%s', $gce_store, $sut_image);
+    # get_image_id() returns "<project>/<name>" when PUBLIC_CLOUD_IMAGE_PROJECT is set
+    my $image = "$gce_store$sut_image";
+    if ($sut_image =~ m{^projects/}) {
+        $image = $sut_image;
+    } elsif ($sut_image =~ m{^([^/]+)/([^/]+)$}) {
+        $image = "projects/$1/global/images/$2";
+    }
 
     my @cmd = (
         "podman run --rm -t",
@@ -137,18 +143,13 @@ sub run_cit_tests {
     return $out_path;
 }
 
-# GCE has a specific naming scheme of uploaded images
+# Resolve the exact image uploaded for this job (PUBLIC_CLOUD_IMAGE_LOCATION or PUBLIC_CLOUD_IMAGE_ID)
 sub find_sut_image {
-    my $project = shift;
+    my $provider = shift;
 
-    my $arch = get_var('ARCH');
-    $arch =~ s/_//;
-    my $version = get_var('VERSION');
-    $version =~ s/\./-/;
-    my $img_regex = lc(sprintf("%ss?-?%s(-gce)?-%s", get_var('DISTRI'), $version, $arch));
-    my $image = script_output(qq[gcloud compute images list --project="$project" --filter="name ~ '(?i)^$img_regex' AND name \!~ '(chost|byos|sap)'" --format="value(name)" --no-standard-images]);
-
-    die "Missing SUT image, no image match '$img_regex' in test project ($project)" unless (!!$image);
+    my $image = $provider->get_image_id();
+    die "Missing SUT image, set PUBLIC_CLOUD_IMAGE_LOCATION or PUBLIC_CLOUD_IMAGE_ID" unless $image;
+    die "Invalid SUT image name '$image', expected a single image name" unless $image =~ m{^[\w./-]+$};
 
     return $image;
 }
@@ -163,8 +164,8 @@ sub run {
 
     # login to gce, find the SUT image name
     my $creds = get_credentials(url_suffix => 'gce.json', output_json => $cred_path);
-    $self->provider_factory();
-    my $sut = find_sut_image($creds->{project_id});
+    my $provider = $self->provider_factory();
+    my $sut = find_sut_image($provider);
 
     # run cloud-image-tests
     my $out = run_cit_tests($self, $sut, $cit, $creds->{project_id}, @ts);
