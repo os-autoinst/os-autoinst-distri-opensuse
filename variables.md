@@ -301,6 +301,7 @@ ZYPP_MEDIANETWORK | boolean | false | Replaces the default backend used for down
 PREPARE_TEST_DATA_TIMEOUT | integer | 300 | Download assets in the prepare_test_data module timeout
 ZFS_REPOSITORY | string | | Optional repository used to test zfs from
 TRANSACTIONAL_UPDATE_PATCH | boolean | false | Use `zypper patch` when true and `zypper up` when false.
+QESAP_PREVALIDATE | legacy, ansible | legacy | ansible runs the qesap_prevalidate HANA checks through qe-sap-deployment's sap-hana-prevalidate.yaml (needs conf.yaml apiver >= 4).
 QESAP_CONFIG_FILE | string | | filename (of relative path) of the config YAML file for the qesap.py script, within `sles4sap/qe_sap_deployment/` subfolder in `data`.
 QESAP_ROLES_DIR | string | /root/community.sles-for-sap | JumpHost folder where to install the community.sles-for-sap code
 QESAP_INSTALL_VERSION | string | | If configured, test will run with a specific release of qe-sap-deployment code from https://github.com/SUSE/qe-sap-deployment/releases. `latest` resolves to the newest GitHub release first. When the publiccloud_tools image contains a complete cache folder for that version (baked at image build time, see PUBLIC_CLOUD_QESAP_VERS), the code is reused in place from /root/qesap_cache/<version>/qe-sap-deployment instead of being downloaded. Otherwise the code is used from a latest version controlled by QESAP_INSTALL_GITHUB_REPO and QESAP_INSTALL_GITHUB_BRANCH
