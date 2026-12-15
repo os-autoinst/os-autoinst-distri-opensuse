@@ -1,0 +1,112 @@
+{
+ "_comment": [
+  "Expected default negotiation per FIPS mode (see README.md).",
+  "expect_pqc: pairs that must negotiate a post-quantum (hybrid) group or KEX. With FIPS off any",
+  "post-quantum group counts. With FIPS on only ML-KEM does: sntrup761 and the Kyber drafts are not approved.",
+  "Pairs not listed are only recorded.",
+  "The security team confirmed that ML-KEM and Ed25519 are approved in FIPS mode on SLE 16. The FIPS lists",
+  "have the pairs of the FIPS-off list, except for Go and the [no system policy] and [-F none] controls:",
+  "Go does not follow the FIPS flag, and the controls run without the crypto-policy, so they only show the upstream default.",
+  "known_gaps: pair -> {VERSION_ID or '*': {negotiated, reason}}. A VERSION_ID matches itself and its minor",
+  "versions (16 matches 16.0), and a version beats '*'. negotiated lists the classical results that the pair has",
+  "with the bug. The pair is xfail only for one of them: any other result fails, so that a new bug does not hide",
+  "behind the old one. A pair that negotiates the expected group is listed in known_gaps_fixed.txt.",
+  "known_probe_failures: pair -> [{match, reason, arch}]; a failed probe whose client or server output matches",
+  "is xfail, in every FIPS mode. arch (platform.machine()) and version (VERSION_IDs) limit the entry to those machines and versions. A probe that works",
+  "where an entry applies is listed in known_gaps_fixed.txt."
+ ],
+ "modes": {
+  "off": {
+   "expect_pqc": [
+    "tls: openssl s_client -> openssl s_server",
+    "tls: openssl s_client [no system policy] -> openssl s_server",
+    "tls: curl (https) -> openssl s_server",
+    "tls: python3 ssl (default context) -> openssl s_server",
+    "tls: gnutls-cli -> gnutls-serv",
+    "tls: openssl s_client -> gnutls-serv",
+    "tls: gnutls-cli -> openssl s_server",
+    "tls: nss tstclnt -> openssl s_server",
+    "tls: openssl s_client -> nss selfserv",
+    "tls: openssl s_client -> stunnel (server mode)",
+    "tls: stunnel (client mode) -> openssl s_server",
+    "tls: go crypto/tls -> go crypto/tls",
+    "tls: go crypto/tls -> openssl s_server",
+    "ssh: openssh ssh -> sshd",
+    "ssh: openssh ssh [-F none: upstream defaults] -> sshd",
+    "ssh: curl sftp (libssh) -> sshd"
+   ],
+   "known_gaps": {
+    "tls: openssl s_client -> stunnel (server mode)": {
+     "16.0": {
+      "negotiated": ["ecdh_x25519"],
+      "reason": "poo#211221: stunnel 5.74 hard-codes classical curves; 5.76 (16.1) adds X25519MLKEM768"
+     }
+    },
+    "tls: stunnel (client mode) -> openssl s_server": {
+     "16.0": {
+      "negotiated": ["ecdh_x25519"],
+      "reason": "poo#211221: stunnel 5.74 hard-codes classical curves; 5.76 (16.1) adds X25519MLKEM768"
+     }
+    },
+    "ssh: curl sftp (libssh) -> sshd": {
+     "*": {
+      "negotiated": ["curve25519-sha256"],
+      "reason": "poo#211221: libssh 0.11 has no ML-KEM and the crypto-policies libssh back-end maps no PQC KEX"
+     }
+    }
+   }
+  },
+  "kernel": {
+   "expect_pqc": [
+    "tls: openssl s_client -> openssl s_server",
+    "tls: curl (https) -> openssl s_server",
+    "tls: python3 ssl (default context) -> openssl s_server",
+    "tls: gnutls-cli -> gnutls-serv",
+    "tls: openssl s_client -> gnutls-serv",
+    "tls: gnutls-cli -> openssl s_server",
+    "tls: nss tstclnt -> openssl s_server",
+    "tls: openssl s_client -> nss selfserv",
+    "tls: openssl s_client -> stunnel (server mode)",
+    "tls: stunnel (client mode) -> openssl s_server",
+    "ssh: openssh ssh -> sshd",
+    "ssh: curl sftp (libssh) -> sshd"
+   ],
+   "known_gaps": {
+    "tls: openssl s_client -> stunnel (server mode)": {
+     "*": {
+      "negotiated": ["secp256r1"],
+      "reason": "bsc#1292862: stunnel hard-codes P-256:P-521:P-384 when fips = yes"
+     }
+    },
+    "tls: stunnel (client mode) -> openssl s_server": {
+     "*": {
+      "negotiated": ["secp256r1"],
+      "reason": "bsc#1292862: stunnel hard-codes P-256:P-521:P-384 when fips = yes"
+     }
+    },
+    "ssh: curl sftp (libssh) -> sshd": {
+     "*": {
+      "negotiated": ["ecdh-sha2-nistp256"],
+      "reason": "poo#211221: libssh 0.11 has no ML-KEM"
+     }
+    },
+    "ssh: openssh ssh -> sshd": {
+     "*": {
+      "negotiated": ["ecdh-sha2-nistp256"],
+      "reason": "bsc#1288234: the FIPS policy and ssh -Q kex have no ML-KEM key exchange"
+     }
+    }
+   }
+  }
+ },
+ "known_probe_failures": {
+  "ssh: curl sftp (libssh) -> sshd": [
+   {
+    "match": "Could not set remote port",
+    "reason": "bsc#1292913: curl >= 8.20 passes a uint16_t port to libssh, which breaks big-endian (s390x) for ports >= 32768",
+    "arch": ["s390x"],
+    "version": ["16.1"]
+   }
+  ]
+ }
+}
