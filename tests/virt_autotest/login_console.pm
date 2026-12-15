@@ -201,13 +201,27 @@ sub login_to_console {
     # Ensure SSH port is open before switching to SSH console.
     # On slow bare-metal machines (e.g. zoe, jayne), sshd may not be ready
     # even though the login screen is already visible on SOL console.
-    # Two-stage check: fast polling first, then slower retries. Max 5 min total.
+    # Two-stage check: fast polling first, then slower retries. Max 5 min total,
+    # 10 min on Agama installed hosts (see below).
     my $sut_ip = get_required_var('SUT_IP');
-    unless (check_port_state($sut_ip, 22, 24, 5)    # Stage 1: every 5s  for 2 min
-        || check_port_state($sut_ip, 22, 6, 30))    # Stage 2: every 30s for 3 min
-    {
-        die "SSH port not available on $sut_ip after 5min, system may not be ready";
+    my $ssh_ready = check_port_state($sut_ip, 22, 24, 5);    # Stage 1: every 5s  for 2 min
+    if (!$ssh_ready and is_agama) {
+        # Stage 2 on Agama installed hosts: the Agama profile sets stopOnBootMenu,
+        # so GRUB waits without timeout. The single 'ret' sent above can be lost while
+        # a slow host still shuts down the Agama live system, and the stale SOL screen
+        # then looks like a login prompt. Press 'ret' on SOL, then poll port 22
+        # every 10s for 30s, Enter is harmless at a login prompt and boots a waiting
+        # GRUB menu. Slow AMD hosts can need several minutes of POST before GRUB shows up.
+        for (1 .. 16) {    # Enter every 30s for 8 min
+            send_key 'ret';
+            $ssh_ready = check_port_state($sut_ip, 22, 4, 10);
+            last if $ssh_ready;
+        }
     }
+    elsif (!$ssh_ready) {
+        $ssh_ready = check_port_state($sut_ip, 22, 6, 30);    # Stage 2: every 30s for 3 min
+    }
+    die "SSH port not available on $sut_ip after " . (is_agama ? 10 : 5) . "min, system may not be ready" unless $ssh_ready;
 
     # use console based on ssh to avoid unstable ipmi
     use_ssh_serial_console;
