@@ -1038,7 +1038,8 @@ passed as the C&lt;logs&gt; argument of C&lt;_qesap_ansible_collect_logs&gt;.</c
 
 <pre><code>Collect logs from a deployed cluster.
 This is about logs generated remotely on the two HANA nodes,
-`crm report` collection is part of this function.
+`crm report` collection is part of this function,
+it is skipped if the setting HA_CLUSTER is 0 or false.
 
 Every host produces two tarballs, both created on the remote host and
 downloaded with Ansible, see C&lt;_qesap_ansible_collect_logs&gt;:
