@@ -18,11 +18,11 @@ use sles4sap::sap_deployment_automation_framework::deployment;
 sub run {
     my ($self, $run_args) = @_;
     my $redirection_data = sles4sap::console_redirection::redirection_data_tools->new($run_args->{redirection_data});
-    my %sap_hosts = %{$redirection_data->get_sap_hosts};
+    my %hosts = (%{$redirection_data->get_iscsi_hosts}, %{$redirection_data->get_sap_hosts});
 
-    for my $host (keys %sap_hosts) {
-        my $ip_addr = $sap_hosts{$host}{ip_address};
-        my $user = $sap_hosts{$host}{ssh_user};
+    for my $host (keys %hosts) {
+        my $ip_addr = $hosts{$host}{ip_address};
+        my $user = $hosts{$host}{ssh_user};
 
         die "Redirection data missing. Got:\nIP: $ip_addr\nUSER: $user\n" unless $ip_addr and $user;
 
