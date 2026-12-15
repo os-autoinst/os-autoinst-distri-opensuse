@@ -1,0 +1,22 @@
+  # Added by the test only if LCM_REGISTRY is set: force the LCM image from
+  # the LCM upgrade phase, so the forced LCM also runs the next phases.
+  # NOTE: the values for the internal CA are the same as in the OS image, in
+  #       case these values replace the ones of the installed chart
+  componentConfiguration:
+    helm:
+      - chart: elemental-lifecycle-manager
+        values:
+          image:
+            repository: "%LCM_REGISTRY%"
+            tag: "%LCM_TAG%"
+          extraVolumes:
+            - name: registry-ca
+              secret:
+                secretName: internal-suse-ca
+          extraVolumeMounts:
+            - name: registry-ca
+              mountPath: /etc/ssl/custom
+              readOnly: true
+          extraEnv:
+            - name: SSL_CERT_FILE
+              value: /etc/ssl/custom/ca.crt
