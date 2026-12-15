@@ -1806,6 +1806,12 @@ sub qesap_wait_for_ssh {
 
     Run crm report on a host and upload the resulting tarball to openqa
 
+    Stale artifacts left by previous collections are removed before and after
+    the run, so an uploaded tarball always comes from the current collection.
+    When no fresh artifact is produced (for example the host is unreachable)
+    nothing is uploaded and the miss is only recorded: log collection is best
+    effort and never fails the test.
+
 =over
 
 =item B<HOST> - host to get the report from
@@ -1832,7 +1838,15 @@ sub qesap_upload_crm_report {
 
     my $crm_log = "/var/log/$log_filename";
     my $crm_log_postfix = is_sle('15+') ? 'tar.gz' : 'tar.bz2';
+    my $crm_log_file = "$log_filename.$crm_log_postfix";
     my $report_opt = !is_sle('12-sp4+') ? '-f0' : '';
+    # Remove any stale artifact first: crm report refuses to overwrite an
+    # existing tarball, and a leftover would otherwise be fetched and uploaded.
+    qesap_ansible_cmd(cmd => "rm -f /var/log/$crm_log_file",
+        provider => $args{provider},
+        filter => "\"$args{host}\"",
+        host_keys_check => 1,
+        failok => $args{failok});
     qesap_ansible_cmd(cmd => "crm report $report_opt -E /var/log/ha-cluster-bootstrap.log $crm_log",
         provider => $args{provider},
         filter => "\"$args{host}\"",
@@ -1840,15 +1854,30 @@ sub qesap_upload_crm_report {
         verbose => 1,
         timeout => bmwqemu::scale_timeout(180),
         failok => $args{failok});
+    # Remove any stale local copy left by a previous collection point
+    script_run("rm -f /tmp/ansible_script_output/$crm_log_file");
     my $local_path = qesap_ansible_fetch_file(provider => $args{provider},
         host => $args{host},
         failok => $args{failok},
         root => 1,
         remote_path => '/var/log/',
         out_path => '/tmp/ansible_script_output/',
-        file => "$log_filename" . '.' . "$crm_log_postfix",
+        file => $crm_log_file,
         verbose => 1);
-    upload_logs($local_path, failok => 1);
+    if (script_run("test -e $local_path") == 0) {
+        upload_logs($local_path, failok => 1);
+    }
+    else {
+        # Best effort: log the miss, never fail the test over log collection
+        record_info('crm report', "$args{host}: collection failed, no artifact uploaded");
+    }
+    # Clean up after ourselves so the next collection point starts from a clean slate
+    qesap_ansible_cmd(cmd => "rm -f /var/log/$crm_log_file",
+        provider => $args{provider},
+        filter => "\"$args{host}\"",
+        host_keys_check => 1,
+        failok => $args{failok});
+    script_run("rm -f /tmp/ansible_script_output/$crm_log_file");
 }
 
 =head3 _qesap_upload_supportconfig_logs

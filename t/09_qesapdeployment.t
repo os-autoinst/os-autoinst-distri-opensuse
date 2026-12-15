@@ -1311,20 +1311,26 @@ subtest '[qesap_upload_crm_report] die for missing mandatory arguments' => sub {
 subtest '[qesap_upload_crm_report]' => sub {
     my $qesap = Test::MockModule->new('sles4sap::qesap::qesapdeployment', no_auto => 1);
     my @calls;
+    my $upload_called = 0;
 
     $qesap->redefine(is_sle => sub { return 0; });
+    # The 'test -e' probe reports the artifact missing on the SUT -> miss path
+    $qesap->redefine(script_run => sub { return 1 if $_[0] =~ /^test -e /; return 0; });
+    $qesap->redefine(record_info => sub { note(join(' ', 'RECORD_INFO -->', @_)); });
     $qesap->redefine(qesap_ansible_cmd => sub {
             my (%args) = @_;
             push @calls, $args{cmd};
             return 0; });
     $qesap->redefine(qesap_ansible_fetch_file => sub { return 0; });
-    $qesap->redefine(upload_logs => sub { return 0; });
+    $qesap->redefine(upload_logs => sub { $upload_called = 1; return 0; });
 
     qesap_upload_crm_report(provider => 'SAND', host => 'SALT');
 
     note("\n  C-->  " . join("\n  C-->  ", @calls));
+    is(scalar(grep { /^rm -f \/var\/log\/SALT\-crm_report\.tar\.bz2$/ } @calls), 2, 'stale remote artifact is removed before and after collection');
     ok((any { /.*crm report.*/ } @calls), 'crm report is called');
     ok((any { /.*\/var\/log\/SALT\-crm_report/ } @calls), 'crm report file has the node name in it');
+    ok(!$upload_called, 'no upload when the fetch produced no file');
 };
 
 subtest '[qesap_upload_crm_report] ansible host query' => sub {
@@ -1333,6 +1339,8 @@ subtest '[qesap_upload_crm_report] ansible host query' => sub {
     my @fetch_filename;
 
     $qesap->redefine(is_sle => sub { return 0; });
+    $qesap->redefine(script_run => sub { return 0; });
+    $qesap->redefine(record_info => sub { note(join(' ', 'RECORD_INFO -->', @_)); });
     $qesap->redefine(qesap_ansible_cmd => sub {
             my (%args) = @_;
             push @calls, $args{cmd};
@@ -1349,6 +1357,24 @@ subtest '[qesap_upload_crm_report] ansible host query' => sub {
     note("\n  FETCH_FILENAME-->  " . join("\n  FETCH_FILENAME-->  ", @fetch_filename));
     ok((any { /.*\/var\/log\/vmhana01\-crm_report/ } @calls), 'crm report file has the node name in it');
     ok((any { /vmhana01\-crm_report\.tar/ } @fetch_filename), 'crm report fetch file is properly formatted');
+};
+
+subtest '[qesap_upload_crm_report] uploads fresh artifact' => sub {
+    my $qesap = Test::MockModule->new('sles4sap::qesap::qesapdeployment', no_auto => 1);
+    my $uploaded;
+
+    $qesap->redefine(is_sle => sub { return 0; });
+    # script_run returns 0, so the 'test -e' probe reports the artifact present
+    $qesap->redefine(script_run => sub { return 0; });
+    $qesap->redefine(record_info => sub { note(join(' ', 'RECORD_INFO -->', @_)); });
+    $qesap->redefine(qesap_ansible_cmd => sub { return 0; });
+    # Return a known path so we can assert it is handed to upload_logs
+    $qesap->redefine(qesap_ansible_fetch_file => sub { return __FILE__; });
+    $qesap->redefine(upload_logs => sub { $uploaded = $_[0]; return 0; });
+
+    qesap_upload_crm_report(provider => 'SAND', host => 'SALT');
+
+    is($uploaded, __FILE__, 'fresh artifact is uploaded');
 };
 
 subtest '[qesap_supportconfig_logs]' => sub {
