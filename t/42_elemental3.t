@@ -350,4 +350,31 @@ subtest '[wait_script_output]' => sub {
     throws_ok { wait_script_output(cmd => '') } qr/Missing required argument <cmd>!/, 'croaks on empty cmd';
 };
 
+# Test wait_serial_or_emergency function
+subtest '[wait_serial_or_emergency]' => sub {
+    my $elemental3 = Test::MockModule->new('elemental3', no_auto => 1);
+    my %params = (regexp => qr/login:/, what => 'the login prompt', deadline => time + 60);
+    my @serial;
+    $elemental3->redefine(wait_serial => sub { shift @serial });
+    $elemental3->redefine(check_screen => sub { 0 });
+
+    # Check with missing arguments
+    throws_ok { wait_serial_or_emergency() } qr/Missing required argument!/, 'croaks on missing arguments';
+    throws_ok { wait_serial_or_emergency(regexp => qr/login:/, what => 'x') } qr/Missing required argument!/, 'croaks on missing deadline';
+
+    # Pattern found after some tries
+    @serial = (undef, undef, 'login:');
+    lives_ok { wait_serial_or_emergency(%params) } 'returns when the pattern is found';
+    is(scalar(@serial), 0, 'serial output read until the pattern is found');
+
+    # Emergency mode on the screen
+    @serial = ();
+    $elemental3->redefine(check_screen => sub { 1 });
+    throws_ok { wait_serial_or_emergency(%params) } qr/Emergency mode detected while waiting for the login prompt/, 'dies on emergency mode';
+
+    # Deadline reached
+    $elemental3->redefine(check_screen => sub { 0 });
+    throws_ok { wait_serial_or_emergency(%params, deadline => time - 1) } qr/Timeout waiting for the login prompt/, 'dies on timeout';
+};
+
 done_testing;

@@ -30,6 +30,7 @@ our @EXPORT = qw(
   wait_nodes_ready
   wait_on_cmd
   wait_script_output
+  wait_serial_or_emergency
 );
 
 =head2 collect_k8s_logs
@@ -414,6 +415,35 @@ sub wait_script_output {
         retry => $retry,
         fail_message => "Command '$args{cmd}' timed out after $timeout seconds!"
     );
+}
+
+=head2 wait_serial_or_emergency
+
+ wait_serial_or_emergency( regexp => <value>, what => <value>, deadline => <value> );
+
+Wait for B<$regexp> on the serial0 output (kernel console ttyS0), until
+B<$deadline> (a time in seconds since the epoch, as returned by 'time').
+Die if emergency mode shows on the screen, or on timeout. B<$what> describes
+the expected output in the error messages.
+
+This reads serial0 only while the current console is not a serial terminal
+(for example 'sut'). The serial buffer is cleared at module start and a failed
+wait does not move the read offset, so output printed before the call is still
+found.
+
+=cut
+
+sub wait_serial_or_emergency {
+    my (%args) = @_;
+
+    croak('Missing required argument!') unless ($args{regexp} && $args{what} && $args{deadline});
+
+    while (1) {
+        return if wait_serial($args{regexp}, timeout => 10, quiet => 1);
+        die "Emergency mode detected while waiting for $args{what}"
+          if check_screen([qw(emergency-mode emergency-shell)], 1);
+        die "Timeout waiting for $args{what}" if time > $args{deadline};
+    }
 }
 
 1;
