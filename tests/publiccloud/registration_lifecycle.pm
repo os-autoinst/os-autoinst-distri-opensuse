@@ -205,7 +205,7 @@ sub registercloudguest_with_clean_retry {
 sub record_registration_state {
     my ($instance) = @_;
     my $status = $instance->ssh_script_output(cmd => 'sudo SUSEConnect -s', proceed_on_failure => 1);
-    record_info('unregistered modules', $status, result => 'fail') if ($status =~ /"status":"Not Registered"/);
+    record_info('unregistered modules (bsc#1275998)', $status, result => 'fail') if ($status =~ /"status":"Not Registered"/);
     my $sets = $instance->ssh_script_output(
         cmd => q{sudo bash -c 'cd /etc/zypp/credentials.d && for f in *; do grep -E "^(username|password)=" "$f" | sort | tr "\n" "|"; echo; done | sort -u | wc -l'},
         proceed_on_failure => 1);
