@@ -20,6 +20,7 @@
 
 use Mojo::Base 'installbasetest';
 use testapi;
+use Mojo::JSON 'decode_json';
 use version_utils qw(is_leap is_sle is_headless_installation);
 use utils;
 use Utils::Logging qw(export_healthcheck_basic);
@@ -44,7 +45,11 @@ sub verify_agama_auto_install_done_cmdline {
     while ($timeout > 0) {
         my $check_install_finish = is_sle('<16.1') ? "journalctl -u agama -u agama-web-server.service | grep -E 'Install phase done|Installation finished'" : "agama status --format json | jq '.installation' | grep succeeded";
         if (script_run("$check_install_finish", timeout => 60) == 0) {
-            record_info("agama install phase done", script_output('agama config show'));
+            my $agama_config = script_output('agama config show');
+            record_info("agama install phase done", $agama_config);
+            # Tell later modules (e.g. virt_autotest/login_console) whether GRUB waits at the boot menu
+            my $config = eval { decode_json($agama_config) };
+            set_var('AGAMA_STOP_ON_BOOT_MENU', (ref $config eq 'HASH' && $config->{bootloader}{stopOnBootMenu}) ? 1 : 0);
             return;
         }
         sleep 20;
