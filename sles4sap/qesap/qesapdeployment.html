@@ -816,17 +816,24 @@ remotely executed command.</code></pre>
 
 <h3 id="qesap_ansible_collect_logs">_qesap_ansible_collect_logs</h3>
 
-<pre><code>Collect all the logs listed by C&lt;_qesap_cluster_log_cmds&gt; from one host
-into a single tarball created on the remote system and download it with
-Ansible.
+<pre><code>Run a log collection playbook on one host: the playbook collects the log
+outputs into a tarball created on the remote system, which is then
+downloaded with Ansible.
 
-  _qesap_ansible_collect_logs(provider =&gt; &#39;AZURE&#39;, host =&gt; &#39;hana[0]&#39;);
+  _qesap_ansible_collect_logs(provider =&gt; &#39;AZURE&#39;, host =&gt; &#39;hana[0]&#39;,
+      playbook =&gt; &#39;collect_logs.yaml&#39;, bundle =&gt; &#39;qesap_logs&#39;,
+      logs =&gt; [ _qesap_cluster_log_cmds(provider =&gt; &#39;AZURE&#39;) ]);
 
-It uses playbook data/sles4sap/collect_logs.yaml
+Playbooks with hardcoded commands (for example collect_hana_logs.yaml)
+need no C&lt;logs&gt; variable, pass C&lt;logs =&gt; []&gt;.
+
+The ansible-playbook invocation is typed on the SUT serial console, so the
+-e payload must stay short: a ~2.4 KB payload overflows the console screen
+buffer.
 
 1. ansible-playbook runs the playbook
-2. the playbook collects every command output and every file in a work
-   directory on the remote host and creates a tarball there
+2. the playbook collects every command output in a work directory on the
+   remote host and creates a tarball there
 3. qesap_ansible_fetch_file downloads the tarball locally
 
 Collecting the logs on the remote host keeps them out of the Ansible
@@ -841,6 +848,18 @@ Return the local path of the downloaded tarball.</code></pre>
 
 </dd>
 <dt id="HOST---filter-hosts-in-the-inventory2"><b>HOST</b> - filter hosts in the inventory</dt>
+<dd>
+
+</dd>
+<dt id="PLAYBOOK---playbook-file-name-in-data-sles4sap"><b>PLAYBOOK</b> - playbook file name in data/sles4sap/</dt>
+<dd>
+
+</dd>
+<dt id="BUNDLE---tarball-base-name-without-.tar.gz"><b>BUNDLE</b> - tarball base name without .tar.gz</dt>
+<dd>
+
+</dd>
+<dt id="LOGS---arrayref-of-cmd-file-pairs-for-the-logs-extra-variable-for-example-the-return-of-_qesap_cluster_log_cmds.-Pass-an-empty-arrayref-for-playbooks-with-hardcoded-commands"><b>LOGS</b> - arrayref of {cmd, file} pairs for the <code>logs</code> extra variable, for example the return of <code>_qesap_cluster_log_cmds</code>. Pass an empty arrayref for playbooks with hardcoded commands.</dt>
 <dd>
 
 </dd>
@@ -993,7 +1012,13 @@ Return total time of retry loop in case of pass.</code></pre>
 
 <h3 id="qesap_cluster_log_cmds">_qesap_cluster_log_cmds</h3>
 
-<pre><code>List of commands to collect logs from a deployed cluster</code></pre>
+<pre><code>List of commands to collect logs from a deployed cluster.
+HANA runtime diagnostics (trace logs, replication state, process list)
+are collected separately by the collect_hana_logs.yaml playbook, see
+C&lt;_qesap_ansible_collect_logs&gt;.
+
+Return a list of hashrefs with C&lt;cmd&gt; and C&lt;file&gt; keys, ready to be
+passed as the C&lt;logs&gt; argument of C&lt;_qesap_ansible_collect_logs&gt;.</code></pre>
 
 <dl>
 
@@ -1009,8 +1034,10 @@ Return total time of retry loop in case of pass.</code></pre>
 This is about logs generated remotely on the two HANA nodes,
 `crm report` collection is part of this function.
 
-Every host log is collected in a tarball created on the remote host
-and downloaded with Ansible, see C&lt;_qesap_ansible_collect_logs&gt;.</code></pre>
+Every host produces two tarballs, both created on the remote host and
+downloaded with Ansible, see C&lt;_qesap_ansible_collect_logs&gt;:
+&lt;host&gt;-qesap_logs.tar.gz with the install-time/cluster logs and
+&lt;host&gt;-hana_logs.tar.gz with the HANA runtime diagnostics.</code></pre>
 
 <h3 id="qesap_save_y2logs">qesap_save_y2logs</h3>
 
