@@ -968,7 +968,13 @@ Return total time of retry loop in case of pass.</code></pre>
 
 <h3 id="qesap_upload_crm_report">qesap_upload_crm_report</h3>
 
-<pre><code>Run crm report on a host and upload the resulting tarball to openqa</code></pre>
+<pre><code>Run crm report on a host and upload the resulting tarball to openqa
+
+Stale artifacts left by previous collections are removed before and after
+the run, so an uploaded tarball always comes from the current collection.
+When no fresh artifact is produced (for example the host is unreachable)
+nothing is uploaded and the miss is only recorded: log collection is best
+effort and never fails the test.</code></pre>
 
 <dl>
 
