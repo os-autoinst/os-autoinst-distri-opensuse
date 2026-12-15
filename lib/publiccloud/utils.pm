@@ -537,7 +537,9 @@ sub prepare_ssh_tunnel {
     _permit_root_login_and_tcp_forwarding($instance);
     $instance->ssh_assert_script_run('sudo systemctl reload sshd');
     $instance->wait_for_ssh();
-    record_info('sshd -T', $instance->ssh_script_output('sudo sshd -T', proceed_on_failure => 1));
+    # sshd -G needs openssh 9.3+: keep -T on 15-SP5 and older plus SLE Micro 5.5 and older until they are EOL
+    my $sshd_opt = (is_sle('<=15-SP5') || is_sle_micro('<=5.5')) ? '-T' : '-G';
+    record_info("sshd $sshd_opt", $instance->ssh_script_output("sudo sshd $sshd_opt", proceed_on_failure => 1));
 
     permit_root_login($instance);
 
