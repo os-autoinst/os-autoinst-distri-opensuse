@@ -1302,6 +1302,35 @@ subtest '[qesap_cluster_logs] skips collection when host unreachable' => sub {
     ok(!$crm_report_called, 'CRM report was not called for unreachable host');
 };
 
+subtest '[qesap_cluster_logs] no crm report without a cluster' => sub {
+    my $qesap = Test::MockModule->new('sles4sap::qesap::qesapdeployment', no_auto => 1);
+    my @collect_calls;
+    my $crm_report_called = 0;
+
+    $qesap->redefine(qesap_get_inventory => sub { return '/BERMUDAS/TRIANGLE'; });
+    $qesap->redefine(script_run => sub { return 0; });
+    $qesap->redefine(record_info => sub { note(join(' ', 'RECORD_INFO -->', @_)); });
+    $qesap->redefine(_qesap_host_is_reachable => sub { return 1; });
+    $qesap->redefine(_qesap_ansible_collect_logs => sub { my (%args) = @_; push @collect_calls, "$args{host} $args{bundle}"; return 'BOUBLE'; });
+    $qesap->noop('upload_logs');
+    $qesap->redefine(qesap_upload_crm_report => sub { $crm_report_called = 1; return 0; });
+    $qesap->redefine(qesap_save_y2logs => sub { return 0; });
+
+    set_var('PUBLIC_CLOUD_PROVIDER', 'NEMO');
+    foreach my $value ('0', 'false') {
+        @collect_calls = ();
+        set_var('HA_CLUSTER', $value);
+        qesap_cluster_logs();
+        is_deeply(\@collect_calls,
+            ['hana[0] qesap_logs', 'hana[0] hana_logs', 'hana[1] qesap_logs', 'hana[1] hana_logs'],
+            "HA_CLUSTER=$value both bundles are collected for each host");
+    }
+    set_var('HA_CLUSTER', undef);
+    set_var('PUBLIC_CLOUD_PROVIDER', undef);
+
+    ok(!$crm_report_called, 'CRM report was not called without a cluster');
+};
+
 subtest '[qesap_upload_crm_report] die for missing mandatory arguments' => sub {
     dies_ok { qesap_upload_crm_report(); } "Expected die if called without arguments";
     dies_ok { qesap_upload_crm_report(provider => 'SAND'); } "Expected die if called without host";

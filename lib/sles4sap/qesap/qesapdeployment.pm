@@ -2021,7 +2021,8 @@ sub _qesap_cluster_log_cmds {
 
   Collect logs from a deployed cluster.
   This is about logs generated remotely on the two HANA nodes,
-  `crm report` collection is part of this function.
+  `crm report` collection is part of this function,
+  it is skipped if the setting HA_CLUSTER is 0 or false.
 
   Every host produces two tarballs, both created on the remote host and
   downloaded with Ansible, see C<_qesap_ansible_collect_logs>:
@@ -2036,6 +2037,7 @@ sub qesap_cluster_logs {
 
     # return != 0 means no inventory
     return if (script_run("test -e $inventory", 60));
+    my $ha_enabled = get_var('HA_CLUSTER', '1') !~ /false|0/i;
     foreach my $host ('hana[0]', 'hana[1]') {
         unless (_qesap_host_is_reachable(provider => $provider, host => $host)) {
             record_info('Skip Collection', "$host unreachable, skipping cluster log collection", result => 'fail');
@@ -2055,7 +2057,7 @@ sub qesap_cluster_logs {
         upload_logs($hana_out, failok => 1);
 
         # Upload crm report
-        qesap_upload_crm_report(host => $host, provider => $provider, failok => 1);
+        qesap_upload_crm_report(host => $host, provider => $provider, failok => 1) if $ha_enabled;
     }
 
     # Collect logs in iscsi service node if there is.
