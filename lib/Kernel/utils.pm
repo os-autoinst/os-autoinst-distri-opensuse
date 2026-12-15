@@ -135,6 +135,8 @@ sub get_verified_shallow_tar {
 
     my $script = 'get-verified-shallow-tar';
     assert_script_run('curl -fO ' . autoinst_url("/data/kernel/$script"));
+    assert_script_run('curl -fO ' . autoinst_url('/data/kernel/autosigner.asc'));
+    assert_script_run('gpg --dearmor < autosigner.asc > keyring.gpg');
     assert_script_run("chmod +x $script");
     assert_script_run('export GNUPGHOME=""');
     my $cmd = "./$script $tree $branch";

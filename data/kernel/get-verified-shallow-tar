@@ -75,7 +75,7 @@ GNUPGHOME="$HOME/.gnupg"
 # Once you have keyring.gpg, install it on your CI system and set
 # USEKEYRING to the full path to it. If unset, we generate our own from
 # GNUPGHOME.
-USEKEYRING=
+USEKEYRING="${PWD}/keyring.gpg"
 
 # The binaries we need. By default we take whatever PATH hands us, which is
 # what a CI container with tools in /bin, /usr/local/bin or a toolchain prefix
