@@ -76,6 +76,18 @@ subtest '[qesap_get_public_cloud_tags] HTTP/HTTPS URLs with and without trailing
     }
 };
 
+subtest '[qesap_get_public_cloud_tags] dies when job ID cannot be retrieved' => sub {
+    my $qesap = Test::MockModule->new('sles4sap::qesap::utils', no_auto => 1);
+    $qesap->redefine(get_current_job_id => sub { return undef; });
+    set_var('OPENQA_HOSTNAME', 'openqa.USS.Enterprise.NCC-1701');
+
+    eval { qesap_get_public_cloud_tags(); };
+    like($@, qr/Failed to retrieve current job ID from OpenQA API/,
+        'dies with a clear message when get_current_job_id returns undef');
+
+    set_var('OPENQA_HOSTNAME', undef);
+};
+
 subtest '[qesap_get_public_cloud_tags] Fallback to OPENQA_HOSTNAME' => sub {
     my $qesap = Test::MockModule->new('sles4sap::qesap::utils', no_auto => 1);
     $qesap->redefine(get_current_job_id => sub { return '42'; });

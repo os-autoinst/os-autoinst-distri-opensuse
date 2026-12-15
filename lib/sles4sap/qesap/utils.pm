@@ -49,7 +49,7 @@ our @EXPORT = qw(
 
 =head3 qesap_is_job_finished
 
-    Get whether a specified job is still running or not. 
+    Get whether a specified job is still running or not.
     In cases of ambiguous responses, they are considered to be in `running` state.
 
 =over
@@ -131,8 +131,12 @@ sub qesap_get_public_cloud_tags {
     $openqa_var_name =~ s/@.*$//;
     $openqa_var_name = _sanitize_gcp_label($openqa_var_name);
 
+    my $openqa_var_job_id = get_current_job_id();
+    croak "Failed to retrieve current job ID from OpenQA API (mmapi whoami call failed). "
+      unless defined $openqa_var_job_id;
+
     my %tags = (
-        openqa_var_job_id => get_current_job_id(),
+        openqa_var_job_id => $openqa_var_job_id,
         openqa_var_name => $openqa_var_name,
         openqa_var_server => $openqa_var_server,
         # Read by CloudCustodian 'value_type: age' filters. The trailing 'Z'

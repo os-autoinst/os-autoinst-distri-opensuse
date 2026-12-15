@@ -1421,6 +1421,15 @@ subtest '[qesap_calculate_deployment_name] with postfix' => sub {
     ok($result eq 'AUSTRALIA42', 'function return is proper deployment_name');
 };
 
+subtest '[qesap_calculate_deployment_name] dies when job ID cannot be retrieved' => sub {
+    my $qesap = Test::MockModule->new('sles4sap::qesap::qesapdeployment', no_auto => 1);
+    $qesap->redefine(get_current_job_id => sub { return undef; });
+
+    eval { qesap_calculate_deployment_name(); };
+    like($@, qr/Failed to retrieve current job ID from OpenQA API/,
+        'dies with a clear message when get_current_job_id returns undef');
+};
+
 subtest '[qesap_prepare_env] die for missing argument' => sub {
     dies_ok { qesap_prepare_env(); } "Expected die if called without provider arguments";
 };

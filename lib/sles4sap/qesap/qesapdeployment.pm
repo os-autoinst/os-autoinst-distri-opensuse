@@ -2191,6 +2191,8 @@ Compose the deployment name. It always has the JobId
 sub qesap_calculate_deployment_name {
     my ($prefix) = @_;
     my $id = get_current_job_id();
+    croak "Failed to retrieve current job ID from OpenQA API (mmapi whoami call failed). "
+      unless defined $id;
     return $prefix ? $prefix . $id : $id;
 }
 
