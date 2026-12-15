@@ -13,7 +13,8 @@ use testapi;
 use utils;
 use version_utils 'is_sle_micro';
 use publiccloud::ssh_interactive "select_host_console";
-use publiccloud::utils qw(additional_repos validate_repo);
+use publiccloud::utils qw(additional_repos classify_repo submissions_table);
+use Utils::Logging "upload_submissions";
 
 
 # Get the status of the update repos
@@ -64,8 +65,11 @@ sub run {
 
     push @repos, additional_repos();
 
+    my @submissions;
     for my $maintrepo (@repos) {
-        unless (validate_repo($maintrepo)) {
+        my $repo = classify_repo($maintrepo);
+        push @submissions, $repo if $repo->{incident};
+        unless ($repo->{ok}) {
             set_var("PUBLIC_CLOUD_EMBARGOED_UPDATES_DETECTED", 1);
             next;
         }
@@ -93,6 +97,9 @@ sub run {
 
         assert_script_run("echo 'Download completed' >> ~/repos/qem_download_status.txt");
     }
+
+    my @submission_lines = submissions_table(@submissions);
+    upload_submissions(@submission_lines) if @submission_lines;
 
     # Upload the progress files once, after all repositories have been handled.
     upload_logs('/tmp/repos.list.txt');

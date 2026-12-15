@@ -43,6 +43,7 @@ our @EXPORT = qw(
   export_logs_desktop
   record_avc_selinux_alerts
   upload_sut_packages
+  upload_submissions
 );
 
 =head2 upload_sut_packages
@@ -69,6 +70,25 @@ sub upload_sut_packages {
         upload_logs($file, log_name => 'sut_packages.txt', failok => 1);
     }
     path('ulogs/sut_packages.txt')->move_to('sut_packages.txt') if -e 'ulogs/sut_packages.txt';
+}
+
+=head2 upload_submissions
+
+ upload_submissions(@lines);
+
+Stores the tested maintenance submissions as C<tested_submissions.txt> in the job
+result directory. openQA uses this file for the "Investigation" tab.
+It must be a result file, not an asset. Failures are ignored.
+
+=cut
+
+sub upload_submissions {
+    my (@lines) = @_;
+    return unless @lines;
+    my $file = '/tmp/tested_submissions.txt';
+    path($file)->spew(join("\n", @lines) . "\n");
+    upload_logs($file, log_name => 'tested_submissions.txt', failok => 1);
+    path('ulogs/tested_submissions.txt')->move_to('tested_submissions.txt') if -e 'ulogs/tested_submissions.txt';
 }
 
 =head2 save_and_upload_log

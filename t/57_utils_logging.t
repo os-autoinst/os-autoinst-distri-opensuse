@@ -37,6 +37,19 @@ subtest 'instance' => sub {
     ok -e 'sut_packages.txt', 'moved';
 };
 
+subtest 'submissions' => sub {
+    unlink 'tested_submissions.txt';
+    @uploads = ();
+    Utils::Logging::upload_submissions('S:M:1:2  pkg-a', 'S:M:3:?  (packages unknown)  EMBARGOED');
+    is_deeply \@uploads, ['tested_submissions.txt'], 'uploaded as a result file';
+    is(Mojo::File->new('/tmp/tested_submissions.txt')->slurp, "S:M:1:2  pkg-a\nS:M:3:?  (packages unknown)  EMBARGOED\n", 'lines written verbatim');
+    ok !-e 'ulogs/tested_submissions.txt', 'removed from ulogs';
+
+    @uploads = ();
+    Utils::Logging::upload_submissions();
+    is_deeply \@uploads, [], 'nothing uploaded without lines';
+};
+
 subtest 'save and read ulog' => sub {
     throws_ok { save_ulog('only contents') } qr/filename must be specified/, "save_ulog throws when no filename is defined";
     throws_ok { read_ulog('does_not_exist') } qr/No such file or directory/, 'dies when the file does not appear in time';
