@@ -167,8 +167,19 @@ sub run {
 
     # The release 'status.version' is only set once all the upgrade phases
     # (OS, K8s and Helm charts) are completed, so the VM has to reboot first
-    # before we can expect the upgrade to be done
-    $self->wait_boot(bootloader_time => $long_timeout, textmode => 1, nologin => 1);
+    # before we can expect the upgrade to be done.
+    # Wait for the node to boot on the upgraded OS. Do not wait for the GRUB
+    # screen: it can be missed (e.g. if the worker stalls when GRUB is shown),
+    # the login prompt on the serial console is enough. Stop if the upgraded
+    # OS boots in emergency mode.
+    wait_serial_or_emergency(
+        regexp => qr/login:/,
+        what => 'the upgraded OS login prompt',
+        deadline => time + $long_timeout
+    );
+    # The node rebooted: no user is logged in on any console any more, so
+    # reset the consoles to log in again (as wait_boot does)
+    reset_consoles;
 
     # Set default root password
     $testapi::password = get_required_var('TEST_PASSWORD');
