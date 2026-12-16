@@ -286,4 +286,34 @@ subtest '[destroy_orphaned_resources] ' => sub {
     undef_variables();
 };
 
+subtest '[_time_test] Check time format parsing' => sub {
+    my $orphaned_z = '1999-01-01T00:00:00Z';
+    my $orphaned_z_micro = '1999-01-01T00:00:00.123456Z';
+    my $orphaned_offset = '1999-01-01T00:00:00+02:00';
+    my $orphaned_plain = '1999-01-01T00:00:00';
+    my $valid_z = strftime('%Y-%m-%dT%H:%M:%SZ', gmtime);
+
+    ok sles4sap::sap_deployment_automation_framework::subscription_cleanup::_time_test($orphaned_z, 43200),
+      'Parse ISO 8601 timestamp ending with Z and detect orphaned resource';
+    ok sles4sap::sap_deployment_automation_framework::subscription_cleanup::_time_test($orphaned_z_micro, 43200),
+      'Parse ISO 8601 timestamp with microseconds and Z suffix';
+    ok sles4sap::sap_deployment_automation_framework::subscription_cleanup::_time_test($orphaned_offset, 43200),
+      'Parse ISO 8601 timestamp with +HH:MM offset';
+    ok sles4sap::sap_deployment_automation_framework::subscription_cleanup::_time_test($orphaned_plain, 43200),
+      'Parse ISO 8601 timestamp without offset (UTC)';
+    ok !sles4sap::sap_deployment_automation_framework::subscription_cleanup::_time_test($valid_z, 43200),
+      'Valid timestamp with Z suffix is not orphaned';
+    ok sles4sap::sap_deployment_automation_framework::subscription_cleanup::_time_test('1999-01-01T00:00:00-05:00', 43200),
+      'Parse ISO 8601 timestamp with negative offset';
+    ok sles4sap::sap_deployment_automation_framework::subscription_cleanup::_time_test('1999-01-01T00:00:00.123456', 43200),
+      'Parse ISO 8601 timestamp with microseconds and no offset';
+    dies_ok { sles4sap::sap_deployment_automation_framework::subscription_cleanup::_time_test('garbage', 43200) }
+    'Fail with unparsable input_time';
+
+    dies_ok { sles4sap::sap_deployment_automation_framework::subscription_cleanup::_time_test(undef, 43200) }
+    'Fail with missing input_time argument';
+    dies_ok { sles4sap::sap_deployment_automation_framework::subscription_cleanup::_time_test('1999-01-01T00:00:00Z', undef) }
+    'Fail with missing retention_sec argument';
+};
+
 done_testing;
