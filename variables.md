@@ -563,8 +563,8 @@ CRYPTO_POLICY | string | fips | Cryptographic policy to use
 INSTALL_DISK | string | /dev/vda | Installation disk to use
 ISO_CMD_LINE | string | | Set kernel command line for ISO container test
 K8S | string | rke2 | Supported K8s distribution to test (RKE2, K3s)
-LCM_CHART_REGISTRY | string | | OCI path of the LCM Helm charts to force in the manifest upgrade test. Derived from LCM_REGISTRY if not set (`<prj>/containers/<path>/<name>` => `<prj>/charts/<path>/charts`)
-LCM_REGISTRY | string | registry.suse.com/elemental/elemental-lifecycle-manager | LCM image repository to use in the OS image. If set, the manifest upgrade test also forces LCM to this image from the LCM upgrade phase (`componentConfiguration` of the Release), and the LCM charts after this phase
+LCM_CHART_REGISTRY | string | | OCI path of the LCM Helm charts to force in the manifest upgrade test. Derived from LCM_REGISTRY if not set (`<prj>/containers/<path>/<name>` => `<prj>/charts/<path>/charts`), mandatory if LCM_REGISTRY does not use this layout
+LCM_REGISTRY | string | registry.suse.com/elemental/elemental-lifecycle-manager | LCM image repository to use in the OS image (default value only used there). If set, the manifest upgrade test also forces LCM to this image from the LCM upgrade phase (`componentConfiguration` of the Release), and the LCM charts after this phase
 LCM_TAG | string | latest | LCM image tag to use in the OS image. Also the LCM charts and image version forced in the manifest upgrade test. If not set there, the `latest` image is used in the LCM upgrade phase, then the newest LCM chart version and its appVersion as image tag
 STATIC_HOSTS | string | | In isolated env (like multi-machine tests) we need to hard some servers' information
 SYSEXT_IMAGES_TO_TEST | string | | Define the systemd system extensions to test
