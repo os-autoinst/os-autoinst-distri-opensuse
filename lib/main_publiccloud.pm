@@ -53,10 +53,9 @@ sub load_maintenance_publiccloud_tests {
         loadtest('publiccloud/cloud_netconfig', run_args => $args);
         loadtest('publiccloud/suspending', run_args => $args) if (is_sle('15-SP6+'));
         loadtest('publiccloud/aws_efs', run_args => $args) if (is_ec2() && !is_sle('=12-SP5'));
+        loadtest("publiccloud/bsc_1205002", run_args => $args) if (is_ec2() && get_var('PUBLIC_CLOUD_NEW_INSTANCE_TYPE'));
     } elsif (check_var('PUBLIC_CLOUD_AHB', 1)) {
         loadtest('publiccloud/ahb', run_args => $args);
-    } elsif (get_var('PUBLIC_CLOUD_NEW_INSTANCE_TYPE')) {
-        loadtest("publiccloud/bsc_1205002", run_args => $args);
     } elsif (get_var('PUBLIC_CLOUD_AZURE_AITL')) {
         loadtest "publiccloud/azure_aitl", run_args => $args;
     } elsif (get_var('PUBLIC_CLOUD_REGISTRATION_TESTS')) {
