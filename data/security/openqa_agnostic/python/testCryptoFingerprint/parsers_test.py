@@ -672,12 +672,12 @@ def test_applicable_failures_by_machine_and_version():
     everywhere, s390x = {"match": "a", "reason": "r"}, {"match": "b", "reason": "r", "arch": ["s390x"]}
     assert expectations.applicable_failures([everywhere, s390x], "s390x", "16.1") == [everywhere, s390x]
     assert expectations.applicable_failures([everywhere, s390x], "x86_64", "16.1") == [everywhere]
-    # curl 8.20 is in 16.1, and not in 16.0: a probe that works there is not a fixed bug
-    curl = {"match": "c", "reason": "r", "arch": ["s390x"], "version": ["16.1", "15.7"]}
-    assert expectations.applicable_failures([curl], "s390x", "16.1") == [curl]
-    assert expectations.applicable_failures([curl], "s390x", "15.7") == [curl]
-    assert expectations.applicable_failures([curl], "s390x", "16.0") == []
-    assert expectations.applicable_failures([curl], "s390x", "16.10") == []
+    # A version key matches itself and its minor versions only: 16 matches 16.2, 15.7 does not match 15.70
+    curl = {"match": "c", "reason": "r", "arch": ["s390x"], "version": ["16", "15.7"]}
+    for version in ("16", "16.0", "16.1", "16.2", "15.7"):
+        assert expectations.applicable_failures([curl], "s390x", version) == [curl]
+    for version in ("160", "15.6", "15.70"):
+        assert expectations.applicable_failures([curl], "s390x", version) == []
     assert expectations.applicable_failures([curl], "x86_64", "16.1") == []
 
 
