@@ -74,6 +74,11 @@ sub run {
     # NOTE: 'spec' is the last block of the Release, so the
     #       'componentConfiguration' block can be added at the end of the file
     if (my $lcm_registry = get_var('LCM_REGISTRY')) {
+        # LCM_TAG is also the chart version of the LCM charts patched below,
+        # and Helm does not accept 'latest' as a chart version: stop now with
+        # a clear message, instead of a failed chart install later
+        die "LCM_TAG cannot be 'latest' in the manifest upgrade test: set a version (e.g. 0.3.0), or unset it to use the newest one"
+          if (get_var('LCM_TAG', '') eq 'latest');
         my $lcm_file = 'upgrade-manifest-lcm.yaml';
         assert_script_run("curl -sf -o ${lcm_file} " . data_url("elemental3/${lcm_file}"));
         file_content_replace(
