@@ -3610,6 +3610,7 @@ sub _cmd_run_impl {
 
     $cmd = "$preface; $cmd; $delim";
     type_string($cmd);
+    my $starttime = time;
 
     if (is_serial_terminal()) {
         wait_serial($cmd, no_regex => 1, timeout => 1, quiet => 1, buffer_size => length($cmd) + 64) or die 'Terminal echo mismatch';
@@ -3620,6 +3621,7 @@ sub _cmd_run_impl {
     }
 
     my $output = wait_serial("$marker-\\d+-", timeout => $args{timeout}, quiet => 1, record_output => 1);
+    my $endtime = time;
     $autotest::current_test->take_screenshot() unless is_serial_terminal();
 
     unless ($output) {
@@ -3628,7 +3630,7 @@ sub _cmd_run_impl {
     }
 
     $output =~ m/$marker\n(.*)$marker-(\d+)-/s;
-    return ($2, $1);
+    return ($2, $1, $endtime - $starttime);
 }
 
 =head2 cmd_run
@@ -3644,22 +3646,25 @@ sub cmd_run {
     my ($cmd, %args) = @_;
     my $output = "Command: $cmd\n";
     my @ret;
+    my $time = time;
 
     eval {
         @ret = _cmd_run_impl($cmd, %args);
     };
 
     if ($@) {
+        $time = time - $time;
         my $log = _flush_console();
 
-        $output .= "Error: $@\n\nConsole output:\n$log";
+        $output .= "Run time: ${time}s\nError: $@\n\nConsole output:\n$log";
         $autotest::current_test->record_resultfile($cmd, $output, result => 'fail');
         return wantarray ? (undef, undef) : undef;
     }
 
-    $output .= "Exit code: ${ret[0]}\n\nConsole output:\n${ret[1]}";
+    $output .= "Exit code: ${ret[0]}\n";
+    $output .= "Run time: ${ret[2]}s\n\nConsole output:\n${ret[1]}";
     $autotest::current_test->record_resultfile($cmd, $output, result => ($args{assert} && $ret[0] != 0) ? 'fail' : 'ok');
-    return wantarray ? @ret : $ret[0];
+    return wantarray ? @ret[0 .. 1] : $ret[0];
 }
 
 sub assert_cmd_run {
