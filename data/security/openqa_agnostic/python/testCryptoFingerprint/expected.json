@@ -105,7 +105,7 @@
     "match": "Could not set remote port",
     "reason": "bsc#1292913: curl >= 8.20 passes a uint16_t port to libssh, which breaks big-endian (s390x) for ports >= 32768",
     "arch": ["s390x"],
-    "version": ["16.1"]
+    "version": ["16"]
    }
   ]
  }
