@@ -169,7 +169,9 @@ sub _qesap_deployment_dir {
 =head3 _qesap_get_paths
 
     Returns a hash containing directory paths for qe-sap-deployment:
-    deployment_dir, terraform_dir, venv_dir, roles_dir, roles_dir_path.
+    deployment_dir, terraform_dir, venv_dir, plugin_cache_dir, roles_dir, roles_dir_path.
+    plugin_cache_dir is the sibling of deployment_dir where the Terraform and OpenTofu
+    providers of a cached release are baked. The folder exists only for a cache hit.
     Unlike _qesap_get_file_paths(), this does not require QESAP_CONFIG_FILE.
 
 =over
@@ -194,6 +196,9 @@ sub _qesap_get_paths {
     # In this way a cached release uses the venv baked next to it and a code download uses the venv next to the
     # default deployment folder. The venv is used in place and never moved.
     $paths{venv_dir} = dirname($paths{deployment_dir}) . '/exec_venv';
+    # The Terraform/OpenTofu plugin cache is a sibling too: <cache>/<ver>/plugin-cache.
+    # For the default deployment folder it points to a folder that does not exist.
+    $paths{plugin_cache_dir} = dirname($paths{deployment_dir}) . '/plugin-cache';
     $paths{roles_dir} = get_var('QESAP_ROLES_DIR', '/root/community.sles-for-sap');
     $paths{roles_dir_path} = $paths{roles_dir} . '/roles';
     return (%paths);
@@ -721,9 +726,10 @@ sub qesap_cache_releases {
 
 sub _qesap_cache_providers {
     my ($version) = @_;
-    my $ver_dir = QESAP_CACHE_ROOT . "/$version";
-    my $tf_root = "$ver_dir/qe-sap-deployment/terraform";
-    my $plugin_cache = "$ver_dir/plugin-cache";
+    # Same layout helper used by the consumers: the plugin cache is a sibling of the deployment folder.
+    my %paths = _qesap_get_paths(deployment_dir => QESAP_CACHE_ROOT . "/$version/qe-sap-deployment");
+    my $tf_root = $paths{terraform_dir};
+    my $plugin_cache = $paths{plugin_cache_dir};
 
     # Both runners refuse a plugin cache folder that does not exist.
     assert_script_run("mkdir -p $plugin_cache");
@@ -878,6 +884,12 @@ sub qesap_yaml_replace {
     result in:
         qesap.py terraform -d
 
+    For the 'terraform' command, if the Terraform/OpenTofu plugin cache baked in the
+    qe-sap-deployment cache exists (see qesap_cache_releases), qesap.py is run with
+    TF_PLUGIN_CACHE_DIR pointing to it. In this way 'init' does not download the providers.
+    Without the plugin cache (cache miss, no QESAP_INSTALL_VERSION, image without
+    the providers baked) the command is unchanged.
+
     Execute qesap glue script commands. Check project documentation for available options:
     https://github.com/SUSE/qe-sap-deployment
     Function returns a two element array:
@@ -915,7 +927,15 @@ sub qesap_execute {
     my %paths = _qesap_get_file_paths(qesap_release => $args{qesap_release});
     my $exec_log = '/tmp/' . ($args{cmd} eq 'ansible' ? '00-ansible-' : '') . $args{logname};
 
-    my $qesap_cmd = join(' ', _qesap_py(), $paths{deployment_dir} . '/scripts/qesap/qesap.py',
+    my @env;
+    if ($args{cmd} eq 'terraform' && $paths{plugin_cache_dir} && script_run("test -d '$paths{plugin_cache_dir}'") == 0) {
+        # The command is wrapped by script_retry() in the timeout utility, which
+        # cannot exec a bare VAR=value prefix: 'env' carries the variable instead.
+        push @env, 'env', "TF_PLUGIN_CACHE_DIR=$paths{plugin_cache_dir}";
+        record_info('QESAP plugin cache', "Terraform providers from $paths{plugin_cache_dir}");
+    }
+
+    my $qesap_cmd = join(' ', @env, _qesap_py(), $paths{deployment_dir} . '/scripts/qesap/qesap.py',
         $verbose,
         '-c', $paths{qesap_conf_trgt},
         '-b', $paths{deployment_dir},

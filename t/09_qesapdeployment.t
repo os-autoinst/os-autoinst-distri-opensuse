@@ -808,6 +808,99 @@ subtest '[qesap_execute] cmd_options' => sub {
     ok((any { /.*$cmd\s+$cmd_options.*/ } @calls), 'cmd_options result in proper qesap-py command composition');
 };
 
+# The mocks are removed when the returned object goes out of scope:
+# callers have to keep it in a variable, even if they do not use it.
+# The paths are not mocked: they are derived from QESAP_INSTALL_VERSION as in a real job.
+# probe results are script_run return codes: 0 means that the folder exists.
+sub create_qesap_execute_plugin_cache_mocks {
+    my ($calls, %probe) = @_;
+    my $qesap = Test::MockModule->new('sles4sap::qesap::qesapdeployment', no_auto => 1);
+    $qesap->redefine(record_info => sub { note(join(' ', 'RECORD_INFO -->', @_)); });
+    $qesap->redefine(data_url => sub { return '/TORNADO'; });
+    $qesap->noop('qesap_upload_logs');
+    $qesap->redefine(_qesap_venv_cmd_exec => sub {
+            my (%args) = @_;
+            push @{$calls}, $args{cmd};
+            return 0;
+    });
+    $qesap->redefine(script_run => sub {
+            push @{$calls}, $_[0];
+            return ($_[0] =~ /plugin-cache/) ? $probe{plugin_cache} : $probe{code};
+    });
+    $qesap->redefine(script_output => sub { push @{$calls}, $_[0]; return ""; });
+    return $qesap;
+}
+
+subtest '[qesap_execute] terraform uses the plugin cache of a cache hit' => sub {
+    my @calls;
+    my $qesap = create_qesap_execute_plugin_cache_mocks(\@calls, code => 0, plugin_cache => 0);
+    set_var('QESAP_INSTALL_VERSION', '2.6.17');
+
+    qesap_execute(cmd => 'terraform', logname => 'WALLABY_STREET');
+
+    set_var('QESAP_INSTALL_VERSION', undef);
+    note("\n  -->  " . join("\n  -->  ", @calls));
+    ok((any { /^test -d '\/root\/qesap_cache\/2\.6\.17\/plugin-cache'$/ } @calls), 'Plugin cache folder of the release probed');
+    # The variable travels through 'env': script_retry() wraps the command in the
+    # timeout utility, which cannot exec a bare VAR=value prefix.
+    ok((any { /^env TF_PLUGIN_CACHE_DIR=\/root\/qesap_cache\/2\.6\.17\/plugin-cache .*\/root\/qesap_cache\/2\.6\.17\/qe-sap-deployment\/scripts\/qesap\/qesap\.py.* terraform/ } @calls),
+        'TF_PLUGIN_CACHE_DIR set only for the qesap.py command, via env');
+};
+
+subtest '[qesap_execute] terraform on a cache hit without plugin cache folder is unchanged' => sub {
+    my @calls;
+    my $qesap = create_qesap_execute_plugin_cache_mocks(\@calls, code => 0, plugin_cache => 1);
+    set_var('QESAP_INSTALL_VERSION', '2.6.17');
+
+    qesap_execute(cmd => 'terraform', logname => 'WALLABY_STREET');
+
+    set_var('QESAP_INSTALL_VERSION', undef);
+    note("\n  -->  " . join("\n  -->  ", @calls));
+    ok((any { /^test -d '\/root\/qesap_cache\/2\.6\.17\/plugin-cache'$/ } @calls), 'Plugin cache folder of the release probed');
+    ok(!(any { /TF_PLUGIN_CACHE_DIR/ } @calls), 'TF_PLUGIN_CACHE_DIR not set');
+    ok((any { /^\S*python\S* \/root\/qesap_cache\/2\.6\.17\/qe-sap-deployment\/scripts\/qesap\/qesap\.py.* terraform/ } @calls), 'qesap.py command not prefixed');
+};
+
+subtest '[qesap_execute] terraform on a cache miss does not use a plugin cache' => sub {
+    my @calls;
+    my $qesap = create_qesap_execute_plugin_cache_mocks(\@calls, code => 1, plugin_cache => 1);
+    set_var('QESAP_INSTALL_VERSION', '2.6.17');
+
+    qesap_execute(cmd => 'terraform', logname => 'WALLABY_STREET');
+
+    set_var('QESAP_INSTALL_VERSION', undef);
+    note("\n  -->  " . join("\n  -->  ", @calls));
+    ok((any { /^test -d '\/root\/plugin-cache'$/ } @calls), 'Plugin cache folder derived from the default deployment folder');
+    ok(!(any { /TF_PLUGIN_CACHE_DIR/ } @calls), 'TF_PLUGIN_CACHE_DIR not set');
+    ok((any { /^\S*python\S* \/root\/qe-sap-deployment\/scripts\/qesap\/qesap\.py.* terraform/ } @calls), 'qesap.py command from the default deployment folder, not prefixed');
+};
+
+subtest '[qesap_execute] terraform without QESAP_INSTALL_VERSION does not use a plugin cache' => sub {
+    my @calls;
+    my $qesap = create_qesap_execute_plugin_cache_mocks(\@calls, code => 0, plugin_cache => 1);
+
+    qesap_execute(cmd => 'terraform', logname => 'WALLABY_STREET');
+
+    note("\n  -->  " . join("\n  -->  ", @calls));
+    ok(!(any { /\/root\/qesap_cache/ } @calls), 'The cache is never looked at');
+    ok(!(any { /TF_PLUGIN_CACHE_DIR/ } @calls), 'TF_PLUGIN_CACHE_DIR not set');
+};
+
+subtest '[qesap_execute] commands other than terraform never use the plugin cache' => sub {
+    foreach my $cmd (qw(configure ansible)) {
+        my @calls;
+        my $qesap = create_qesap_execute_plugin_cache_mocks(\@calls, code => 0, plugin_cache => 0);
+        set_var('QESAP_INSTALL_VERSION', '2.6.17');
+
+        qesap_execute(cmd => $cmd, logname => 'WALLABY_STREET');
+
+        set_var('QESAP_INSTALL_VERSION', undef);
+        note("\n  -->  " . join("\n  -->  ", @calls));
+        ok(!(any { /plugin-cache/ } @calls), "$cmd: plugin cache never probed");
+        ok(!(any { /TF_PLUGIN_CACHE_DIR/ } @calls), "$cmd: TF_PLUGIN_CACHE_DIR not set");
+    }
+};
+
 subtest '[qesap_execute] failure' => sub {
     my $qesap = Test::MockModule->new('sles4sap::qesap::qesapdeployment', no_auto => 1);
     my @calls;
