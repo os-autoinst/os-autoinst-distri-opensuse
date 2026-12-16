@@ -33,9 +33,11 @@ sub prepare_in_trup_shell {
     my $self = shift;
 
     transactional::enter_trup_shell(global_options => '--drop-if-no-change');
+    my $esp_path = transactional::prepare_esp_partition;
     $self->prepare_extensions;
     $self->prepare_packages;
     $self->prepare_bootloader;
+    transactional::restore_esp_partition(esp_path => $esp_path);
     transactional::exit_trup_shell_and_reboot();
 }
 
@@ -76,7 +78,11 @@ sub prepare_bootloader {
 
     my $serialconsole = get_serial_console();
     if (is_uefi_boot) {
-        ipmi_backend_utils::set_grub_terminal_and_timeout(grub_to_change => 3, terminals => "gfxterm console", timeout => 30);
+        # System using systemd-boot bootloader does not have default grub and even
+        # a corresponding one, so 'grub_to_change => 2' means it will not go into
+        # anything with default grub operation associated.
+        my $grub_to_change = (is_systemd_boot ? 2 : 3);
+        ipmi_backend_utils::set_grub_terminal_and_timeout(grub_to_change => $grub_to_change, terminals => "gfxterm console", timeout => 30);
     }
     else {
         ipmi_backend_utils::set_grub_terminal_and_timeout(terminals => "console serial", timeout => 30);
