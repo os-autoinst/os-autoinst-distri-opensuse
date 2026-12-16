@@ -1,0 +1,9 @@
+name: openssl_sslkeylogfile
+description: >
+  This is for the native SSLKEYLOGFILE support of the openssl-3 library
+  (PED-17079, SLE 15-SP7).
+schedule:
+  - installation/bootloader_start
+  - boot/boot_to_desktop
+  - console/consoletest_setup
+  - security/openssl_sslkeylogfile
