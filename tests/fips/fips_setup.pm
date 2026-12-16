@@ -38,7 +38,7 @@ sub enable_fips {
     my $self = shift;
 
     if ((is_sle('>=15-SP4') || is_jeos || is_tumbleweed) && !is_transactional) {
-        assert_script_run("fips-mode-setup --enable", timeout => 120);
+        fips_mode_setup_enable();
         $self->reboot_and_login;
     } else {
         # on SL Micro 6.0+ we only need to reboot, no need to manually change grub.
@@ -95,6 +95,23 @@ sub zypper_in {
     retry_on_network("zypper in $pkgs", sub {
             my ($last) = @_;
             return zypper_call("in $pkgs", exitcode => $last ? [0] : [0, 4, 8, 104, 106]) == 0;
+    });
+    return;
+}
+
+# fips-mode-setup installs packages with zypper, but it does not try again
+# when the network fails. Run it again only when its zypper step failed:
+# - "Installation of FIPS modules could not be completed": exit code 1.
+# - "The pbl command or the fips pattern are missing": exit code 0, but the
+#   boot loader does not get fips=1, so FIPS is off after the reboot.
+sub fips_mode_setup_enable {
+    my $log = '/tmp/fips-mode-setup.log';
+    my $pattern = 'Installation of FIPS modules could not be completed|The pbl command or the fips pattern are missing';
+    retry_on_network('fips-mode-setup --enable', sub {
+            my $ret = script_run("fips-mode-setup --enable &> $log; rc=\$?; cat $log; (exit \$rc)", timeout => 300);
+            my $zypper_error = script_run("grep -qE '$pattern' $log") == 0;
+            die "fips-mode-setup --enable failed with exit code $ret" if $ret && !$zypper_error;
+            return !$zypper_error;
     });
     return;
 }
