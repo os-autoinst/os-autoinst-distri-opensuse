@@ -75,17 +75,22 @@ sub run {
         return;
     } elsif (check_var('TESTED_CMD', 'install')) {
         # 'install' command directly installed the OS image previously without
-        # the installer step
-        $self->wait_boot(bootloader_time => bmwqemu::scale_timeout(300), textmode => 1, nologin => 1);
-        wait_still_screen;
+        # the installer step.
+        # Do not wait for the GRUB screen: it can be missed (e.g. if the worker
+        # stalls when GRUB is shown), the login prompt on the serial console is
+        # enough. Stop if the OS boots in emergency mode.
+        wait_serial_or_emergency(
+            regexp => qr/login:/,
+            what => 'the installed OS login prompt',
+            deadline => time + bmwqemu::scale_timeout(600)
+        );
     } else {
-        # Wait for OS installer boot
-        assert_screen('grub-unifiedcore_installer', timeout => 120);
-        wait_still_screen();
-
-        # OS installation is done automatically as well as the reboot after installation.
-        # The installer and the installed OS show the same login screen, so the screen
-        # cannot tell them apart: wait for the installed OS tag instead
+        # The installer boots, installs the OS and reboots automatically.
+        # Do not wait for the installer boot menu: it is shown only a few
+        # seconds and can be missed (e.g. if the worker stalls when it is
+        # shown). The installer and the installed OS show the same login
+        # screen, so the screen cannot tell them apart: follow the serial
+        # console and wait for the installed OS tag instead
         wait_os_installed();
     }
 
