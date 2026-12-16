@@ -14,7 +14,7 @@
  {"scope": "fips_off-vs-fips_kernel", "path": "kernel_fips_disabled", "op": "+",
   "value": ["blake2b-*", "*blowfish*", "*camellia*", "cast5", "cast6", "des", "*des3_ede*", "fcrypt", "md4", "md5", "hmac(md5)",
             "michael_mic", "rmd160", "*serpent*", "*twofish*", "wp256", "wp384", "wp512", "sm3", "*sm4*",
-            "compress_null", "digest_null", "*(des)", "chacha20"],
+            "compress_null", "digest_null", "*(des)", "chacha20", "poly1305"],
   "reason": "not FIPS approved"},
  {"scope": "fips_off-vs-fips_kernel", "path": "kernel_fips_disabled", "op": "+",
   "value": ["ecdh-nist-p192", "ecdsa-nist-p192"],
