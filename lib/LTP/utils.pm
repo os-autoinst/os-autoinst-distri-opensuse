@@ -653,11 +653,7 @@ sub get_default_pkg {
 sub install_from_repo {
     my @pkgs = split(/\s* \s*/, get_var('LTP_PKG', get_default_pkg));
 
-    if (is_transactional) {
-        assert_script_run("transactional-update -n -c pkg install --recommends " . join(' ', @pkgs), 180);
-    } else {
-        zypper_call("in --recommends " . join(' ', @pkgs));
-    }
+    install_package("--recommends " . join(' ', @pkgs), trup_continue => 1);
 
     my $run_cmd = is_transactional ? 'transactional-update -c -d --quiet run' : '';
     for my $pkg (@pkgs) {
