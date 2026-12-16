@@ -52,11 +52,11 @@
 
 <pre><code>_time_test($input_time, $retention_sec);</code></pre>
 
-<p>Checks <b>$input_time</b> against <b>$retention_sec</b>. Returns &#39;1&#39; (true) if time is older than retention period, otherwise 0 (false).</p>
+<p>Checks <b>$input_time</b> against <b>$retention_sec</b>. Returns &#39;1&#39; (true) if time is older than retention period, otherwise 0 (false). Croaks on missing arguments or if <b>$input_time</b> cannot be parsed.</p>
 
 <ul>
 
-<li><p><b>input_time</b>: Time to check against retention period in ISO 8601 format. Example: <code>2026-01-01T12:00:00</code> or <code>2026-01-01T12:00:00.123456+02:00</code>. Microseconds are supported only together with a <code>+HH:MM</code> offset. Time without offset is UTC.</p>
+<li><p><b>input_time</b>: Time to check against retention period in ISO 8601 format. Example: <code>2026-01-01T12:00:00</code>, <code>2026-01-01T12:00:00Z</code> or <code>2026-01-01T12:00:00.123456+02:00</code>. Microseconds and <code>Z</code> suffix are supported. Time without offset is UTC.</p>
 
 </li>
 <li><p><b>retention_sec</b>: Retention period in seconds</p>
