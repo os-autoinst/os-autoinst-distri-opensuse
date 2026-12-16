@@ -10,7 +10,7 @@ package sles4sap::sap_deployment_automation_framework::subscription_cleanup;
 use testapi;
 use Mojo::Base -signatures;
 use Exporter qw(import);
-use Time::Piece;
+use Date::Parse qw(str2time);
 use Carp qw(croak);
 use Mojo::JSON qw(encode_json);
 use mmapi qw(get_job_info get_current_job_id);
@@ -86,13 +86,13 @@ sub new ($class) {
 
 Checks B<$input_time> against B<$retention_sec>.
 Returns '1' (true) if time is older than retention period, otherwise 0 (false).
+Croaks on missing arguments or if B<$input_time> cannot be parsed.
 
 =over
 
 =item * B<input_time>: Time to check against retention period in ISO 8601 format.
-Example: C<2026-01-01T12:00:00> or C<2026-01-01T12:00:00.123456+02:00>.
-Microseconds are supported only together with a C<+HH:MM> offset.
-Time without offset is UTC.
+Example: C<2026-01-01T12:00:00>, C<2026-01-01T12:00:00Z> or C<2026-01-01T12:00:00.123456+02:00>.
+Microseconds and C<Z> suffix are supported. Time without offset is UTC.
 
 =item * B<retention_sec>: Retention period in seconds
 
@@ -103,15 +103,9 @@ Time without offset is UTC.
 sub _time_test ($input_time, $retention_sec) {
     croak 'Missing mandatory argument: $input_time' unless $input_time;
     croak 'Missing mandatory argument: $retention_sec' unless defined($retention_sec);
-    # Couple of notes to time formats:
-    # - for format explanation check 'man strftime' - az cli returns date in ISO 8601 format
-    # - Time::Piece does not recognize microseconds, they need to be neutered using regex
-    $input_time =~ s/\.\d+(?=\+\d\d)//;
-
-    # - Time::Piece does not recognize az cli timezone format `+02:00`, only `+0200`
-    #   - therefore we have to do some colonoscopy and remove `:` from az cli output
-    $input_time =~ s/(?<=\+\d\d):(?=\d\d$)//;
-    my $time = Time::Piece->strptime($input_time, '%Y-%m-%dT%H:%M:%S%z')->epoch();
+    # az cli and Terraform return date in ISO 8601 format. Offset or 'Z' in the string takes precedence,
+    # 'UTC' is the default for time without offset (otherwise str2time would use local timezone).
+    my $time = str2time($input_time, 'UTC') // croak "Unable to parse time: $input_time";
     my $resource_orphaned = $time < time() - $retention_sec ? 1 : 0;
     diag("\n[CLEANUP]Retention test:
         Resource age: $time
