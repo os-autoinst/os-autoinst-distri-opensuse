@@ -23,6 +23,8 @@
 # (any fork/branch works, e.g. a URL with a #branch suffix), not just a branch name.
 # Upstream reference: https://github.com/ilmanzo/BinaryCoverage
 # Example: BINARY_COVERAGE_GITREF=https://github.com/ilmanzo/BinaryCoverage#main
+# The branch must provide "funkoverage install --strict" (BinaryCoverage >= 0.8.7);
+# this module always passes --strict and fails on an older branch without it.
 
 use Mojo::Base 'opensusebasetest';
 use testapi;
@@ -107,14 +109,14 @@ sub run {
         }
     }
     while (my ($name, $url) = each(%repositories)) {
-        # Priority 1: some HDD images already have a same-purpose debug repo (e.g. an
-        # openQA asset-mirror one) baked in at a lower priority (higher number) that
-        # only carries a curated package subset; ours must win so debuginfo actually
-        # resolves against a repo that has it, not just one that was registered first.
-        # devel:tools stays at the default priority: it only has to provide
-        # coverage-tools, and its newer builds of distribution packages
-        # (e.g. cpupower-debuginfo) must not replace the matching debuginfo.
-        my $prio = $name eq 'devtools' ? 99 : 1;
+        # Repos we add must outrank a same-purpose debug repo the HDD image may
+        # already have registered at a lower priority (higher number). devel:tools
+        # is the exception: it only needs to provide coverage-tools, so it stays
+        # at zypper's default priority (99) to keep its newer builds of
+        # distribution packages (e.g. cpupower-debuginfo) from replacing the
+        # build that matches the installed package.
+        my $default_prio = 99;
+        my $prio = $name eq 'devtools' ? $default_prio : 1;
         assert_script_run "zypper ar -e -f -p $prio $url $name";
     }
 
@@ -161,10 +163,11 @@ sub run {
         }
     }
 
-    # "funkoverage install --strict" refuses a debug file from another build,
-    # but still shims a binary that has no debug file at all, which then
-    # reports only its exported symbols. Fail when the binary's build-id has
-    # no debug file.
+    # "funkoverage install --strict" refuses a debug file whose build-id
+    # differs from the binary's, but still shims a binary that has no debug
+    # file at all, which then reports only its exported symbols. Fail when a
+    # target binary's build-id has no debug file. Traced libraries are only
+    # covered by --strict's mismatch check, not by this one.
     my $check = "for b in @all_binaries; do\n";
     $check .= q{  id=$(eu-readelf -n "$b" 2>/dev/null | sed -n 's/.*Build ID: //p')};
     $check .= q{; [ -n "$id" ] && [ -e "/usr/lib/debug/.build-id/${id:0:2}/${id:2}.debug" ] || echo "$b"};
@@ -173,7 +176,7 @@ sub run {
     my @no_debug = grep { length } split /\n/, script_output('bash /tmp/coverage_debug_check.sh');
     if (@no_debug) {
         upload_logs('/var/log/zypper.log', failok => 1);
-        die "no debug file matching the build-id of: @no_debug\nRefusing to record coverage without symbols.";
+        die "no debug file matching the build-id of: @no_debug\n";
     }
 
     # devel:tools is only needed for coverage-tools. Remove it so
@@ -221,18 +224,30 @@ sub run {
 
     # Wrap the binaries that will be instrumented for coverage. Split into
     # batches to keep each command within the serial console input buffer.
-    # A binary that cannot be shimmed would silently contribute no data, so
-    # fail and upload the log instead of writing an incomplete report.
+    # --strict refuses a debug file from another build; funkoverage keeps going
+    # after a failed target and logs each one, so a non-zero batch still names
+    # the binaries that failed.
+    my $install_log = '/tmp/fv_install.log';
     my @bin_chunks;
     while (@binaries) { push @bin_chunks, [splice(@binaries, 0, 15)] }
-    my @shim_failed;
+    my $batch_failed = 0;
     for my $chunk (@bin_chunks) {
-        my $cmd = 'funkoverage install --strict ' . join(' ', @{$chunk}) . ' >> /tmp/fv_install.log 2>&1';
-        push @shim_failed, @$chunk if script_run($cmd, timeout => 300) != 0;
+        my $cmd = "funkoverage install --strict " . join(' ', @{$chunk}) . " >> $install_log 2>&1";
+        $batch_failed++ if script_run($cmd, timeout => 300) != 0;
     }
-    if (@shim_failed) {
-        upload_logs('/tmp/fv_install.log', failok => 1);
-        die "funkoverage install failed for: @shim_failed\nSee the uploaded fv_install.log; refusing to record incomplete coverage.";
+    # forEachBinary logs every target it could not install and moves on, so the
+    # log names the individual failures even though the batch exits with one status.
+    my @shim_failed = grep { length } split /\n/, script_output("sed -n 's/^install error for //p' $install_log 2>/dev/null | cut -d: -f1");
+    # "will run untraced" means a service unit's sandbox stops the eBPF probe,
+    # so that service contributes no coverage. Surface it; --strict does not fail on it.
+    my @untraced = grep { length } split /\n/, script_output("grep -F 'will run untraced' $install_log 2>/dev/null || true");
+    record_info('untraced services', join("\n", @untraced)) if @untraced;
+    # Upload the log either way: it holds the untraced warnings and, on failure,
+    # funkoverage's errors.
+    upload_logs($install_log, failok => 1);
+    if ($batch_failed) {
+        my $failed = @shim_failed ? "@shim_failed" : '(none named in the log; see the uploaded fv_install.log)';
+        die "funkoverage install --strict failed for: $failed\n";
     }
 
     if (grep { /\/postgres$/ } @all_binaries) {
