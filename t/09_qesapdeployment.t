@@ -1171,10 +1171,7 @@ subtest '[qesap_cluster_logs] log collection runs in the deployment venv' => sub
             my (%args) = @_;
             push @exec_calls, {%args};
             return 0; });
-    $qesap->redefine(qesap_ansible_fetch_file => sub {
-            my (%args) = @_;
-            return '/tmp/ansible_script_output/' . $args{file}; });
-    $qesap->noop('upload_logs');
+    $qesap->noop('_qesap_fetch_and_upload');
     $qesap->redefine(qesap_upload_crm_report => sub { return 0; });
     $qesap->redefine(qesap_save_y2logs => sub { return 0; });
     $qesap->redefine(qesap_az_diagnostic_log => sub { return (); });
@@ -1224,8 +1221,9 @@ subtest '[qesap_cluster_logs] collects two tarballs per host' => sub {
             return 0; });
     $qesap->redefine(qesap_ansible_fetch_file => sub {
             my (%args) = @_;
-            push @fetch_calls, $args{file};
-            return '/tmp/ansible_script_output/' . $args{file}; });
+            push @fetch_calls, "$args{host} $args{file}";
+            return; });
+    $qesap->redefine(script_output => sub { return $_[0] =~ s/^ls (\S+).*/$1/r =~ s/\*/vmhana/r; });
     $qesap->redefine(upload_logs => sub { push @upload_calls, $_[0]; return; });
     $qesap->redefine(qesap_upload_crm_report => sub {
             my (%args) = @_;
@@ -1248,10 +1246,11 @@ subtest '[qesap_cluster_logs] collects two tarballs per host' => sub {
 
     is(scalar @cluster_playbooks, 2, 'one cluster log collection playbook run per host');
     is(scalar @hana_playbooks, 2, 'one HANA log collection playbook run per host');
-    ok((any { /-l hana\[0\].*hana0-qesap_logs\.tar\.gz/ } @cluster_playbooks), 'hana0 playbook call uses the expected host and tarball name');
-    ok((any { /-l hana\[1\].*hana1-qesap_logs\.tar\.gz/ } @cluster_playbooks), 'hana1 playbook call uses the expected host and tarball name');
-    ok((any { /-l hana\[0\].*hana0-hana_logs\.tar\.gz/ } @hana_playbooks), 'hana0 HANA playbook call uses the expected host and tarball name');
-    ok((any { /-l hana\[1\].*hana1-hana_logs\.tar\.gz/ } @hana_playbooks), 'hana1 HANA playbook call uses the expected host and tarball name');
+    my $tarball = qr/\{\{ inventory_hostname \}\}/;
+    ok((any { /-l hana\[0\].*$tarball-qesap_logs\.tar\.gz/ } @cluster_playbooks), 'hana0 playbook call uses the expected host and tarball name');
+    ok((any { /-l hana\[1\].*$tarball-qesap_logs\.tar\.gz/ } @cluster_playbooks), 'hana1 playbook call uses the expected host and tarball name');
+    ok((any { /-l hana\[0\].*$tarball-hana_logs\.tar\.gz/ } @hana_playbooks), 'hana0 HANA playbook call uses the expected host and tarball name');
+    ok((any { /-l hana\[1\].*$tarball-hana_logs\.tar\.gz/ } @hana_playbooks), 'hana1 HANA playbook call uses the expected host and tarball name');
 
     # The remote commands are JSON encoded in the ansible-playbook -e argument
     ok((any { /zypper\.log/ } @cluster_playbooks), 'zypper.log is collected');
@@ -1269,11 +1268,10 @@ subtest '[qesap_cluster_logs] collects two tarballs per host' => sub {
     ok(all { length($_) < 1000 } @hana_playbooks, 'HANA playbook calls stay short enough for the serial console');
 
     is_deeply(\@fetch_calls,
-        ['hana0-qesap_logs.tar.gz', 'hana0-hana_logs.tar.gz', 'hana1-qesap_logs.tar.gz', 'hana1-hana_logs.tar.gz'],
+        [map { ("$_ {{ inventory_hostname }}-qesap_logs.tar.gz", "$_ {{ inventory_hostname }}-hana_logs.tar.gz") } ('hana[0]', 'hana[1]')],
         'both tarballs fetched once per host');
     is_deeply(\@upload_calls,
-        ['/tmp/ansible_script_output/hana0-qesap_logs.tar.gz', '/tmp/ansible_script_output/hana0-hana_logs.tar.gz',
-            '/tmp/ansible_script_output/hana1-qesap_logs.tar.gz', '/tmp/ansible_script_output/hana1-hana_logs.tar.gz'],
+        [map { ('/tmp/ansible_script_output/vmhana-qesap_logs.tar.gz', '/tmp/ansible_script_output/vmhana-hana_logs.tar.gz') } 1 .. 2],
         'both tarballs uploaded once per host');
     is_deeply(\@crm_report_calls, ['hana[0]', 'hana[1]'], 'crm report collected once per host');
 };
@@ -1331,6 +1329,31 @@ subtest '[qesap_cluster_logs] no crm report without a cluster' => sub {
     ok(!$crm_report_called, 'CRM report was not called without a cluster');
 };
 
+subtest '[_qesap_fetch_and_upload]' => sub {
+    my $qesap = Test::MockModule->new('sles4sap::qesap::qesapdeployment', no_auto => 1);
+    my @calls;
+    my %fetch;
+    my @uploads;
+    my $local = '/tmp/ansible_script_output';
+
+    $qesap->redefine(script_run => sub { push @calls, $_[0]; return 0; });
+    $qesap->redefine(qesap_ansible_fetch_file => sub { %fetch = @_; push @calls, 'FETCH'; return; });
+    $qesap->redefine(script_output => sub { push @calls, $_[0]; return "$local/vmhana01-REEF.tar  $local/vmhana02-REEF.tar\n$local/vmhana03-REEF.tar"; });
+    $qesap->redefine(upload_logs => sub { push @uploads, $_[0]; return; });
+
+    dies_ok { sles4sap::qesap::qesapdeployment::_qesap_fetch_and_upload(provider => 'SAND', host => 'SALT') } 'Die without file';
+    my @res = sles4sap::qesap::qesapdeployment::_qesap_fetch_and_upload(
+        provider => 'SAND', host => 'SALT', remote_path => '/SEA/', file => '{{ inventory_hostname }}-REEF.tar');
+
+    note("\n  C-->  " . join("\n  C-->  ", @calls));
+    is_deeply(\@calls, ["rm -f $local/*-REEF.tar", 'FETCH', "ls $local/*-REEF.tar 2>/dev/null"],
+        'local files of a previous collection are removed before the fetch');
+    is($fetch{file}, '{{ inventory_hostname }}-REEF.tar', 'each host has its file name');
+    is($fetch{out_path}, "$local/", 'files are fetched in the local folder');
+    is_deeply(\@uploads, [map { "$local/vmhana0$_-REEF.tar" } 1 .. 3], 'the file of each host is uploaded');
+    is_deeply(\@res, \@uploads, 'the local files are returned');
+};
+
 subtest '[qesap_upload_crm_report] die for missing mandatory arguments' => sub {
     dies_ok { qesap_upload_crm_report(); } "Expected die if called without arguments";
     dies_ok { qesap_upload_crm_report(provider => 'SAND'); } "Expected die if called without host";
@@ -1340,77 +1363,37 @@ subtest '[qesap_upload_crm_report] die for missing mandatory arguments' => sub {
 subtest '[qesap_upload_crm_report]' => sub {
     my $qesap = Test::MockModule->new('sles4sap::qesap::qesapdeployment', no_auto => 1);
     my @calls;
-    my $upload_called = 0;
+    my %fetch;
+    my @files;
 
     $qesap->redefine(is_sle => sub { return 0; });
-    # The 'test -e' probe reports the artifact missing on the SUT -> miss path
-    $qesap->redefine(script_run => sub { return 1 if $_[0] =~ /^test -e /; return 0; });
-    $qesap->redefine(record_info => sub { note(join(' ', 'RECORD_INFO -->', @_)); });
+    $qesap->redefine(record_info => sub { note(join(' ', 'RECORD_INFO -->', @_)); push @calls, $_[0]; });
     $qesap->redefine(qesap_ansible_cmd => sub {
             my (%args) = @_;
             push @calls, $args{cmd};
             return 0; });
-    $qesap->redefine(qesap_ansible_fetch_file => sub { return 0; });
-    $qesap->redefine(upload_logs => sub { $upload_called = 1; return 0; });
+    $qesap->redefine(_qesap_fetch_and_upload => sub { %fetch = @_; return @files; });
 
     qesap_upload_crm_report(provider => 'SAND', host => 'SALT');
 
     note("\n  C-->  " . join("\n  C-->  ", @calls));
-    is(scalar(grep { /^rm -f \/var\/log\/SALT\-crm_report\.tar\.bz2$/ } @calls), 2, 'stale remote artifact is removed before and after collection');
-    ok((any { /.*crm report.*/ } @calls), 'crm report is called');
-    ok((any { /.*\/var\/log\/SALT\-crm_report/ } @calls), 'crm report file has the node name in it');
-    ok(!$upload_called, 'no upload when the fetch produced no file');
-};
+    my $report = qr/\/var\/log\/\{\{ inventory_hostname \}\}-crm_report/;
+    is(scalar(grep { /^rm -f $report\.tar\.bz2$/ } @calls), 2, 'stale remote artifact is removed before and after collection');
+    ok((any { /crm report.* $report$/ } @calls), 'crm report file has the inventory name of the host in it');
+    is($fetch{host}, 'SALT', 'the report is fetched from the requested hosts');
+    is($fetch{file}, '{{ inventory_hostname }}-crm_report.tar.bz2', 'crm report fetch file is properly formatted');
+    ok((any { /^crm report$/ } @calls), 'the miss is recorded when the fetch produced no file');
 
-subtest '[qesap_upload_crm_report] ansible host query' => sub {
-    my $qesap = Test::MockModule->new('sles4sap::qesap::qesapdeployment', no_auto => 1);
-    my @calls;
-    my @fetch_filename;
-
-    $qesap->redefine(is_sle => sub { return 0; });
-    $qesap->redefine(script_run => sub { return 0; });
-    $qesap->redefine(record_info => sub { note(join(' ', 'RECORD_INFO -->', @_)); });
-    $qesap->redefine(qesap_ansible_cmd => sub {
-            my (%args) = @_;
-            push @calls, $args{cmd};
-            return 0; });
-    $qesap->redefine(qesap_ansible_fetch_file => sub {
-            my (%args) = @_;
-            push @fetch_filename, $args{file};
-            return 0; });
-    $qesap->redefine(upload_logs => sub { return 0; });
-
-    qesap_upload_crm_report(provider => 'SAND', host => 'hana[0]');
-
-    note("\n  C-->  " . join("\n  C-->  ", @calls));
-    note("\n  FETCH_FILENAME-->  " . join("\n  FETCH_FILENAME-->  ", @fetch_filename));
-    ok((any { /.*\/var\/log\/vmhana01\-crm_report/ } @calls), 'crm report file has the node name in it');
-    ok((any { /vmhana01\-crm_report\.tar/ } @fetch_filename), 'crm report fetch file is properly formatted');
-};
-
-subtest '[qesap_upload_crm_report] uploads fresh artifact' => sub {
-    my $qesap = Test::MockModule->new('sles4sap::qesap::qesapdeployment', no_auto => 1);
-    my $uploaded;
-
-    $qesap->redefine(is_sle => sub { return 0; });
-    # script_run returns 0, so the 'test -e' probe reports the artifact present
-    $qesap->redefine(script_run => sub { return 0; });
-    $qesap->redefine(record_info => sub { note(join(' ', 'RECORD_INFO -->', @_)); });
-    $qesap->redefine(qesap_ansible_cmd => sub { return 0; });
-    # Return a known path so we can assert it is handed to upload_logs
-    $qesap->redefine(qesap_ansible_fetch_file => sub { return __FILE__; });
-    $qesap->redefine(upload_logs => sub { $uploaded = $_[0]; return 0; });
-
+    @calls = ();
+    @files = ('/SEA/vmhana01-crm_report.tar.bz2');
     qesap_upload_crm_report(provider => 'SAND', host => 'SALT');
-
-    is($uploaded, __FILE__, 'fresh artifact is uploaded');
+    ok((none { /^crm report$/ } @calls), 'no miss recorded when the fetch produced a file');
 };
 
 subtest '[qesap_supportconfig_logs]' => sub {
     my $qesap = Test::MockModule->new('sles4sap::qesap::qesapdeployment', no_auto => 1);
     my @calls;
     my @venvs;
-    my $upload_log_called = 0;
 
     $qesap->redefine(qesap_get_inventory => sub { return '/CRUSH'; });
     $qesap->redefine(script_run => sub { push @calls, $_[0]; return 0; });
@@ -1418,8 +1401,7 @@ subtest '[qesap_supportconfig_logs]' => sub {
             my (%args) = @_;
             push @calls, $args{cmd};
             return 0; });
-    $qesap->redefine(qesap_ansible_fetch_file => sub { return 0; });
-    $qesap->redefine(upload_logs => sub { $upload_log_called = 1; return 0; });
+    $qesap->redefine(_qesap_fetch_and_upload => sub { my (%args) = @_; push @calls, $args{file}; return; });
     # needed within _qesap_host_is_reachable (private function)
     $qesap->redefine(record_info => sub { note(join(' ', 'RECORD_INFO -->', @_)); });
     $qesap->redefine(_qesap_venv_cmd_exec => sub {
@@ -1432,10 +1414,9 @@ subtest '[qesap_supportconfig_logs]' => sub {
 
     note("\n  C-->  " . join("\n  C-->  ", @calls));
     ok((any { /.*supportconfig \-R.*/ } @calls), 'supportconfig is called');
-    ok((any { /.*\/var\/tmp.*vmhana01.*supportconfig/ } @calls), 'supportconfig log file has the vmhana01 node name in it');
-    ok((any { /.*\/var\/tmp.*vmhana02.*supportconfig/ } @calls), 'supportconfig log file has the vmhana02 node name in it');
+    ok((any { /supportconfig .* -B \{\{ inventory_hostname \}\}-supportconfig_log / } @calls), 'supportconfig log file has the inventory name of the host in it');
+    ok((any { /^scc_\{\{ inventory_hostname \}\}-supportconfig_log\.txz$/ } @calls), 'supportconfig fetch file is properly formatted');
     is_deeply(\@venvs, ['/root/exec_venv', '/root/exec_venv'], 'Reachability checks use the venv next to the default deployment folder');
-    ok($upload_log_called eq 1), 'upload_log called';
 };
 
 subtest '[qesap_save_y2logs]' => sub {

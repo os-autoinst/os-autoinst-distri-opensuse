@@ -48,6 +48,9 @@ use testapi;
 
 my @log_files = ();
 
+# Ansible replaces it with the inventory name of each host
+my $ansible_hostname = '{{ inventory_hostname }}';
+
 # Terraform requirement that constrain QESAPDEPLOY_PREFIX value
 #  terraform/azure/infrastructure.tf  "azurerm_storage_account" "mytfstorageacc"
 # stdiag<PREFIX><JOB_ID> can only consist of lowercase letters and numbers,
@@ -1583,22 +1586,23 @@ sub qesap_ansible_script_output {
   1. ansible-playbook runs the playbook
   2. the playbook collects every command output in a work directory on the
      remote host and creates a tarball there
-  3. qesap_ansible_fetch_file downloads the tarball locally
+  3. _qesap_fetch_and_upload downloads the tarball locally and uploads it
 
   Collecting the logs on the remote host keeps them out of the Ansible
   control node memory.
 
-  Return the local path of the downloaded tarball.
+  Return the local paths of the downloaded tarballs.
 
 =over
 
 =item B<PROVIDER> - Cloud provider name, used to find the inventory
 
-=item B<HOST> - filter hosts in the inventory
+=item B<HOST> - filter hosts in the inventory, it can match more than one host
 
 =item B<PLAYBOOK> - playbook file name in data/sles4sap/
 
-=item B<BUNDLE> - tarball base name without .tar.gz
+=item B<BUNDLE> - tarball base name without .tar.gz. The tarball name
+also has the inventory name of the host.
 
 =item B<LOGS> - arrayref of {cmd, file} pairs for the C<logs> extra variable,
 for example the return of C<_qesap_cluster_log_cmds>. Pass an empty arrayref
@@ -1615,10 +1619,7 @@ sub _qesap_ansible_collect_logs {
     _qesap_ansible_get_playbook(playbook => $args{playbook});
     my %paths = _qesap_get_paths();
 
-    my $file = "$args{host}-$args{bundle}.tar.gz";
-    # $args{host} is an Ansible host pattern (for example 'hana[0]').
-    # Remove brackets and quotes to make a valid tarball name.
-    $file =~ s/[\[\]"]//g;
+    my $file = "$ansible_hostname-$args{bundle}.tar.gz";
     my %vars = (bundle => "/tmp/$file");
     $vars{logs} = $args{logs} if @{$args{logs}};
     my $variables = encode_json(\%vars);
@@ -1630,13 +1631,43 @@ sub _qesap_ansible_collect_logs {
     _qesap_venv_cmd_exec(cmd => join(' ', @ansible_cmd), timeout => bmwqemu::scale_timeout(1200),
         venv => $paths{venv_dir});
 
-    return qesap_ansible_fetch_file(
+    return _qesap_fetch_and_upload(
         provider => $args{provider},
         host => $args{host},
-        root => 1,
         failok => 1,
         remote_path => '/tmp/',
         file => $file);
+}
+
+=head3 _qesap_fetch_and_upload
+
+  Download a file from each host that matches the host pattern,
+  then upload the downloaded files to openQA.
+  It takes the same arguments as qesap_ansible_fetch_file.
+
+  Return the local paths of the downloaded files.
+
+=over
+
+=item B<FILE> - remote file name. It has the inventory name of the host in it,
+as C<$ansible_hostname>, so each host has a different file.
+
+=back
+=cut
+
+sub _qesap_fetch_and_upload {
+    my (%args) = @_;
+    croak 'Missing mandatory file argument' unless $args{file};
+    my $out_path = '/tmp/ansible_script_output/';
+    (my $local_files = $out_path . $args{file}) =~ s/\Q$ansible_hostname\E/*/;
+
+    # Remove the files of a previous collection
+    script_run("rm -f $local_files");
+    qesap_ansible_fetch_file(%args, root => 1, out_path => $out_path);
+    # On the serial terminal, ls can put more than one file in a line
+    my @files = split(' ', script_output("ls $local_files 2>/dev/null", proceed_on_failure => 1));
+    upload_logs($_, failok => 1) foreach @files;
+    return @files;
 }
 
 =head3 qesap_ansible_fetch_file
@@ -1814,7 +1845,7 @@ sub qesap_wait_for_ssh {
 
 =over
 
-=item B<HOST> - host to get the report from
+=item B<HOST> - hosts to get the report from, as an Ansible host pattern
 
 =item B<PROVIDER> - Cloud provider name, used to find the inventory
 
@@ -1828,14 +1859,7 @@ sub qesap_upload_crm_report {
     foreach (qw(provider host)) { croak "Missing mandatory $_ argument" unless $args{$_}; }
     $args{failok} //= 0;
 
-    my $log_filename = "$args{host}-crm_report";
-
-    if ($log_filename =~ /hana\[(\d+)\]/) {
-        my $number = $1 + 1;
-        $log_filename = "vmhana0${number}-crm_report";
-    }
-    $log_filename =~ s/[\[\]"]//g;
-
+    my $log_filename = "$ansible_hostname-crm_report";
     my $crm_log = "/var/log/$log_filename";
     my $crm_log_postfix = is_sle('15+') ? 'tar.gz' : 'tar.bz2';
     my $crm_log_file = "$log_filename.$crm_log_postfix";
@@ -1854,30 +1878,20 @@ sub qesap_upload_crm_report {
         verbose => 1,
         timeout => bmwqemu::scale_timeout(180),
         failok => $args{failok});
-    # Remove any stale local copy left by a previous collection point
-    script_run("rm -f /tmp/ansible_script_output/$crm_log_file");
-    my $local_path = qesap_ansible_fetch_file(provider => $args{provider},
+    my @files = _qesap_fetch_and_upload(provider => $args{provider},
         host => $args{host},
         failok => $args{failok},
-        root => 1,
         remote_path => '/var/log/',
-        out_path => '/tmp/ansible_script_output/',
         file => $crm_log_file,
         verbose => 1);
-    if (script_run("test -e $local_path") == 0) {
-        upload_logs($local_path, failok => 1);
-    }
-    else {
-        # Best effort: log the miss, never fail the test over log collection
-        record_info('crm report', "$args{host}: collection failed, no artifact uploaded");
-    }
+    # Best effort: log the miss, never fail the test over log collection
+    record_info('crm report', "$args{host}: collection failed, no artifact uploaded") unless @files;
     # Clean up after ourselves so the next collection point starts from a clean slate
     qesap_ansible_cmd(cmd => "rm -f /var/log/$crm_log_file",
         provider => $args{provider},
         filter => "\"$args{host}\"",
         host_keys_check => 1,
         failok => $args{failok});
-    script_run("rm -f /tmp/ansible_script_output/$crm_log_file");
 }
 
 =head3 _qesap_upload_supportconfig_logs
@@ -1886,7 +1900,7 @@ sub qesap_upload_crm_report {
 
 =over
 
-=item B<HOST> - host to get the report from
+=item B<HOST> - hosts to get the report from, as an Ansible host pattern
 
 =item B<PROVIDER> - Cloud provider name, used to find the inventory
 
@@ -1903,13 +1917,7 @@ sub _qesap_upload_supportconfig_logs {
     foreach (qw(provider host)) { croak "Missing mandatory $_ argument" unless $args{$_}; }
     $args{failok} //= 0;
 
-    my $log_filename = "$args{host}-supportconfig_log";
-
-    if ($log_filename =~ /hana\[(\d+)\]/) {
-        my $number = $1 + 1;
-        $log_filename = "vmhana0${number}-supportconfig_log";
-    }
-    $log_filename =~ s/[\[\]"]//g;
+    my $log_filename = "$ansible_hostname-supportconfig_log";
 
     qesap_ansible_cmd(cmd => "sudo supportconfig -R /var/tmp -B $log_filename -x AUDIT",
         provider => $args{provider},
@@ -1927,16 +1935,13 @@ sub _qesap_upload_supportconfig_logs {
         timeout => bmwqemu::scale_timeout(60),
         failok => $args{failok},
         qesap_release => $args{qesap_release});
-    my $local_path = qesap_ansible_fetch_file(provider => $args{provider},
+    _qesap_fetch_and_upload(provider => $args{provider},
         host => $args{host},
         failok => $args{failok},
-        root => 1,
         remote_path => '/var/tmp/',
-        out_path => '/tmp/ansible_script_output/',
         file => "scc_$log_filename.txz",
         verbose => 1,
         qesap_release => $args{qesap_release});
-    upload_logs($local_path, failok => 1);
 }
 
 =head3 _qesap_cluster_log_cmds
@@ -2044,17 +2049,15 @@ sub qesap_cluster_logs {
             next;
         }
 
-        my $out = _qesap_ansible_collect_logs(provider => $provider, host => $host,
+        _qesap_ansible_collect_logs(provider => $provider, host => $host,
             playbook => 'collect_logs.yaml', bundle => 'qesap_logs',
             logs => [_qesap_cluster_log_cmds(provider => $provider)]);
-        upload_logs($out, failok => 1);
 
         # HANA runtime diagnostics: dedicated playbook with hardcoded commands,
         # so its ansible-playbook invocation stays short enough for the serial
         # console (see _qesap_ansible_collect_logs).
-        my $hana_out = _qesap_ansible_collect_logs(provider => $provider, host => $host,
+        _qesap_ansible_collect_logs(provider => $provider, host => $host,
             playbook => 'collect_hana_logs.yaml', bundle => 'hana_logs', logs => []);
-        upload_logs($hana_out, failok => 1);
 
         # Upload crm report
         qesap_upload_crm_report(host => $host, provider => $provider, failok => 1) if $ha_enabled;
