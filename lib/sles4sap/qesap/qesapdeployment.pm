@@ -2025,7 +2025,8 @@ sub _qesap_cluster_log_cmds {
 =head3 qesap_cluster_logs
 
   Collect logs from a deployed cluster.
-  This is about logs generated remotely on the two HANA nodes,
+  This is about logs generated remotely on the HANA nodes of the inventory,
+  each step runs on all of them in the same Ansible call.
   `crm report` collection is part of this function,
   it is skipped if the setting HA_CLUSTER is 0 or false.
 
@@ -2043,25 +2044,21 @@ sub qesap_cluster_logs {
     # return != 0 means no inventory
     return if (script_run("test -e $inventory", 60));
     my $ha_enabled = get_var('HA_CLUSTER', '1') !~ /false|0/i;
-    foreach my $host ('hana[0]', 'hana[1]') {
-        unless (_qesap_host_is_reachable(provider => $provider, host => $host)) {
-            record_info('Skip Collection', "$host unreachable, skipping cluster log collection", result => 'fail');
-            next;
-        }
+    record_info('Unreachable', 'Not all the HANA hosts are reachable, no cluster logs from them', result => 'fail')
+      unless _qesap_host_is_reachable(provider => $provider, host => 'hana');
 
-        _qesap_ansible_collect_logs(provider => $provider, host => $host,
-            playbook => 'collect_logs.yaml', bundle => 'qesap_logs',
-            logs => [_qesap_cluster_log_cmds(provider => $provider)]);
+    _qesap_ansible_collect_logs(provider => $provider, host => 'hana',
+        playbook => 'collect_logs.yaml', bundle => 'qesap_logs',
+        logs => [_qesap_cluster_log_cmds(provider => $provider)]);
 
-        # HANA runtime diagnostics: dedicated playbook with hardcoded commands,
-        # so its ansible-playbook invocation stays short enough for the serial
-        # console (see _qesap_ansible_collect_logs).
-        _qesap_ansible_collect_logs(provider => $provider, host => $host,
-            playbook => 'collect_hana_logs.yaml', bundle => 'hana_logs', logs => []);
+    # HANA runtime diagnostics: dedicated playbook with hardcoded commands,
+    # so its ansible-playbook invocation stays short enough for the serial
+    # console (see _qesap_ansible_collect_logs).
+    _qesap_ansible_collect_logs(provider => $provider, host => 'hana',
+        playbook => 'collect_hana_logs.yaml', bundle => 'hana_logs', logs => []);
 
-        # Upload crm report
-        qesap_upload_crm_report(host => $host, provider => $provider, failok => 1) if $ha_enabled;
-    }
+    # Upload crm report
+    qesap_upload_crm_report(host => 'hana', provider => $provider, failok => 1) if $ha_enabled;
 
     # Collect logs in iscsi service node if there is.
     qesap_save_y2logs(provider => $provider, host => 'iscsi[0]', failok => 1) if (script_run("grep -q 'iscsi' $inventory") == 0);
@@ -2124,10 +2121,10 @@ sub qesap_save_y2logs {
 
     _qesap_host_is_reachable(provider => 'aws', host => 'hana[0]');
 
-Quick reachability probe for a single inventory host via Ansible ping.
+Quick reachability probe for the inventory hosts of a pattern via Ansible ping.
 
 Dies if mandatory arguments are missing.
-Returns 1 if host answers Ansible ping within timeout, 0 otherwise.
+Returns 1 if all the hosts answer Ansible ping within timeout, 0 otherwise.
 
 =over
 
@@ -2200,15 +2197,11 @@ sub qesap_supportconfig_logs {
 
     # return != 0 means no inventory
     return if (script_run("test -e $args{inventory}", 60));
-    foreach my $host ('hana[0]', 'hana[1]') {
-        unless (_qesap_host_is_reachable(provider => $args{provider}, host => $host,
-                inventory => $args{inventory}, venv => $paths{venv_dir})) {
-            record_info('Skip Collection', "$host unreachable, skipping supportconfig log collection", result => 'fail');
-            next;
-        }
-        _qesap_upload_supportconfig_logs(host => $host, provider => $args{provider},
-            failok => 1, qesap_release => $args{qesap_release});
-    }
+    record_info('Unreachable', 'Not all the HANA hosts are reachable, no supportconfig logs from them', result => 'fail')
+      unless _qesap_host_is_reachable(provider => $args{provider}, host => 'hana',
+        inventory => $args{inventory}, venv => $paths{venv_dir});
+    _qesap_upload_supportconfig_logs(host => 'hana', provider => $args{provider},
+        failok => 1, qesap_release => $args{qesap_release});
 }
 
 =head3 qesap_calculate_deployment_name
