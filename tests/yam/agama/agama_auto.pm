@@ -12,6 +12,7 @@ use Utils::Architectures qw(is_s390x is_ppc64le);
 use Utils::Backends qw(is_pvm is_svirt is_hyperv);
 use power_action_utils qw(power_action);
 use version_utils qw(is_vmware is_leap);
+use Utils::SUT qw(bring_link_up);
 
 sub run {
     my $self = shift;
@@ -27,13 +28,10 @@ sub run {
         power_action('reboot', keepconsole => 1, textmode => 1);
         return;
     }
+
     $reboot_page->expect_is_shown();
 
-    if (check_var('_NIC_LINK_IS_DOWN', 1)) {
-        # When the link was set down, we want to enable it again so logs can be collected
-        switch_network network_enabled => 1;
-        set_var('_NIC_LINK_IS_DOWN', 0);
-    }
+    bring_link_up if (check_var('NIC_LINK_DOWN', 1));
 
     $self->upload_agama_logs() unless is_hyperv();
 
@@ -42,6 +40,18 @@ sub run {
       power_action('reboot', keepconsole => 1, first_reboot => 1) :
       # graphical reboot
       $reboot_page->reboot();
+}
+
+sub post_fail_hook {
+    my ($self) = @_;
+    bring_link_up if (check_var('NIC_LINK_DOWN', 1));
+    $self->SUPER::post_fail_hook();
+}
+
+sub post_run_hook {
+    my ($self) = @_;
+    bring_link_up if (check_var('NIC_LINK_DOWN', 1));
+    $self->SUPER::post_run_hook();
 }
 
 1;
