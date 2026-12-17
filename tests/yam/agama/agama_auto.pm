@@ -29,6 +29,12 @@ sub run {
     }
     $reboot_page->expect_is_shown();
 
+    if (check_var('_NIC_LINK_IS_DOWN', 1)) {
+        # When the link was set down, we want to enable it again so logs can be collected
+        switch_network network_enabled => 1;
+        set_var('_NIC_LINK_IS_DOWN', 0);
+    }
+
     $self->upload_agama_logs() unless is_hyperv();
 
     (is_s390x() || (is_ppc64le() && check_var("DESKTOP", "textmode")) || is_pvm() || is_vmware()) ?
