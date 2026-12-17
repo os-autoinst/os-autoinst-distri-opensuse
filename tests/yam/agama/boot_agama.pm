@@ -17,6 +17,7 @@ use Yam::Agama::agama_base 'upload_agama_logs';
 use Yam::Agama::LiveIso qw(read_live_iso);
 use lockapi 'mutex_wait';
 use version_utils qw(is_headless_installation);
+use Utils::SUT qw(bring_link_down bring_link_up);
 
 BEGIN {
     unshift @INC, dirname(__FILE__) . '/../../installation';
@@ -121,11 +122,7 @@ sub run {
         return;
     }
 
-    if (check_var('NIC_LINK_DOWN', 1)) {
-        # switch_network throws if the backend doesn't support bringing the link down
-        switch_network network_enabled => 0;
-        set_var('_NIC_LINK_IS_DOWN', 1);
-    }
+    bring_link_down if (check_var('NIC_LINK_DOWN', 1));
 
     read_live_iso();
 
@@ -161,6 +158,7 @@ sub run {
 }
 
 sub post_fail_hook {
+    bring_link_up if (check_var('NIC_LINK_DOWN', 1));
     Yam::Agama::agama_base::upload_agama_logs();
 }
 
