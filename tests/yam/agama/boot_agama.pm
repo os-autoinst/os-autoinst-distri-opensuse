@@ -46,7 +46,7 @@ sub prepare_boot_params {
     if (my $inst_auto = get_var('INST_AUTO')) {
         create_file_as_profile_companion() if get_var('AGAMA_PROFILE_OPTIONS') =~ /files=true/;
         my $profile_url = $inst_auto;
-        unless ($inst_auto =~ /usb:\/\//) {
+        unless ($inst_auto =~ qr#^[a-zA-Z]+://#) {
             $profile_url = ($inst_auto =~ /\.libsonnet/) ?
               generate_json_profile($inst_auto) :
               expand_agama_profile($inst_auto);
