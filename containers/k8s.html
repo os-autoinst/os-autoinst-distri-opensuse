@@ -28,6 +28,7 @@
       <li><a href="#get_namespace_events">get_namespace_events</a></li>
       <li><a href="#gather_k8s_logs">gather_k8s_logs</a></li>
       <li><a href="#dump_k3s_debug_info">dump_k3s_debug_info</a></li>
+      <li><a href="#wait_for_cluster_ready">wait_for_cluster_ready</a></li>
     </ul>
   </li>
 </ul><h1>lib/containers/k8s.pm</h1>
@@ -85,6 +86,12 @@ Gets Events, general Pod status and specific Pod logs and uploads them to the Op
 <pre><code>dump_k3s_debug_info()
 
 Dumps k3s and kubectl status and logs for debugging purposes.</code></pre>
+
+<h2 id="wait_for_cluster_ready">wait_for_cluster_ready</h2>
+
+<pre><code>wait_for_cluster_ready()
+
+Query readyz endpoint to determine if the API server is ready to accept traffic.</code></pre>
 
 
 </body>
