@@ -231,6 +231,54 @@ subtest '[zypper_call] retry_on_timeout' => sub {
     is scalar(grep { $_->[0] =~ /zypper -n ref/ } @cmds), 1, 'zypper ran once on non-timeout failure';
 };
 
+subtest '[zypper_call] network retry on maintenance flavors' => sub {
+    my $mock_utils = Test::MockModule->new('utils');
+    my (@zypper_rets, @soft, $runs);
+    $mock_utils->redefine(is_serial_terminal => sub { 0 });
+    $mock_utils->redefine(upload_logs => sub { });
+    $mock_utils->redefine(script_output => sub { '' });
+    $mock_utils->redefine(record_soft_failure => sub { push @soft, $_[0] });
+    $mock_utils->redefine(script_run => sub {
+            my ($cmd) = @_;
+            if ($cmd =~ /zypper -n ref/) { $runs++; return shift @zypper_rets }
+            return 1 if $cmd =~ /^grep /;
+            return 0;
+    });
+    my $reset = sub { (@zypper_rets, @soft) = (); $runs = 0 };
+
+    for my $flavor (qw(Online-Increments Online-Kernel-RT-Increments Server-DVD-Updates SLES-Incidents)) {
+        set_var('FLAVOR', $flavor);
+        for my $code (8, 106) {
+            $reset->();
+            @zypper_rets = ($code, 0);
+            is zypper_call('ref'), 0, "$flavor: exit $code is retried";
+            is $runs, 2, "$flavor: zypper ran twice after exit $code";
+            like $soft[0], qr/poo#52319/, "$flavor: retry recorded as soft failure";
+        }
+    }
+
+    set_var('FLAVOR', 'Online-Increments');
+    $reset->();
+    @zypper_rets = (106) x 5;
+    is zypper_call('ref', exitcode => [0, 106]), 106, 'allowed exit code is returned after the last attempt';
+    is $runs, 5, 'zypper ran 5 times';
+    is scalar(@soft), 5, 'one soft failure per retry';
+
+    $reset->();
+    @zypper_rets = (107);
+    throws_ok { zypper_call('ref') } qr/failed with code 107/, 'other exit codes are not retried';
+    is $runs, 1, 'zypper ran once on exit 107';
+
+    set_var('FLAVOR', 'Online');
+    $reset->();
+    @zypper_rets = (106);
+    throws_ok { zypper_call('ref') } qr/failed with code 106/, 'non-maintenance flavor: exit 106 is not retried';
+    is $runs, 1, 'non-maintenance flavor: zypper ran once';
+    is scalar(@soft), 0, 'non-maintenance flavor: no soft failure';
+
+    set_var('FLAVOR', undef);
+};
+
 subtest 'validate_script_output_retry' => sub {
     my $module = Test::MockModule->new('testapi');
 

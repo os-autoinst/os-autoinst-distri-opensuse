@@ -637,6 +637,11 @@ When set, zypper runs under C<timeout -k 60> inside the SUT so the shell prompt 
 attempt, C<zypper_call> waits for C<zypper> and C<zypp-rpm> to exit (it never kills a running rpm transaction) and sets
 C<ZYPP_LOCK_TIMEOUT> to 120 seconds unless already set. It dies after the last attempt. Best used for C<ref>, C<ar> and
 other short operations, not for long running commit phases. Ignored if C<timeout> is not available on the SUT.
+
+On maintenance flavors (C<FLAVOR> contains C<-Updates>, C<-Incidents> or C<-Increments>), C<zypper_call> retries
+exit codes 8, 105, 106, 139 and 141 up to 5 attempts in total and records a soft failure for each retry
+(poo#52319). These codes usually come from network problems. Exit code 4 is retried on every flavor; only flavors
+ending in C<-Updates> or C<-Incidents> record the soft failure.
 =cut
 
 sub zypper_call {
@@ -701,7 +706,7 @@ sub zypper_call {
             }
             next unless get_var('FLAVOR', '') =~ /-(Updates|Incidents)$/;
         }
-        if (get_var('FLAVOR', '') =~ /-(Updates|Incidents)/ && ($ret == 4 || $ret == 8 || $ret == 105 || $ret == 106 || $ret == 139 || $ret == 141)) {
+        if (get_var('FLAVOR', '') =~ /-(Updates|Incidents|Increments)/ && ($ret == 4 || $ret == 8 || $ret == 105 || $ret == 106 || $ret == 139 || $ret == 141)) {
             if (script_run('grep "Exiting on SIGPIPE" /var/log/zypper.log') == 0) {
                 record_soft_failure 'Zypper exiting on SIGPIPE received during package download bsc#1145521';
             }
