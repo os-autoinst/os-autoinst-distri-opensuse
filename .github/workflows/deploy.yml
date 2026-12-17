@@ -1,6 +1,5 @@
 name: Deploy documentation
-permissions:
-  contents: write
+permissions: {}
 
 on:
   push:
@@ -10,6 +9,8 @@ on:
 jobs:
   documentation:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v6
     - name: "CI: Generate documentation"
