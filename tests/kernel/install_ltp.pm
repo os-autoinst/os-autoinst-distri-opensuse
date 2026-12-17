@@ -339,7 +339,7 @@ sub run {
         }
     }
 
-    enter_trup_shell(global_options => '-c -d --quiet') if is_transactional;
+    enter_trup_shell(global_options => '-c -d --quiet --no-selfupdate') if is_transactional;
     log_versions 1;
     exit_trup_shell if is_transactional;
 

@@ -654,7 +654,7 @@ sub install_from_repo {
     my @pkgs = split(/\s* \s*/, get_var('LTP_PKG', get_default_pkg));
 
     install_package("--recommends " . join(' ', @pkgs), trup_continue => 1);
-    enter_trup_shell(global_options => '-c -d --quiet') if is_transactional;
+    enter_trup_shell(global_options => '-c -d --quiet --no-selfupdate') if is_transactional;
 
     for my $pkg (@pkgs) {
         my $want_32bit = want_ltp_32bit($pkg);
