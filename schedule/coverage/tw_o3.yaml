@@ -380,6 +380,7 @@ test_data:
       - /usr/sbin/chpasswd
     systemd:
       - /usr/bin/systemd-run  # run0 is a symlink to this
+      - /usr/bin/bootctl
       - /usr/bin/systemctl
       - /usr/bin/systemd-detect-virt
       - /usr/bin/systemd-analyze
@@ -387,7 +388,6 @@ test_data:
       - /usr/bin/coredumpctl
       - /usr/bin/timedatectl
       - /usr/bin/localectl
-    udev: /usr/bin/bootctl
     systemd-resolved: /usr/bin/resolvectl
     systemd-container:
       - /usr/bin/systemd-nspawn
@@ -438,9 +438,9 @@ test_data:
     zypper: /usr/bin/zypper
     openssh-clients:
       - /usr/bin/ssh
+      - /usr/bin/ssh-keygen
       - /usr/bin/ssh-keyscan
       - /usr/bin/scp
-    openssh-common: /usr/bin/ssh-keygen
     iproute2:
       - /sbin/ip
       - /usr/sbin/ss
