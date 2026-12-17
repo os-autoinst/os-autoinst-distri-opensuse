@@ -626,11 +626,12 @@ Transactional systems like SLE micro used C<transactional_update up> and reboot.
 =cut
 
 sub ssh_update_transactional_system {
-    my ($instance) = @_;
+    my ($instance, $before_patch) = @_;
     my $cmd_name = 'transactional update';
 
     # First run: may update the packager itself.
     my $t0 = time();
+    $before_patch->() if $before_patch;
     publiccloud::zypper::pc_transactional_call($instance, 'up', timeout => 1500);
     record_info($cmd_name, "The command $cmd_name took " . (time() - $t0) . ' seconds.');
 
@@ -638,6 +639,7 @@ sub ssh_update_transactional_system {
     # extra "reboot scheduled" (103) as success; transactional_call already
     # accepts these by default.
     $t0 = time();
+    $before_patch->() if $before_patch;
     publiccloud::zypper::pc_transactional_call($instance, 'up', timeout => 6000);
     record_info($cmd_name, "The second command $cmd_name took " . (time() - $t0) . ' seconds.');
 }
