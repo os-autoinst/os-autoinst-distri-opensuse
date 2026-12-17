@@ -139,7 +139,9 @@ otherwise the default deployment folder QESAPDEPLOY_DEFAULT_DIR (/root/qe-sap-de
 <h3 id="qesap_get_paths">_qesap_get_paths</h3>
 
 <pre><code>Returns a hash containing directory paths for qe-sap-deployment:
-deployment_dir, terraform_dir, venv_dir, roles_dir, roles_dir_path.
+deployment_dir, terraform_dir, venv_dir, plugin_cache_dir, roles_dir, roles_dir_path.
+plugin_cache_dir is the sibling of deployment_dir where the Terraform and OpenTofu
+providers of a cached release are baked. The folder exists only for a cache hit.
 Unlike _qesap_get_file_paths(), this does not require QESAP_CONFIG_FILE.</code></pre>
 
 <dl>
@@ -414,6 +416,12 @@ Example:
     qesap_execute(cmd =&gt; &#39;terraform&#39;, logname =&gt; &#39;terraform_destroy.log.txt&#39;, cmd_options =&gt; &#39;-d&#39;)
 result in:
     qesap.py terraform -d
+
+For the &#39;terraform&#39; command, if the Terraform/OpenTofu plugin cache baked in the
+qe-sap-deployment cache exists (see qesap_cache_releases), qesap.py is run with
+TF_PLUGIN_CACHE_DIR pointing to it. In this way &#39;init&#39; does not download the providers.
+Without the plugin cache (cache miss, no QESAP_INSTALL_VERSION, image without
+the providers baked) the command is unchanged.
 
 Execute qesap glue script commands. Check project documentation for available options:
 https://github.com/SUSE/qe-sap-deployment
