@@ -5,9 +5,9 @@
 
 =head1 SYNOPSIS
 
-    use Utils::SUT
+    use Utils::SUT qw(bring_link_up bring_link_down);
 
-Contains helper methods to manage the SUT. has no default exports.
+Helper functions to manage the SUT. Nothing is exported by default.
 
 =cut
 
@@ -16,18 +16,18 @@ use Mojo::Base -strict;
 use Exporter qw(import);
 use testapi;
 
-
 our @EXPORT_OK = qw(bring_link_up bring_link_down);
 
 =head2 bring_link_up
 
     bring_link_up;
 
-Bring the network link up, saves _NIC_LINK_IS_DOWN to handle state.
+Bring the network link up. Uses C<_NIC_LINK_IS_DOWN> to track state.
+
 =cut
 
 sub bring_link_up {
-    if (get_var('_NIC_LINK_IS_DOWN', 1)) {
+    if (check_var('_NIC_LINK_IS_DOWN', 1)) {
         switch_network network_enabled => 1;
         set_var('_NIC_LINK_IS_DOWN', 0);
         return 1;
@@ -39,7 +39,8 @@ sub bring_link_up {
 
     bring_link_down;
 
-Bring the network link down, saves _NIC_LINK_IS_DOWN to handle state.
+Bring the network link down. Uses C<_NIC_LINK_IS_DOWN> to track state.
+
 =cut
 
 sub bring_link_down {
