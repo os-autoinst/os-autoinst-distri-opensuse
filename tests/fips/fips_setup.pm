@@ -7,14 +7,14 @@
 #          Kernel mode - setup fips=1 in kernel command line
 #
 # Maintainer: QE Security <none@suse.de>
-# Tags: poo#39071, poo#105591, poo#105999, poo#109133
+# Tags: poo#39071, poo#105591, poo#105999, poo#109133, poo#211569
 
 use Mojo::Base 'consoletest';
 use testapi;
 use bootloader_setup qw(add_grub_cmdline_settings change_grub_config);
 use power_action_utils 'power_action';
 use transactional qw(trup_call process_reboot);
-use utils qw(zypper_call reconnect_mgmt_console);
+use utils qw(zypper_call reconnect_mgmt_console script_retry);
 use serial_terminal 'select_serial_terminal';
 use Utils::Backends 'is_pvm';
 use Utils::Architectures qw(is_aarch64 is_ppc64le is_s390x);
@@ -38,7 +38,7 @@ sub enable_fips {
     my $self = shift;
 
     if ((is_sle('>=15-SP4') || is_jeos || is_tumbleweed) && !is_transactional) {
-        assert_script_run("fips-mode-setup --enable", timeout => 120);
+        fips_mode_setup_enable();
         $self->reboot_and_login;
     } else {
         # on SL Micro 6.0+ we only need to reboot, no need to manually change grub.
@@ -66,6 +66,56 @@ sub ensure_fips_enabled {
     return;
 }
 
+# Run a step that needs the network. A short DNS failure can make the step
+# fail (poo#211569). If the step fails, wait until zypper can refresh all
+# repositories and run the step again. The step gets true on the last attempt.
+sub retry_on_network {
+    my ($name, $step) = @_;
+    my $attempts = 3;
+    for my $attempt (1 .. $attempts) {
+        my $last = $attempt == $attempts;
+        return if $step->($last);
+        die "$name failed $attempts times" if $last;
+        record_info('Retry', "$name failed (attempt $attempt of $attempts).\nRefresh the repositories and try again.");
+        script_retry('zypper -n ref', timeout => 300, retry => 4, delay => 30, die => 0);
+    }
+    return;
+}
+
+# A network failure can give these exit codes:
+# - 4: a service refresh failed, or the solver fails because a repository
+#   was skipped.
+# - 8: a download failed.
+# - 104: a package was not found, because its repository was skipped.
+# - 106: a repository was skipped.
+# Do not accept these codes on the last attempt, so that zypper_call shows its
+# diagnostics when it fails.
+sub zypper_in {
+    my ($pkgs) = @_;
+    retry_on_network("zypper in $pkgs", sub {
+            my ($last) = @_;
+            return zypper_call("in $pkgs", exitcode => $last ? [0] : [0, 4, 8, 104, 106]) == 0;
+    });
+    return;
+}
+
+# fips-mode-setup installs packages with zypper, but it does not try again
+# when the network fails. Run it again only when its zypper step failed:
+# - "Installation of FIPS modules could not be completed": exit code 1.
+# - "The pbl command or the fips pattern are missing": exit code 0, but the
+#   boot loader does not get fips=1, so FIPS is off after the reboot.
+sub fips_mode_setup_enable {
+    my $log = '/tmp/fips-mode-setup.log';
+    my $pattern = 'Installation of FIPS modules could not be completed|The pbl command or the fips pattern are missing';
+    retry_on_network('fips-mode-setup --enable', sub {
+            my $ret = script_run("fips-mode-setup --enable &> $log; rc=\$?; cat $log; (exit \$rc)", timeout => 300);
+            my $zypper_error = script_run("grep -qE '$pattern' $log") == 0;
+            die "fips-mode-setup --enable failed with exit code $ret" if $ret && !$zypper_error;
+            return !$zypper_error;
+    });
+    return;
+}
+
 sub install_fips {
     if (is_transactional) {
         if (is_sle_micro('<6.0')) {
@@ -75,16 +125,16 @@ sub install_fips {
         }
         # crypto-policies script reports Cannot handle transactional systems.
     } elsif (((is_sle('>=15-SP4') || is_jeos || is_tumbleweed)) && !get_var("FIPS_ENV_MODE")) {
-        zypper_call("in crypto-policies-scripts");
+        zypper_in("crypto-policies-scripts");
         # Explicitly install openssl-3 on s390x SLE16 https://bugzilla.suse.com/show_bug.cgi?id=1247463
-        zypper_call("in openssl-3") if (is_s390x && is_sle('>=16'));
+        zypper_in("openssl-3") if (is_s390x && is_sle('>=16'));
         install_vendor_affirmation_pkgs if (check_var('FIPS_USE_CERT_MODULE', '1') && is_sle('=15-SP7'));
     } elsif (is_sle('<=15-SP3') || get_var("FIPS_ENV_MODE")) {
         # No crypto-policies in older SLE
-        zypper_call("in -t pattern fips");
+        zypper_in("-t pattern fips");
         # When using FIPS in env mode on >= 15-SP6, we need the command
         # update-crypto-policies, otherwise some tests will fail.
-        zypper_call("in crypto-policies-scripts") if is_sle('>=15-SP6');
+        zypper_in("crypto-policies-scripts") if is_sle('>=15-SP6');
         # Test Certification module on 15-SP7 only
         if (check_var('FIPS_USE_CERT_MODULE', '1') && is_sle('=15-SP7')) {
             install_certification_pkgs;
