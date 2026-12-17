@@ -48,9 +48,6 @@ use testapi;
 
 my @log_files = ();
 
-# Ansible replaces it with the inventory name of each host
-my $ansible_hostname = '{{ inventory_hostname }}';
-
 # Terraform requirement that constrain QESAPDEPLOY_PREFIX value
 #  terraform/azure/infrastructure.tf  "azurerm_storage_account" "mytfstorageacc"
 # stdiag<PREFIX><JOB_ID> can only consist of lowercase letters and numbers,
@@ -60,6 +57,9 @@ use constant QESAPDEPLOY_PREFIX => 'qesapdep';
 use constant QESAPDEPLOY_PY_DEFAULT_VER => '3.11';
 use constant QESAPDEPLOY_DEFAULT_DIR => '/root/qe-sap-deployment';
 use constant QESAP_CACHE_ROOT => '/root/qesap_cache';
+
+# Ansible replaces it with the inventory name of each host
+use constant ANSIBLE_HOSTNAME => '{{ inventory_hostname }}';
 
 our @EXPORT = qw(
   qesap_cache_releases
@@ -1379,6 +1379,8 @@ cache lookup entirely. Forwarded to _qesap_get_paths(). When omitted,
 QESAP_INSTALL_VERSION is read and 'latest' is resolved through GitHub.
 
 =back
+
+Return the Ansible exit code, when it does not die.
 =cut
 
 sub qesap_ansible_cmd {
@@ -1411,6 +1413,7 @@ sub qesap_ansible_cmd {
     my $ret = _qesap_venv_cmd_exec(cmd => $ansible_cmd, timeout => $args{timeout}, venv => $paths{venv_dir});
 
     die "cmd: $ansible_cmd ret: $ret" if ($ret && !$args{failok});
+    return $ret;
 }
 
 =head3 qesap_ansible_script_output_file
@@ -1568,11 +1571,11 @@ sub qesap_ansible_script_output {
 
 =head3 _qesap_ansible_collect_logs
 
-  Run a log collection playbook on one host: the playbook collects the log
-  outputs into a tarball created on the remote system, which is then
-  downloaded with Ansible.
+  Run a log collection playbook on all the hosts of a pattern: the playbook
+  collects the log outputs into a tarball created on each remote system,
+  which is then downloaded with Ansible.
 
-    _qesap_ansible_collect_logs(provider => 'AZURE', host => 'hana[0]',
+    _qesap_ansible_collect_logs(provider => 'AZURE', host => 'hana',
         playbook => 'collect_logs.yaml', bundle => 'qesap_logs',
         logs => [ _qesap_cluster_log_cmds(provider => 'AZURE') ]);
 
@@ -1584,11 +1587,11 @@ sub qesap_ansible_script_output {
   buffer.
 
   1. ansible-playbook runs the playbook
-  2. the playbook collects every command output in a work directory on the
+  2. the playbook collects every command output in a work directory on each
      remote host and creates a tarball there
-  3. _qesap_fetch_and_upload downloads the tarball locally and uploads it
+  3. _qesap_fetch_and_upload downloads the tarballs locally and uploads them
 
-  Collecting the logs on the remote host keeps them out of the Ansible
+  Collecting the logs on the remote hosts keeps them out of the Ansible
   control node memory.
 
   Return the local paths of the downloaded tarballs.
@@ -1619,7 +1622,7 @@ sub _qesap_ansible_collect_logs {
     _qesap_ansible_get_playbook(playbook => $args{playbook});
     my %paths = _qesap_get_paths();
 
-    my $file = "$ansible_hostname-$args{bundle}.tar.gz";
+    my $file = ANSIBLE_HOSTNAME . "-$args{bundle}.tar.gz";
     my %vars = (bundle => "/tmp/$file");
     $vars{logs} = $args{logs} if @{$args{logs}};
     my $variables = encode_json(\%vars);
@@ -1650,7 +1653,7 @@ sub _qesap_ansible_collect_logs {
 =over
 
 =item B<FILE> - remote file name. It has the inventory name of the host in it,
-as C<$ansible_hostname>, so each host has a different file.
+as C<ANSIBLE_HOSTNAME>, so each host has a different file.
 
 =back
 =cut
@@ -1659,7 +1662,8 @@ sub _qesap_fetch_and_upload {
     my (%args) = @_;
     croak 'Missing mandatory file argument' unless $args{file};
     my $out_path = '/tmp/ansible_script_output/';
-    (my $local_files = $out_path . $args{file}) =~ s/\Q$ansible_hostname\E/*/;
+    my $hostname = ANSIBLE_HOSTNAME;
+    (my $local_files = $out_path . $args{file}) =~ s/\Q$hostname\E/*/;
 
     # Remove the files of a previous collection
     script_run("rm -f $local_files");
@@ -1859,7 +1863,7 @@ sub qesap_upload_crm_report {
     foreach (qw(provider host)) { croak "Missing mandatory $_ argument" unless $args{$_}; }
     $args{failok} //= 0;
 
-    my $log_filename = "$ansible_hostname-crm_report";
+    my $log_filename = ANSIBLE_HOSTNAME . '-crm_report';
     my $crm_log = "/var/log/$log_filename";
     my $crm_log_postfix = is_sle('15+') ? 'tar.gz' : 'tar.bz2';
     my $crm_log_file = "$log_filename.$crm_log_postfix";
@@ -1917,7 +1921,7 @@ sub _qesap_upload_supportconfig_logs {
     foreach (qw(provider host)) { croak "Missing mandatory $_ argument" unless $args{$_}; }
     $args{failok} //= 0;
 
-    my $log_filename = "$ansible_hostname-supportconfig_log";
+    my $log_filename = ANSIBLE_HOSTNAME . '-supportconfig_log';
 
     qesap_ansible_cmd(cmd => "sudo supportconfig -R /var/tmp -B $log_filename -x AUDIT",
         provider => $args{provider},
@@ -2028,7 +2032,8 @@ sub _qesap_cluster_log_cmds {
   This is about logs generated remotely on the HANA nodes of the inventory,
   each step runs on all of them in the same Ansible call.
   `crm report` collection is part of this function,
-  it is skipped if the setting HA_CLUSTER is 0 or false.
+  it is skipped if the HANA hosts have no cluster configuration,
+  see C<_qesap_cluster_configured>.
 
   Every host produces two tarballs, both created on the remote host and
   downloaded with Ansible, see C<_qesap_ansible_collect_logs>:
@@ -2043,7 +2048,8 @@ sub qesap_cluster_logs {
 
     # return != 0 means no inventory
     return if (script_run("test -e $inventory", 60));
-    my $ha_enabled = get_var('HA_CLUSTER', '1') !~ /false|0/i;
+    # One check for all the HANA hosts, before the collection
+    my $cluster_configured = _qesap_cluster_configured(provider => $provider, host => 'hana');
     record_info('Unreachable', 'Not all the HANA hosts are reachable, no cluster logs from them', result => 'fail')
       unless _qesap_host_is_reachable(provider => $provider, host => 'hana');
 
@@ -2058,16 +2064,56 @@ sub qesap_cluster_logs {
         playbook => 'collect_hana_logs.yaml', bundle => 'hana_logs', logs => []);
 
     # Upload crm report
-    qesap_upload_crm_report(host => 'hana', provider => $provider, failok => 1) if $ha_enabled;
+    qesap_upload_crm_report(host => 'hana', provider => $provider, failok => 1) if $cluster_configured;
 
     # Collect logs in iscsi service node if there is.
-    qesap_save_y2logs(provider => $provider, host => 'iscsi[0]', failok => 1) if (script_run("grep -q 'iscsi' $inventory") == 0);
+    qesap_save_y2logs(provider => $provider, host => 'iscsi[0]', failok => 1)
+      if (script_run("grep -q 'iscsi' $inventory") == 0);
 
     if ($provider eq 'AZURE') {
         my @diagnostic_logs = qesap_az_diagnostic_log();
         push(@log_files, $_) foreach (@diagnostic_logs);
         qesap_upload_logs();
     }
+}
+
+=head3 _qesap_cluster_configured
+
+    _qesap_cluster_configured(provider => 'AZURE', host => 'hana');
+
+  Check on the hosts if they have a cluster configuration.
+  The check uses the hosts, not the job settings: a deployment can fail
+  before the cluster setup.
+
+  Ansible exit code of the check:
+    0: all the hosts have a cluster configuration.
+    2: one or more reachable hosts have no cluster configuration.
+    4: one or more hosts are unreachable. Ansible gives 4 also if a reachable
+       host has no cluster configuration, so the result is not certain.
+       Return 1: the reachable cluster nodes can have a report,
+       for example after a fence.
+    other values: an Ansible error, for example no host in the pattern.
+
+  Return 1 for exit code 0 or 4, 0 for all other exit codes.
+
+=over
+
+=item B<PROVIDER> - Cloud provider name, used to find the inventory
+
+=item B<HOST> - hosts to check, as an Ansible host pattern
+
+=back
+=cut
+
+sub _qesap_cluster_configured {
+    my (%args) = @_;
+    foreach (qw(provider host)) { croak "Missing mandatory $_ argument" unless $args{$_}; }
+    my $ret = qesap_ansible_cmd(cmd => 'test -e /etc/corosync/corosync.conf',
+        provider => $args{provider},
+        filter => "\"$args{host}\"",
+        host_keys_check => 1,
+        failok => 1);
+    return ($ret == 0 || $ret == 4) ? 1 : 0;
 }
 
 =head3 qesap_save_y2logs

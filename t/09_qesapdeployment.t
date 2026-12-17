@@ -1282,6 +1282,7 @@ subtest '[qesap_cluster_logs] collection goes on when a host is unreachable' => 
     $qesap->redefine(script_run => sub { return 0; });
     $qesap->redefine(record_info => sub { note(join(' ', 'RECORD_INFO -->', @_)); });
     $qesap->redefine(_qesap_venv_cmd_exec => sub { return 1; });
+    $qesap->redefine(_qesap_cluster_configured => sub { return 1; });
     $qesap->redefine(_qesap_ansible_collect_logs => sub { $cluster_collected = 1; return 'BOUBLE'; });
     $qesap->redefine(qesap_upload_crm_report => sub { $crm_report_called = 1; return 0; });
     $qesap->redefine(qesap_save_y2logs => sub { return 0; });
@@ -1294,10 +1295,12 @@ subtest '[qesap_cluster_logs] collection goes on when a host is unreachable' => 
     ok($crm_report_called, 'CRM report was called for the other hosts');
 };
 
-subtest '[qesap_cluster_logs] no crm report without a cluster' => sub {
+subtest '[qesap_cluster_logs] crm report only with a cluster configuration on the hosts' => sub {
     my $qesap = Test::MockModule->new('sles4sap::qesap::qesapdeployment', no_auto => 1);
     my @collect_calls;
-    my $crm_report_called = 0;
+    my @ansible_cmds;
+    my $crm_report_called;
+    my $cluster_check_ret;
 
     $qesap->redefine(qesap_get_inventory => sub { return '/BERMUDAS/TRIANGLE'; });
     $qesap->redefine(script_run => sub { return 0; });
@@ -1305,22 +1308,31 @@ subtest '[qesap_cluster_logs] no crm report without a cluster' => sub {
     $qesap->redefine(_qesap_host_is_reachable => sub { return 1; });
     $qesap->redefine(_qesap_ansible_collect_logs => sub { my (%args) = @_; push @collect_calls, "$args{host} $args{bundle}"; return 'BOUBLE'; });
     $qesap->noop('upload_logs');
+    $qesap->redefine(qesap_ansible_cmd => sub { my (%args) = @_; push @ansible_cmds, {%args}; return $cluster_check_ret; });
     $qesap->redefine(qesap_upload_crm_report => sub { $crm_report_called = 1; return 0; });
     $qesap->redefine(qesap_save_y2logs => sub { return 0; });
 
+    # Ansible exit code of the cluster check:
+    # 0 all hosts have it, 2 a reachable host has not, 4 some hosts unreachable,
+    # 1 Ansible error (for example no host in the pattern)
+    my %expected = (0 => 1, 1 => 0, 2 => 0, 4 => 1);
     set_var('PUBLIC_CLOUD_PROVIDER', 'NEMO');
-    foreach my $value ('0', 'false') {
+    foreach my $ret (sort keys %expected) {
         @collect_calls = ();
-        set_var('HA_CLUSTER', $value);
+        @ansible_cmds = ();
+        $crm_report_called = 0;
+        $cluster_check_ret = $ret;
         qesap_cluster_logs();
         is_deeply(\@collect_calls,
             ['hana qesap_logs', 'hana hana_logs'],
-            "HA_CLUSTER=$value both bundles are collected");
+            "cluster check exit code $ret: both bundles are collected");
+        is($crm_report_called, $expected{$ret},
+            "cluster check exit code $ret: crm report " . ($expected{$ret} ? 'collected' : 'skipped'));
+        like($ansible_cmds[0]{cmd}, qr/corosync\.conf/, "cluster check exit code $ret: the check looks for the cluster configuration");
+        is($ansible_cmds[0]{filter}, '"hana"', "cluster check exit code $ret: the check runs on all the HANA hosts");
+        ok($ansible_cmds[0]{failok}, "cluster check exit code $ret: the check does not die");
     }
-    set_var('HA_CLUSTER', undef);
     set_var('PUBLIC_CLOUD_PROVIDER', undef);
-
-    ok(!$crm_report_called, 'CRM report was not called without a cluster');
 };
 
 subtest '[_qesap_fetch_and_upload]' => sub {
