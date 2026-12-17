@@ -121,6 +121,12 @@ sub run {
         return;
     }
 
+    if (check_var('NIC_LINK_DOWN', 1)) {
+        # switch_network throws if the backend doesn't support bringing the link down
+        switch_network network_enabled => 0;
+        set_var('_NIC_LINK_IS_DOWN', 1);
+    }
+
     read_live_iso();
 
     my $grub_menu = $testapi::distri->get_grub_menu_agama();

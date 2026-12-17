@@ -184,6 +184,7 @@ NAMESERVER | string | | Can be used to specify a name server's IP or FQDN.
 NET | boolean | false | Indicates net installation.
 NETBOOT | boolean | false | Indicates net boot.
 NETDEV | string | | Network device to be used when adding interface on zKVM.
+NIC_LINK_DOWN | boolean | false | Indicates the network link is down. Uses _NIC_LINK_IS_DOWN to manage the state of the network link. If set to true, the network link will be down and if set to false, the network link will be up. Depends on backend support (qemu only currently)
 NFSCLIENT | boolean | false | Indicates/enables nfs client in `console/yast2_nfs_client` for multi-machine test.
 NFSSERVER | boolean | false | Indicates/enables nfs server in `console/yast2_nfs_server`.
 NICEVIDEO |||
