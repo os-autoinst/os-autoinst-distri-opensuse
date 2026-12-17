@@ -14,7 +14,7 @@ use utils;
 use version_utils 'is_sle_micro';
 use publiccloud::ssh_interactive "select_host_console";
 use publiccloud::utils qw(additional_repos classify_repo submissions_table);
-use Utils::Logging "upload_submissions";
+use Utils::Logging "save_submissions";
 
 
 # Get the status of the update repos
@@ -95,7 +95,7 @@ sub run {
     }
 
     my @submission_lines = submissions_table(@submissions);
-    upload_submissions(@submission_lines) if @submission_lines;
+    save_submissions(@submission_lines) if @submission_lines;
 
     # Upload the progress files once, after all repositories have been handled.
     upload_logs('/tmp/repos.list.txt');

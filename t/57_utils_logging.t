@@ -19,6 +19,7 @@ my (@cmds, @uploads, @i);
 }
 my $log = Test::MockModule->new('Utils::Logging');
 $log->redefine(script_run => sub { push @cmds, shift; 0 });
+$log->redefine(assert_script_run => sub { push @cmds, shift; 0 });
 $log->redefine(upload_logs => sub { my ($f, %a) = @_; push @uploads, $a{log_name}; $tmp->child('ulogs', $a{log_name})->spew('x'); });
 
 subtest 'local' => sub {
@@ -38,16 +39,14 @@ subtest 'instance' => sub {
 };
 
 subtest 'submissions' => sub {
-    unlink 'tested_submissions.txt';
-    @uploads = ();
-    Utils::Logging::upload_submissions('S:M:1:2  pkg-a', 'S:M:3:?  (packages unknown)  EMBARGOED');
-    is_deeply \@uploads, ['tested_submissions.txt'], 'uploaded as a result file';
-    is(Mojo::File->new('/tmp/tested_submissions.txt')->slurp, "S:M:1:2  pkg-a\nS:M:3:?  (packages unknown)  EMBARGOED\n", 'lines written verbatim');
-    ok !-e 'ulogs/tested_submissions.txt', 'removed from ulogs';
+    $tmp->child('tested_submissions.txt')->remove;
+    Utils::Logging::save_submissions('S:M:1:2  pkg-a', 'S:M:3:?  (packages unknown)  EMBARGOED');
+    is($tmp->child('tested_submissions.txt')->slurp,
+        "S:M:1:2  pkg-a\nS:M:3:?  (packages unknown)  EMBARGOED\n", 'lines stored as a result file');
 
-    @uploads = ();
-    Utils::Logging::upload_submissions();
-    is_deeply \@uploads, [], 'nothing uploaded without lines';
+    $tmp->child('tested_submissions.txt')->remove;
+    Utils::Logging::save_submissions();
+    ok !-e 'tested_submissions.txt', 'no result file without lines';
 };
 
 subtest 'save and read ulog' => sub {
