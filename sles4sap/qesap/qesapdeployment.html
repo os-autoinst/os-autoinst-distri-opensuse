@@ -56,6 +56,7 @@
           <li><a href="#qesap_ansible_script_output_file">qesap_ansible_script_output_file</a></li>
           <li><a href="#qesap_ansible_script_output">qesap_ansible_script_output</a></li>
           <li><a href="#qesap_ansible_collect_logs">_qesap_ansible_collect_logs</a></li>
+          <li><a href="#qesap_fetch_and_upload">_qesap_fetch_and_upload</a></li>
           <li><a href="#qesap_ansible_fetch_file">qesap_ansible_fetch_file</a></li>
           <li><a href="#qesap_ansible_reg_module">qesap_ansible_reg_module</a></li>
           <li><a href="#qesap_remote_hana_public_ips">qesap_remote_hana_public_ips</a></li>
@@ -834,12 +835,12 @@ buffer.
 1. ansible-playbook runs the playbook
 2. the playbook collects every command output in a work directory on the
    remote host and creates a tarball there
-3. qesap_ansible_fetch_file downloads the tarball locally
+3. _qesap_fetch_and_upload downloads the tarball locally and uploads it
 
 Collecting the logs on the remote host keeps them out of the Ansible
 control node memory.
 
-Return the local path of the downloaded tarball.</code></pre>
+Return the local paths of the downloaded tarballs.</code></pre>
 
 <dl>
 
@@ -847,7 +848,7 @@ Return the local path of the downloaded tarball.</code></pre>
 <dd>
 
 </dd>
-<dt id="HOST---filter-hosts-in-the-inventory2"><b>HOST</b> - filter hosts in the inventory</dt>
+<dt id="HOST---filter-hosts-in-the-inventory-it-can-match-more-than-one-host"><b>HOST</b> - filter hosts in the inventory, it can match more than one host</dt>
 <dd>
 
 </dd>
@@ -855,11 +856,27 @@ Return the local path of the downloaded tarball.</code></pre>
 <dd>
 
 </dd>
-<dt id="BUNDLE---tarball-base-name-without-.tar.gz"><b>BUNDLE</b> - tarball base name without .tar.gz</dt>
+<dt id="BUNDLE---tarball-base-name-without-.tar.gz.-The-tarball-name-also-has-the-inventory-name-of-the-host"><b>BUNDLE</b> - tarball base name without .tar.gz. The tarball name also has the inventory name of the host.</dt>
 <dd>
 
 </dd>
 <dt id="LOGS---arrayref-of-cmd-file-pairs-for-the-logs-extra-variable-for-example-the-return-of-_qesap_cluster_log_cmds.-Pass-an-empty-arrayref-for-playbooks-with-hardcoded-commands"><b>LOGS</b> - arrayref of {cmd, file} pairs for the <code>logs</code> extra variable, for example the return of <code>_qesap_cluster_log_cmds</code>. Pass an empty arrayref for playbooks with hardcoded commands.</dt>
+<dd>
+
+</dd>
+</dl>
+
+<h3 id="qesap_fetch_and_upload">_qesap_fetch_and_upload</h3>
+
+<pre><code>Download a file from each host that matches the host pattern,
+then upload the downloaded files to openQA.
+It takes the same arguments as qesap_ansible_fetch_file.
+
+Return the local paths of the downloaded files.</code></pre>
+
+<dl>
+
+<dt id="FILE---remote-file-name.-It-has-the-inventory-name-of-the-host-in-it-as-ansible_hostname-so-each-host-has-a-different-file"><b>FILE</b> - remote file name. It has the inventory name of the host in it, as <code>$ansible_hostname</code>, so each host has a different file.</dt>
 <dd>
 
 </dd>
@@ -886,7 +903,7 @@ Return the local path of the downloaded file.</code></pre>
 <dd>
 
 </dd>
-<dt id="HOST---filter-hosts-in-the-inventory3"><b>HOST</b> - filter hosts in the inventory</dt>
+<dt id="HOST---filter-hosts-in-the-inventory2"><b>HOST</b> - filter hosts in the inventory</dt>
 <dd>
 
 </dd>
@@ -978,7 +995,7 @@ effort and never fails the test.</code></pre>
 
 <dl>
 
-<dt id="HOST---host-to-get-the-report-from"><b>HOST</b> - host to get the report from</dt>
+<dt id="HOST---hosts-to-get-the-report-from-as-an-Ansible-host-pattern"><b>HOST</b> - hosts to get the report from, as an Ansible host pattern</dt>
 <dd>
 
 </dd>
@@ -998,7 +1015,7 @@ effort and never fails the test.</code></pre>
 
 <dl>
 
-<dt id="HOST---host-to-get-the-report-from1"><b>HOST</b> - host to get the report from</dt>
+<dt id="HOST---hosts-to-get-the-report-from-as-an-Ansible-host-pattern1"><b>HOST</b> - hosts to get the report from, as an Ansible host pattern</dt>
 <dd>
 
 </dd>
@@ -1037,7 +1054,8 @@ passed as the C&lt;logs&gt; argument of C&lt;_qesap_ansible_collect_logs&gt;.</c
 <h3 id="qesap_cluster_logs">qesap_cluster_logs</h3>
 
 <pre><code>Collect logs from a deployed cluster.
-This is about logs generated remotely on the two HANA nodes,
+This is about logs generated remotely on the HANA nodes of the inventory,
+each step runs on all of them in the same Ansible call.
 `crm report` collection is part of this function,
 it is skipped if the setting HA_CLUSTER is 0 or false.
 
@@ -1066,9 +1084,9 @@ downloaded with Ansible, see C&lt;_qesap_ansible_collect_logs&gt;:
 
 <pre><code>_qesap_host_is_reachable(provider =&gt; &#39;aws&#39;, host =&gt; &#39;hana[0]&#39;);</code></pre>
 
-<p>Quick reachability probe for a single inventory host via Ansible ping.</p>
+<p>Quick reachability probe for the inventory hosts of a pattern via Ansible ping.</p>
 
-<p>Dies if mandatory arguments are missing. Returns 1 if host answers Ansible ping within timeout, 0 otherwise.</p>
+<p>Dies if mandatory arguments are missing. Returns 1 if all the hosts answer Ansible ping within timeout, 0 otherwise.</p>
 
 <dl>
 
