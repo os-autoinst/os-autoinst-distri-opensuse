@@ -65,6 +65,7 @@
           <li><a href="#qesap_upload_supportconfig_logs">_qesap_upload_supportconfig_logs</a></li>
           <li><a href="#qesap_cluster_log_cmds">_qesap_cluster_log_cmds</a></li>
           <li><a href="#qesap_cluster_logs">qesap_cluster_logs</a></li>
+          <li><a href="#qesap_cluster_configured">_qesap_cluster_configured</a></li>
           <li><a href="#qesap_save_y2logs">qesap_save_y2logs</a></li>
           <li><a href="#qesap_host_is_reachable">_qesap_host_is_reachable</a></li>
           <li><a href="#qesap_supportconfig_logs">qesap_supportconfig_logs</a></li>
@@ -702,6 +703,8 @@ the hosts from the inventory.yaml</code></pre>
 </dd>
 </dl>
 
+<p>Return the Ansible exit code, when it does not die.</p>
+
 <h3 id="qesap_ansible_script_output_file">qesap_ansible_script_output_file</h3>
 
 <pre><code>Use Ansible to run a command remotely and get the stdout.
@@ -825,11 +828,11 @@ remotely executed command.</code></pre>
 
 <h3 id="qesap_ansible_collect_logs">_qesap_ansible_collect_logs</h3>
 
-<pre><code>Run a log collection playbook on one host: the playbook collects the log
-outputs into a tarball created on the remote system, which is then
-downloaded with Ansible.
+<pre><code>Run a log collection playbook on all the hosts of a pattern: the playbook
+collects the log outputs into a tarball created on each remote system,
+which is then downloaded with Ansible.
 
-  _qesap_ansible_collect_logs(provider =&gt; &#39;AZURE&#39;, host =&gt; &#39;hana[0]&#39;,
+  _qesap_ansible_collect_logs(provider =&gt; &#39;AZURE&#39;, host =&gt; &#39;hana&#39;,
       playbook =&gt; &#39;collect_logs.yaml&#39;, bundle =&gt; &#39;qesap_logs&#39;,
       logs =&gt; [ _qesap_cluster_log_cmds(provider =&gt; &#39;AZURE&#39;) ]);
 
@@ -841,11 +844,11 @@ The ansible-playbook invocation is typed on the SUT serial console, so the
 buffer.
 
 1. ansible-playbook runs the playbook
-2. the playbook collects every command output in a work directory on the
+2. the playbook collects every command output in a work directory on each
    remote host and creates a tarball there
-3. _qesap_fetch_and_upload downloads the tarball locally and uploads it
+3. _qesap_fetch_and_upload downloads the tarballs locally and uploads them
 
-Collecting the logs on the remote host keeps them out of the Ansible
+Collecting the logs on the remote hosts keeps them out of the Ansible
 control node memory.
 
 Return the local paths of the downloaded tarballs.</code></pre>
@@ -884,7 +887,7 @@ Return the local paths of the downloaded files.</code></pre>
 
 <dl>
 
-<dt id="FILE---remote-file-name.-It-has-the-inventory-name-of-the-host-in-it-as-ansible_hostname-so-each-host-has-a-different-file"><b>FILE</b> - remote file name. It has the inventory name of the host in it, as <code>$ansible_hostname</code>, so each host has a different file.</dt>
+<dt id="FILE---remote-file-name.-It-has-the-inventory-name-of-the-host-in-it-as-ANSIBLE_HOSTNAME-so-each-host-has-a-different-file"><b>FILE</b> - remote file name. It has the inventory name of the host in it, as <code>ANSIBLE_HOSTNAME</code>, so each host has a different file.</dt>
 <dd>
 
 </dd>
@@ -1065,12 +1068,44 @@ passed as the C&lt;logs&gt; argument of C&lt;_qesap_ansible_collect_logs&gt;.</c
 This is about logs generated remotely on the HANA nodes of the inventory,
 each step runs on all of them in the same Ansible call.
 `crm report` collection is part of this function,
-it is skipped if the setting HA_CLUSTER is 0 or false.
+it is skipped if the HANA hosts have no cluster configuration,
+see C&lt;_qesap_cluster_configured&gt;.
 
 Every host produces two tarballs, both created on the remote host and
 downloaded with Ansible, see C&lt;_qesap_ansible_collect_logs&gt;:
 &lt;host&gt;-qesap_logs.tar.gz with the install-time/cluster logs and
 &lt;host&gt;-hana_logs.tar.gz with the HANA runtime diagnostics.</code></pre>
+
+<h3 id="qesap_cluster_configured">_qesap_cluster_configured</h3>
+
+<pre><code>  _qesap_cluster_configured(provider =&gt; &#39;AZURE&#39;, host =&gt; &#39;hana&#39;);
+
+Check on the hosts if they have a cluster configuration.
+The check uses the hosts, not the job settings: a deployment can fail
+before the cluster setup.
+
+Ansible exit code of the check:
+  0: all the hosts have a cluster configuration.
+  2: one or more reachable hosts have no cluster configuration.
+  4: one or more hosts are unreachable. Ansible gives 4 also if a reachable
+     host has no cluster configuration, so the result is not certain.
+     Return 1: the reachable cluster nodes can have a report,
+     for example after a fence.
+  other values: an Ansible error, for example no host in the pattern.
+
+Return 1 for exit code 0 or 4, 0 for all other exit codes.</code></pre>
+
+<dl>
+
+<dt id="PROVIDER---Cloud-provider-name-used-to-find-the-inventory8"><b>PROVIDER</b> - Cloud provider name, used to find the inventory</dt>
+<dd>
+
+</dd>
+<dt id="HOST---hosts-to-check-as-an-Ansible-host-pattern"><b>HOST</b> - hosts to check, as an Ansible host pattern</dt>
+<dd>
+
+</dd>
+</dl>
 
 <h3 id="qesap_save_y2logs">qesap_save_y2logs</h3>
 
