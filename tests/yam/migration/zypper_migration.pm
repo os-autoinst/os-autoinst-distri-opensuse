@@ -19,10 +19,12 @@ sub run {
     my $arch = get_required_var("ARCH");
     my $target_version = get_required_var("VERSION");
     my $zypper_done = "ZYPPER-DONE";
+    my $done_re = qr/^$zypper_done/m;
     my $zypper_prompts = {
         migration_target => qr/(\d+)\s+\|\s?SUSE Linux Enterprise Server.*?$target_version\s+$arch/m,
         select_id => qr/\[num\/q\]:/m,
         continue => qr/^Continue\? \[y/m,
+        notification => qr/^View the notifications now\? \[y\/n\] \(n\):/m,
     };
 
     select_console 'root-console';
@@ -51,7 +53,13 @@ sub run {
     wait_serial($zypper_prompts->{continue}, 120) || die "Continue prompt was not found";
     enter_cmd "y";
 
-    wait_serial(qr/^$zypper_done/m, 900) || die "zypper migration completion was not found";
+    my $res = wait_serial([$zypper_prompts->{notification}, $done_re], 900)
+      || die "Timed out waiting for zypper migration prompt or completion";
+
+    if ($res =~ $zypper_prompts->{notification}) {
+        enter_cmd "";
+        wait_serial($done_re, 60) || die "zypper migration completion was not found";
+    }
 
     select_console('root-console', await_console => 0);
     power_action('reboot', textmode => 1);
