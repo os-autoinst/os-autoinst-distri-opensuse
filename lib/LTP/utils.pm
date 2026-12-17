@@ -25,6 +25,7 @@ use kdump_utils 'configure_service';
 use package_utils;
 use lockapi 'barrier_wait';
 use mmapi qw(get_children wait_for_children);
+use transactional;
 use Kernel::multimachine_topology qw(get_local_node get_node_by_role get_topology_network require_field);
 use Kernel::net_tests qw(set_link_up has_ipv4_addr wait_for_ipv4_addr add_ipv4_addr add_ipv6_addr get_net_prefix_len);
 
@@ -113,17 +114,16 @@ sub log_versions {
     my $ver_linux_log = '/tmp/ver_linux_before.txt';
     my $rpm_qa_log = '/tmp/rpm-qa.txt';
     my $kernel_config = script_output('for f in "/boot/config-$(uname -r)" "/usr/lib/modules/$(uname -r)/config" /proc/config.gz; do if [ -f "$f" ]; then echo "$f"; break; fi; done');
-    my $run_cmd = is_transactional ? 'transactional-update -c run ' : '';
 
-    script_run("$run_cmd rpm -qi $kernel_pkg > $kernel_pkg_log 2>&1", timeout => 120);
+    script_run("rpm -qi $kernel_pkg > $kernel_pkg_log 2>&1", timeout => 120);
     upload_logs($kernel_pkg_log, failok => 1);
 
     # Full package manifest (sorted for stable diffing across runs)
-    script_run("$run_cmd rpm -qa | sort > $rpm_qa_log 2>&1", timeout => 120);
+    script_run("rpm -qa | sort > $rpm_qa_log 2>&1", timeout => 120);
     upload_logs($rpm_qa_log, failok => 1);
 
     if (get_var('LTP_COMMAND_FILE') || get_var('LIBC_LIVEPATCH')) {
-        script_run("$run_cmd " . get_ltproot . "/ver_linux > $ver_linux_log 2>&1");
+        script_run(get_ltproot . "/ver_linux > $ver_linux_log 2>&1");
         upload_logs($ver_linux_log, failok => 1);
     }
 
@@ -149,7 +149,7 @@ sub log_versions {
 
     record_info('KERNEL VERSION', script_output('uname -a'));
     record_info('KERNEL DEFAULT PKG', script_output("cat $kernel_pkg_log", proceed_on_failure => 1));
-    record_info('KERNEL EXTRA PKG', script_output("$run_cmd rpm -qi kernel-default-extra", proceed_on_failure => 1));
+    record_info('KERNEL EXTRA PKG', script_output("rpm -qi kernel-default-extra", proceed_on_failure => 1));
     record_info('KERNEL pkg', script_output("grep kernel $rpm_qa_log", proceed_on_failure => 1));
 
     if (get_var('LTP_COMMAND_FILE') || get_var('LIBC_LIVEPATCH')) {
@@ -653,22 +653,20 @@ sub get_default_pkg {
 sub install_from_repo {
     my @pkgs = split(/\s* \s*/, get_var('LTP_PKG', get_default_pkg));
 
-    if (is_transactional) {
-        assert_script_run("transactional-update -n -c pkg install --recommends " . join(' ', @pkgs), 180);
-    } else {
-        zypper_call("in --recommends " . join(' ', @pkgs));
-    }
+    install_package("--recommends " . join(' ', @pkgs), trup_continue => 1);
+    enter_trup_shell(global_options => '-c -d --quiet --no-selfupdate') if is_transactional;
 
-    my $run_cmd = is_transactional ? 'transactional-update -c -d --quiet run' : '';
     for my $pkg (@pkgs) {
         my $want_32bit = want_ltp_32bit($pkg);
 
-        record_info("LTP pkg: $pkg", script_output("$run_cmd rpm -qi $pkg | tee "
+        record_info("LTP pkg: $pkg", script_output("rpm -qi $pkg | tee "
                   . get_ltp_version_file($want_32bit)));
         assert_script_run "find " . get_ltproot($want_32bit) .
           q(/testcases/bin/openposix/conformance/interfaces/ -name '*.run-test' > )
           . get_ltp_openposix_test_list_file($want_32bit);
     }
+
+    exit_trup_shell if is_transactional;
 }
 
 sub prepare_whitelist_environment {

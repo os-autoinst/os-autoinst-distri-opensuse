@@ -339,7 +339,9 @@ sub run {
         }
     }
 
+    enter_trup_shell(global_options => '-c -d --quiet --no-selfupdate') if is_transactional;
     log_versions 1;
+    exit_trup_shell if is_transactional;
 
     install_package('efivar', trup_continue => 1) if is_sle('12+') || is_opensuse;
 
