@@ -21,7 +21,7 @@ use version_utils qw(is_sle is_microos is_public_cloud is_transactional is_sle_m
 use registration qw(add_suseconnect_product get_addon_fullname);
 use transactional qw(trup_call check_reboot_changes);
 
-our @EXPORT = qw(check_k3s install_k3s uninstall_k3s install_kubectl install_helm apply_manifest wait_for_k8s_job_complete wait_for_pod_ready find_pods validate_pod_log get_pod_logs gather_k8s_logs dump_k3s_debug_info);
+our @EXPORT = qw(check_k3s install_k3s uninstall_k3s install_kubectl install_helm apply_manifest wait_for_k8s_job_complete wait_for_pod_ready find_pods validate_pod_log get_pod_logs gather_k8s_logs dump_k3s_debug_info wait_for_cluster_ready);
 
 sub check_k3s {
     record_info('k3s', "k3s version " . script_output("k3s --version") . " installed");
@@ -348,6 +348,18 @@ sub dump_k3s_debug_info {
     script_run('journalctl -u k3s --no-pager');
     record_info("kubectl get all", script_output("kubectl get all --all-namespaces", proceed_on_failure => 1));
     record_info("kubectl describe all", script_output("kubectl describe all --all-namespaces", proceed_on_failure => 1));
+}
+
+=head2 wait_for_cluster_ready
+
+    wait_for_cluster_ready()
+
+    Query readyz endpoint to determine if the API server is ready to accept traffic.
+
+=cut
+
+sub wait_for_cluster_ready {
+    validate_script_output_retry(q[kubectl get --raw='/readyz'], qr/ok/i, retry => 5, delay => 30, timeout => 120, fail_message => "The k3s is in Not Ready state");
 }
 
 1;
