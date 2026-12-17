@@ -15,7 +15,7 @@ use utils;
 use version_utils;
 use publiccloud::utils;
 use Utils::Architectures qw(is_ppc64le);
-use containers::k8s qw(install_k3s uninstall_k3s apply_manifest wait_for_k8s_job_complete find_pods validate_pod_log dump_k3s_debug_info);
+use containers::k8s qw(install_k3s uninstall_k3s apply_manifest wait_for_k8s_job_complete find_pods validate_pod_log dump_k3s_debug_info wait_for_cluster_ready);
 use bootloader_setup qw(add_grub_cmdline_settings);
 use power_action_utils qw(power_action);
 
@@ -52,7 +52,7 @@ sub run {
 
     assert_script_run("curl -O " . data_url("containers/k8s_job_manifest.yaml"));
     file_content_replace("k8s_job_manifest.yaml", JOB_NAME => $job_name, IMAGE => $image, CMD => $cmd);
-    validate_script_output_retry(q[kubectl get --raw='/readyz'], qr/ok/i, retry => 5, delay => 30, timeout => 120, fail_message => "The k3s is in Not Ready state");
+    wait_for_cluster_ready();
     assert_script_run("kubectl apply -f k8s_job_manifest.yaml", timeout => 600);
     wait_for_k8s_job_complete($job_name);
     my $pod = find_pods("job-name=$job_name");
