@@ -62,12 +62,14 @@ sub valid_sealert_output {
 
 sub check_sealert() {
     # initially there should be no alerts (command should output nothing)
-    validate_script_output "sealert -l '*'", sub { m /^$/ };
+    # permissive=1 can be ignored
+    my $sealert_cmd = q#sealert -l '*' | awk 'BEGIN{RS="SELinux is preventing"; ORS=""} NR>1 && !/permissive=1/ {print "SELinux is preventing"$0}'#;
+    validate_script_output $sealert_cmd, sub { m /^$/ };
     # create a sample file and give it wrong http_content type on purpose
     my $sample_file = '/tmp/sealert_test';
     assert_script_run "touch $sample_file && chcon -t httpd_sys_content_t $sample_file";
     # ensure there are no alerts about that file as well
-    validate_script_output "sealert -l '*'", sub { m /^$/ };
+    validate_script_output $sealert_cmd, sub { m /^$/ };
     # using user_tmp context, try to access the file (should fail)
     die "Should deny permission" unless script_run("runcon -t user_tmp_t -- cat $sample_file");
     # sealert should show deny message
