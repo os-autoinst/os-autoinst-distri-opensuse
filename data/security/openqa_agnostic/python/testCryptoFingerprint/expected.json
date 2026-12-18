@@ -13,7 +13,10 @@
   "behind the old one. A pair that negotiates the expected group is listed in known_gaps_fixed.txt.",
   "known_probe_failures: pair -> [{match, reason, arch}]; a failed probe whose client or server output matches",
   "is xfail, in every FIPS mode. arch (platform.machine()) and version (VERSION_IDs) limit the entry to those machines and versions. A probe that works",
-  "where an entry applies is listed in known_gaps_fixed.txt."
+  "where an entry applies is listed in known_gaps_fixed.txt.",
+  "known_kernel_losses: [{algorithms, reason, arch, version}]; in FIPS kernel mode, a /proc/crypto algorithm that",
+  "is gone, is not reported disabled due to FIPS and is listed (__name counts as name) is xfail. A known loss that",
+  "does not happen is not listed in known_gaps_fixed.txt, because a loss can happen in some boots only."
  ],
  "modes": {
   "off": {
@@ -108,5 +111,13 @@
     "version": ["16"]
    }
   ]
- }
+ },
+ "known_kernel_losses": [
+  {
+   "algorithms": ["gcm(aes)", "rfc4106(gcm(aes))"],
+   "reason": "bsc#1296364: aes_gcm_p10_crypto has no CPU feature alias, so on POWER10 it is missing after about a third of the FIPS boots",
+   "arch": ["ppc64le"],
+   "version": ["16"]
+  }
+ ]
 }

@@ -681,12 +681,26 @@ def test_applicable_failures_by_machine_and_version():
     assert expectations.applicable_failures([curl], "x86_64", "16.1") == []
 
 
+def test_explain_losses():
+    gcm = {"algorithms": ["gcm(aes)", "rfc4106(gcm(aes))"], "reason": "bsc#1"}
+    ccm = {"algorithms": ["ccm(aes)"], "reason": "bsc#2"}
+    # An internal __name counts as name, and each reason is given once
+    lost = ["__gcm(aes)", "__rfc4106(gcm(aes))", "gcm(aes)", "rfc4106(gcm(aes))"]
+    assert expectations.explain_losses(lost, [gcm, ccm]) == ([], ["bsc#1"])
+    assert expectations.explain_losses(["ccm(aes)", "gcm(aes)"], [gcm, ccm]) == ([], ["bsc#2", "bsc#1"])
+    # A name that no entry lists stays unexplained, also next to a known one
+    assert expectations.explain_losses(["gcm(aes)", "xts(aes)"], [gcm]) == (["xts(aes)"], ["bsc#1"])
+    assert expectations.explain_losses(["gcm(aes)"], []) == (["gcm(aes)"], [])
+    assert expectations.explain_losses([], [gcm]) == ([], [])
+
+
 def expected_doc():
     return {"modes": {"kernel": {
         "expect_pqc": ["tls: curl (https) -> openssl s_server", "ssh: openssh ssh -> sshd"],
         "known_gaps": {"ssh: openssh ssh -> sshd": {"*": {"negotiated": ["ecdh-sha2-nistp256"], "reason": "bsc#1"}}}}},
         "known_probe_failures": {"ssh: curl sftp (libssh) -> sshd": [
-            {"match": "port", "reason": "bsc#2", "arch": ["s390x"]}]}}
+            {"match": "port", "reason": "bsc#2", "arch": ["s390x"]}]},
+        "known_kernel_losses": [{"algorithms": ["gcm(aes)"], "reason": "bsc#3", "arch": ["ppc64le"], "version": ["16"]}]}
 
 
 def test_expected_json_of_the_repository_is_consistent():
@@ -737,12 +751,23 @@ def gap(doc):
     (lambda d: d["known_probe_failures"]["ssh: curl sftp (libssh) -> sshd"][0].update(version=["16.x"]), "version is a list of"),
     (lambda d: d["known_probe_failures"]["ssh: curl sftp (libssh) -> sshd"][0].pop("reason"), "needs the keys match and reason"),
     (lambda d: d["known_probe_failures"]["ssh: curl sftp (libssh) -> sshd"][0].update(reason="big endian"), "the reason needs a reference"),
+    (lambda d: d.update(known_kernel_losses={}), "known_kernel_losses: needs a list"),
+    (lambda d: d["known_kernel_losses"][0].pop("algorithms"), "needs the keys algorithms and reason"),
+    (lambda d: d["known_kernel_losses"][0].update(match="gcm"), "needs the keys algorithms and reason"),
+    (lambda d: d["known_kernel_losses"][0].update(algorithms=[]), "algorithms is a list of"),
+    (lambda d: d["known_kernel_losses"][0].update(algorithms="gcm(aes)"), "algorithms is a list of"),
+    (lambda d: d["known_kernel_losses"][0].update(algorithms=["__gcm(aes)"]), "without the __ prefix"),
+    (lambda d: d["known_kernel_losses"][0].update(reason="POWER10"), "the reason needs a reference"),
+    (lambda d: d["known_kernel_losses"][0].update(arch=["ppc64"]), "arch is a list of"),
+    (lambda d: d["known_kernel_losses"][0].update(version=["16.x"]), "version is a list of"),
     (lambda d: d["modes"].update({"env": {"expect_pqc": []}}), "needs expect_pqc"),
     (lambda d: d.update(modes={}), "no FIPS mode"),
 ], ids=["twice", "unknown-expectation", "unknown-gap-pair", "gap-without-expectation", "bad-version", "extra-key",
         "no-negotiated", "empty-negotiated", "text-negotiated", "pqc-gap", "blank-reason", "reason-without-bug",
         "reason-with-half-a-bug", "unknown-failure-pair", "bad-regex", "bad-arch", "empty-arch", "empty-version", "any-version", "text-version", "bad-version-id",
-        "no-failure-reason", "failure-reason-without-bug", "mode-without-gaps", "no-modes"])
+        "no-failure-reason", "failure-reason-without-bug", "losses-not-a-list", "loss-without-algorithms",
+        "loss-extra-key", "loss-empty-algorithms", "loss-text-algorithms", "loss-internal-name",
+        "loss-reason-without-bug", "loss-bad-arch", "loss-bad-version", "mode-without-gaps", "no-modes"])
 def test_expected_problems(change, message):
     problems = mutate(change)
     assert problems and any(message in p for p in problems), problems
