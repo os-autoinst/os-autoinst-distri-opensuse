@@ -33,9 +33,11 @@ sub prepare_in_trup_shell {
     my $self = shift;
 
     transactional::enter_trup_shell(global_options => '--drop-if-no-change');
+    my $esp_path = $self->prepare_esp_partition;
     $self->prepare_extensions;
     $self->prepare_packages;
     $self->prepare_bootloader;
+    $self->restore_esp_partition(esp_path => $esp_path);
     transactional::exit_trup_shell_and_reboot();
 }
 
@@ -47,6 +49,25 @@ sub prepare_on_active_system {
     check_kvm_modules if (is_kvm_host and is_sle('>=16.1') and is_disk_image);
     $self->prepare_services;
     $self->prepare_networks;
+}
+
+sub prepare_esp_partition {
+    my $self = shift;
+
+    return if (!is_systemd_boot);
+    my $esp_path = '';
+    # Find out esp partition to be mounted in transactional-update shell in chroot
+    # environment which does not mount esp partition automatically.
+    foreach my $esp_device (split(/\n/, script_output("blkid -c /dev/null -t TYPE=vfat -o device"))) {
+        if (script_output("blkid -p -o export $esp_device | grep -Eic '^(PART_ENTRY_TYPE=c12a7328|TYPE=vfat\$)'", type_command => 1, proceed_on_failure => 1) == 2) {
+            $esp_path = script_output("findmnt --fstab --noheadings --output TARGET --source $esp_device");
+            if ($esp_path and script_run("ls -lah $esp_path") == 0) {
+                assert_script_run("mount $esp_path");
+                last;
+            }
+        }
+    }
+    return $esp_path;
 }
 
 sub prepare_extensions {
@@ -76,12 +97,26 @@ sub prepare_bootloader {
 
     my $serialconsole = get_serial_console();
     if (is_uefi_boot) {
-        ipmi_backend_utils::set_grub_terminal_and_timeout(grub_to_change => 3, terminals => "gfxterm console", timeout => 30);
+        # System using systemd-boot bootlader does not have default grub and even
+        # a corresponding one, so 'grub_to_change => 2' means it will not go into
+        # anything with default grub operation associated.
+        my $grub_to_change = (is_systemd_boot ? 2 : 3);
+        ipmi_backend_utils::set_grub_terminal_and_timeout(grub_to_change => $grub_to_change, terminals => "gfxterm console", timeout => 30);
     }
     else {
         ipmi_backend_utils::set_grub_terminal_and_timeout(terminals => "console serial", timeout => 30);
     }
     ipmi_backend_utils::add_kernel_options(kernel_opts => "console=tty console=$serialconsole,115200");
+}
+
+sub restore_esp_partition {
+    my ($self, %args) = @_;
+    $args{esp_path} //= '';
+
+    return if (!$args{esp_path} or !is_systemd_boot);
+    # Umount esp partition befor leaving transactional-update shell to ensure
+    # everything is restored and in a clean and intact state.
+    assert_script_run("umount $args{esp_path} || umount -f -l $args{esp_path}") if (script_run("mountpoint -q $args{esp_path}") == 0);
 }
 
 sub prepare_services {

@@ -519,6 +519,7 @@ sub set_grub_terminal_and_timeout {
     if (($args{grub_to_change} == 1) or ($args{grub_to_change} == 2)) {
         my $grub_cfg_file = "$args{root_dir}" . ($systemd_boot ?
               find_esp_mount_point(dst_machine => $args{dst_machine}) . '/loader/loader.conf' : 'boot/grub2/grub.cfg');
+        print("GRUB FILE: $grub_cfg_file\n");
         $cmd = ($systemd_boot ? "sed -i -r '/^[ \t#]*(console-mode|timeout)/d' $grub_cfg_file; "
               . "echo 'console-mode keep' >> $grub_cfg_file; echo 'timeout $args{timeout}' >> $grub_cfg_file"
             : "sed -i -r '/^terminal.*\$/ {:mylabel; n; /^terminal.*\$/d;b mylabel;};' $grub_cfg_file; "
