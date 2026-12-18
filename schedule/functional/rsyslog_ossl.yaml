@@ -1,5 +1,5 @@
 ---
-name: kea
+name: rsyslog_ossl
 description: >
     Maintainer: qe-core
     Install and test rsyslog-module-ossl

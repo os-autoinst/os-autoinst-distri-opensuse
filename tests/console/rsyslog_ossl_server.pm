@@ -49,7 +49,7 @@ sub run {
     barrier_create('rsyslog_setup', 2);
     barrier_create('rsyslog_finished', 2);
     install_package('rsyslog-module-ossl openssl', trup_reboot => 1);
-    # The package is only shipped on Tumbleweed, so the install is allowed
+    # The package is not shipped on every product, so the install is allowed
     # to fail on other products - $dtls below decides whether the DTLS phase runs.
     eval { install_package("rsyslog-module-dtls", trup_reboot => 1) };
     if ($@) {
@@ -74,6 +74,14 @@ sub run {
     assert_script_run 'openssl x509 -req -in client.csr -CA ca.pem -CAkey ca-key.pem -CAcreateserial -out client-cert.pem -days 365 -extfile client-ext.cnf';
     assert_script_run 'openssl verify -CAfile ca.pem server-cert.pem client-cert.pem';
 
+    # Negative case: certificate signed by the trusted CA, but for a peer name
+    # that is not in PermittedPeer - it must be rejected by x509/name checking
+    assert_script_run "echo 'subjectAltName=DNS:intruder' > intruder-ext.cnf";
+    assert_script_run 'openssl req -new -nodes -keyout intruder-key.pem -out intruder.csr -subj "/CN=intruder"';
+    assert_script_run 'openssl x509 -req -in intruder.csr -CA ca.pem -CAkey ca-key.pem -CAcreateserial -out intruder-cert.pem -days 365 -extfile intruder-ext.cnf';
+    # Proves the chain is valid, so a rejection can only come from the name check
+    assert_script_run 'openssl verify -CAfile ca.pem intruder-cert.pem';
+
     assert_script_run 'chmod 700 /etc/rsyslog-certs';
     assert_script_run 'chmod 600 /etc/rsyslog-certs/*.pem';
     assert_script_run 'rsyslogd -N1';
@@ -89,10 +97,29 @@ sub run {
     assert_script_run 'ss -tlnp | grep 6514';
     mutex_create 'server_is_ready';
     barrier_wait 'rsyslog_setup';
-    assert_script_run 'grep -R "TLS_TEST_SUCCESS" /var/log/remote/';
+    # Positive case: logs forwarded by the rsyslog client over mutual TLS
+    script_retry 'grep -R "TLS_TEST_OK" /var/log/remote/', delay => 10, retry => 6;
+    record_info('TLS log', script_output("grep -E 'client tls_test: TLS_TEST_OK' /var/log/remote/client/syslog.log"));
+
+    #TLS_REJECT_CA : a client certificate signed by an unknown CA must not deliver logs
+    assert_script_run '! grep -R "UNTRUSTED_TLS_MSG" /var/log/remote/';
+    # ...and the server must have actively refused it
+    assert_script_run 'journalctl -u rsyslog --no-pager | grep -E "issuer *= */CN=UntrustedCA.*unable to get local issuer certificate"';
+    record_info('TLS reject CA', script_output('journalctl -u rsyslog --no-pager | grep -i -E "UntrustedCA|verify failed" | tail -5', proceed_on_failure => 1));
+
+    # TLS_REJECT_CN : a certificate from the trusted CA with a non-permitted name must not deliver logs
+    if (script_run('! grep -R "WRONG_CN_TLS_MSG" /var/log/remote/')) {
+        my $ver = script_output('rpm -q --qf "%{VERSION}" rsyslog');
+        die "Client with non-permitted CN was accepted (rsyslog $ver)" if package_version_cmp($ver, '8.2602.0') >= 0;
+        record_soft_failure("bsc#1296613 - rsyslog $ver ossl x509/name does not enforce PermittedPeer (upstream rsyslog#6350)");
+    } else {
+        assert_script_run 'journalctl -u rsyslog --no-pager | grep -i "not permitted"';
+    }
+    record_info('TLS reject CN', script_output('journalctl -u rsyslog --no-pager | grep -i -E "not permitted|peer name" | tail -5', proceed_on_failure => 1));
+
     if ($dtls) {
         script_retry 'grep -h "DTLS_TEST_OK" /var/log/remote/dtls-*.log', delay => 10, retry => 6;
-        record_info('dtls log', script_output('cat /var/log/remote/dtls-*.log'));
+        record_info('DTLS log', script_output('cat /var/log/remote/dtls-*.log'));
     }
     barrier_wait 'rsyslog_finished';
     wait_for_children;
