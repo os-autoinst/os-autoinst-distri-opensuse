@@ -143,6 +143,10 @@ KIRK_RS_REPO | string | https://download.opensuse.org/repositories/devel:/openSU
 KUBECTL_CLUSTER | string | | Defines the cluster used to test `kubectl`. Currently only `k3s` is supported.
 KUBECTL_VERSION | string | v1.22.12 | Defines the kubectl version.
 KUBERNETES_VERSIONS | string | | List of Kubernetes versions to install.
+KUBEVIRT_CDI_VERSION | string | | On SLE 16.x, select the exact CDI RPM stream (e.g. `1.67`). The test fails if the matching manifests package is unavailable. If unset, CDI is paired with the selected KubeVirt stream by relative order in the repositories.
+KUBEVIRT_IMAGE_SOURCE | string | released | SLE 16.x only, non-incident runs: set to slfo-test to take the kubevirt and CDI operator images from the SLFO BCI test registry (`registry.suse.de/suse/slfo/products/bci/<VERSION>/test/containerfile/suse/sles/<VERSION>/`) instead of the released `registry.suse.com`. The newest BCI tag matching the installed package version is discovered at run time, recorded and pinned. With slfo-test the test fails if that tag is not published for any virt-* or cdi-* image that the manifests or the operators use. During an incident, the affected component uses the maintenance image and the other uses the released image, regardless of this setting. On every SLE 16.x run, once KubeVirt and CDI report Available, the test lists the images of all pods in the `kubevirt` and `cdi` namespaces and fails if one is not under the selected registry path with the selected tag. It also fails if any pod in any namespace runs an image from quay.io.
+KUBEVIRT_VERSION | string | | For the SLE 16.x server/agent suite, select the versioned KubeVirt tests and virtctl RPM stream (e.g. `1.10`). Pair with `KUBEVIRT_CDI_VERSION` to pin both streams.
+KUBEVIRT_VERSIONED_PKGS | boolean | 1 on 15-SP7, otherwise 0 | Install the versioned `kubevirt-<release>-*` RPMs. The release is taken from `BUILD` (e.g. `kubevirt-1.6`); streams before 1.6 keep the unversioned names.
 KEEP_DISKS | boolean | false | Prevents disks wiping for remote backends without snapshots support, e.g. ipmi, powerVM, zVM
 KEEP_GRUB_TIMEOUT | boolean | false | Prevents disabling the bootloader timeout during installation and system configuration. When set to 1, tests skip the bootloader menu check. When set to 0, tests force matching of the bootloader menu.
 KEEP_ONLINE_REPOS | boolean | false | openSUSE specific variable, not to replace original repos in the installed system with snapshot mirrors which are not yet published.
@@ -156,6 +160,7 @@ LIVECD | boolean | false | Indicates live image being used.
 LIVE_INSTALLATION | boolean | false | If set, boots the live media and starts the builtin NET installer.
 LIVE_UPGRADE | boolean | false | If set, boots the live media and starts the builtin NET installer in upgrade mode.
 LIVETEST | boolean | false | Indicates test of live system.
+LOCAL_REGISTRY_FQDN | string | | Host name of the private registry mirror (port 5000, plain HTTP) of the KubeVirt server/agent suite. On SLE 16.x it must hold `alpine-ext-kernel-boot-demo` and `disks-images-provider` tagged with the full KubeVirt version without a `v` (e.g. `1.10.0`), because the smoke does not pull from quay.io. The test fails early when a tag is missing.
 LTP_COMMAND_FILE | string | | The LTP test command file (e.g. syscalls, cve)
 LTP_COMMAND_EXCLUDE | string | | This regex is used to exclude tests from LTP command file.
 LTP_EXEC_TIMEOUT | integer | 1200 |Used to define --exec-timeout value passed to kirk

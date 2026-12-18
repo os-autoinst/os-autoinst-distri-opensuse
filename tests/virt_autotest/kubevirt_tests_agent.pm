@@ -154,8 +154,7 @@ __END
     assert_script_run('kubectl get nodes');
 
     # bsc#1210856
-    assert_script_run("mkdir -p /var/provision/kubevirt.io/tests && mount -t tmpfs tmpfs /var/provision/kubevirt.io/tests");
-    assert_script_run("echo 'tmpfs /var/provision/kubevirt.io/tests tmpfs rw 0 0' >> /etc/fstab");
+    mount_host_disk_tmpfs();
 }
 
 sub check_service_status {
@@ -184,6 +183,8 @@ sub post_fail_hook {
     save_and_upload_log('dmesg', '/tmp/dmesg.log', {screenshot => 0});
     save_and_upload_log('systemctl list-units -l', '/tmp/systemd_units.log', {screenshot => 0});
     save_and_upload_systemd_unit_log('rke2-agent.service');
+    upload_node_logs();
+    upload_host_selinux_report();
 }
 
 1;

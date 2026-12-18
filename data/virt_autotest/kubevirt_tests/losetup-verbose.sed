@@ -1,0 +1,1 @@
+s#^( +)(image: .*/disks-images-provider:.*)$#\1\2\n\1command:\n\1- /bin/bash\n\1- -c\n\1- sed 's/losetup --verbose /losetup /' /entrypoint.sh > /tmp/entrypoint.sh \&\& exec /bin/bash /tmp/entrypoint.sh#
