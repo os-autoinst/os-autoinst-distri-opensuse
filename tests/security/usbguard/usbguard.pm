@@ -11,6 +11,14 @@
 #          '# usbguard add-user', '# usbguard remove-user',
 #          '# usbguard get-parameter', '# usbguard set-parameter'
 #          '# usbguard generate/list/install/remove rules'
+#
+# NOTE (poo#210159): Converted to the portable oqa-agnostic suite at
+#   tests/security/oqa_agnostic/usbguard.pm (schedules under
+#   schedule/security/oqa_agnostic/). The new suite covers SLE 15, SLE 16,
+#   SLE Micro 6.2 and Tumbleweed and installs usbguard itself.
+# This legacy module is kept for products the oqa-agnostic suite does not
+# target (e.g. SLE 12) and is still scheduled via
+# schedule/security/usbguard.yaml, security_misc_o3.yaml and coverage/tw_o3.yaml.
 # Maintainer: QE Security <none@suse.de>
 # Tags: poo#102566, tc#1769830
 
