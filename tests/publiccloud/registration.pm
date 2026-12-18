@@ -43,6 +43,11 @@ sub run {
     check_dns($args->{my_instance}, die => !check_var('PUBLIC_CLOUD_SLES4SAP', '1'));
     # Unified instance registration for BYOS and OnDemand. Run registercloudguest unconditionally when PUBLIC_CLOUD_FORCE_REGISTRATION is set.
     if (is_byos() || get_var('PUBLIC_CLOUD_FORCE_REGISTRATION')) {
+        # poo#211907: the boot-time unit registers without a registration code, fails on BYOS and then
+        # deregisters what it created, so wait for it to finish and let that deregistration settle.
+        $args->{my_instance}->ssh_script_retry(cmd => '! systemctl is-active --quiet guestregister', retry => 24, delay => 5, die => 0);
+        my $settle = get_var('PUBLIC_CLOUD_REGISTRATION_SETTLE', 0);
+        sleep $settle if $settle;
         registercloudguest($args->{my_instance});
     } elsif (is_ondemand()) {
         $args->{my_instance}->wait_for_guestregister();
