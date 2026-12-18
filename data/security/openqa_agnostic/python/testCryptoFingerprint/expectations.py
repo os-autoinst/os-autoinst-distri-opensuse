@@ -46,10 +46,23 @@ def matches_version(key, version):
 
 
 def applicable_failures(failures, arch, version):
-    """The known probe failures that occur on this machine (platform.machine())
-    and this VERSION_ID. An entry without arch or version is for every one."""
+    """The known probe failures or kernel losses that occur on this machine
+    (platform.machine()) and this VERSION_ID. An entry without arch or version
+    is for every one."""
     return [f for f in failures if ("arch" not in f or arch in f["arch"])
             and ("version" not in f or any(matches_version(v, version) for v in f["version"]))]
+
+
+def explain_losses(lost, known):
+    """The /proc/crypto names in lost that no known kernel loss lists, and the
+    reasons of the entries that list the others. An internal __name counts as name."""
+    unexplained, reasons = [], []
+    for name in lost:
+        entries = [k for k in known if name.lstrip("_") in k["algorithms"]]
+        if not entries:
+            unexplained.append(name)
+        reasons += [k["reason"] for k in entries if k["reason"] not in reasons]
+    return unexplained, reasons
 
 
 def is_text(x):
@@ -83,7 +96,23 @@ def failure_problems(where, known):
         re.compile(known["match"])
     except (re.error, TypeError):
         problems.append(f"{where}: match is not a regular expression")
-    problems += reason_problems(where, known["reason"])
+    return problems + reason_problems(where, known["reason"]) + scope_problems(where, known)
+
+
+def kernel_loss_problems(where, known):
+    keys = {"algorithms", "reason"}
+    if not isinstance(known, dict) or not keys <= set(known) <= keys | {"arch", "version"}:
+        return [f"{where}: needs the keys algorithms and reason, and arch or version if it is not on every system"]
+    problems = []
+    names = known["algorithms"]
+    # The test compares the names without the __ of the internal helpers
+    if not isinstance(names, list) or not names or not all(is_text(n) and not n.startswith("_") for n in names):
+        problems.append(f"{where}: algorithms is a list of /proc/crypto names without the __ prefix, such as gcm(aes)")
+    return problems + reason_problems(where, known["reason"]) + scope_problems(where, known)
+
+
+def scope_problems(where, known):
+    problems = []
     arch = known.get("arch", [])
     if not isinstance(arch, list) or not set(arch) <= ARCHES or ("arch" in known and not arch):
         problems.append(f"{where}: arch is a list of {sorted(ARCHES)}")
@@ -133,4 +162,9 @@ def expected_problems(doc, pairs):
             continue
         for i, known in enumerate(failures):
             problems += failure_problems(f"known_probe_failures.{pair}[{i}]", known)
+    losses = doc.get("known_kernel_losses", [])
+    if not isinstance(losses, list):
+        return problems + ["known_kernel_losses: needs a list"]
+    for i, known in enumerate(losses):
+        problems += kernel_loss_problems(f"known_kernel_losses[{i}]", known)
     return problems

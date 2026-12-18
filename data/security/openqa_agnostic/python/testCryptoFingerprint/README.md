@@ -204,6 +204,12 @@ The `/proc/crypto` drivers and cryptd instances depend on the CPU, so their
 changes are approved as a whole, in kernel mode only. `test_kernel_algorithms_kept`
 checks the algorithm names instead: one that disappears in kernel mode must be
 listed in `kernel_fips_disabled` (an internal `__name` counts as `name`).
+A known bug that loses algorithms is listed in `known_kernel_losses` in
+`expected.json` (`[{algorithms, reason, arch, version}]`, names without `__`,
+`arch` and `version` as in `known_probe_failures`): when every lost name is
+listed, the test is an xfail. A known loss that does not happen is not written
+to `known_gaps_fixed.txt`, because bsc#1296364 loses `gcm(aes)` on POWER10 in
+some FIPS boots only: remove the entry when the bug is fixed.
 `test_kernel_disabled_algorithms_listed` checks the other way: every algorithm
 that `/proc/crypto` marks `fips: no` must be in `kernel_fips_disabled`, or the
 list was read from a log that lost lines.

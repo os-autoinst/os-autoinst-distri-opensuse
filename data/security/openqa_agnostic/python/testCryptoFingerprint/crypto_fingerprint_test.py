@@ -24,7 +24,8 @@ survives reboots, so a later run in another FIPS mode can diff against it.
   A known gap that negotiates PQC passes and is listed in known_gaps_fixed.txt,
   and so is a known probe failure that did not occur on its machine and version
 - test_kernel_algorithms_kept: in FIPS kernel mode, no /proc/crypto algorithm
-  is gone unless the kernel reports it disabled due to FIPS
+  is gone unless the kernel reports it disabled due to FIPS. An algorithm
+  listed in known_kernel_losses for this machine and version is xfail
 - test_kernel_disabled_algorithms_listed: in FIPS kernel mode, every algorithm
   that /proc/crypto marks fips: no is in kernel_fips_disabled
 - test_fips_diff: with FIPS on, diff against the fips_off snapshot and fail
@@ -46,7 +47,7 @@ STATE_DIR = os.environ.get("CFP_STATE_DIR", "/var/lib/crypto-fingerprint")
 sys.path.insert(0, HERE)
 from collect import fips_mode  # noqa: E402  the one definition of the FIPS mode
 from probe_pqc import PAIRS  # noqa: E402  the one list of the pairs that the probe records
-from expectations import applicable_failures, known_gap, pqc_expected  # noqa: E402
+from expectations import applicable_failures, explain_losses, known_gap, pqc_expected  # noqa: E402
 import validate  # noqa: E402
 from validate import fingerprint_problems  # noqa: E402
 
@@ -66,6 +67,7 @@ with open(os.path.join(HERE, "expected.json")) as _f:
     _expected = json.load(_f)
 EXPECTED = _expected["modes"].get(MODE)
 KNOWN_PROBE_FAILURES = _expected.get("known_probe_failures", {})
+KNOWN_KERNEL_LOSSES = _expected.get("known_kernel_losses", [])
 GAPS_FIXED = os.path.join(OUT, "known_gaps_fixed.txt")
 
 def slug(pair):
@@ -221,9 +223,15 @@ def test_kernel_algorithms_kept(fingerprint):
         return {key.split(" [", 1)[0] for key in fp["proc_crypto"]}
 
     lost = sorted(n for n in names(off) - names(fingerprint) if n.lstrip("_") not in disabled)
-    if lost:
-        pytest.fail(f"/proc/crypto lost algorithms the kernel does not report as disabled due to FIPS: {lost}",
+    known = applicable_failures(KNOWN_KERNEL_LOSSES, platform.machine(), version_id())
+    unexplained, reasons = explain_losses(lost, known)
+    if unexplained:
+        pytest.fail(f"/proc/crypto lost algorithms the kernel does not report as disabled due to FIPS: {unexplained}",
                     pytrace=False)
+    # A known loss that did not happen is not written to known_gaps_fixed.txt:
+    # bsc#1296364 loses them in some boots only
+    if lost:
+        pytest.xfail(f"known bug: {'; '.join(reasons)}: lost {lost}")
 
 
 def test_kernel_disabled_algorithms_listed(fingerprint):
