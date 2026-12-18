@@ -111,5 +111,13 @@
     "version": ["16"]
    }
   ]
- }
+ },
+ "known_kernel_losses": [
+  {
+   "algorithms": ["gcm(aes)", "rfc4106(gcm(aes))"],
+   "reason": "bsc#1296364: aes_gcm_p10_crypto has no CPU feature alias, so on POWER10 it is missing after about a third of the FIPS boots",
+   "arch": ["ppc64le"],
+   "version": ["16"]
+  }
+ ]
 }
