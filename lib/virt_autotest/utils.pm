@@ -285,6 +285,8 @@ sub get_expected_host_version {
 # a fresh installation of VERSION and BUILD is a product build (91.1), not an
 # MU incident (:smelt:46973:kernel-azure).
 sub get_expected_host_build {
+    my $version = shift;
+    $version //= '';
     return if get_var('AFTER_UPGRADE');
     # For host installed from non-developing version, VERSION is usually reset
     # in modules setup_upgrade_env.pm or products/sle/main.pm, and it can be
@@ -307,6 +309,11 @@ sub get_expected_host_build {
     # Host installed with INST_INSTALL_URL and without AGAMA_FORCE_REGISTER
     # from agama installer has no build number.
     return if !is_registered_agama();
+    # Checks current running version against VERSION directly because complex test
+    # scenarios which specifies a lot of variables may still bypass above checkings.
+    # This last resort checking guarantees that no exception escapes and captures
+    # all cases that can not be detected by above conditions.
+    return if ($version and ($version ne get_required_var('VERSION')));
     my $build = get_var('BUILD', '');
     return unless $build =~ /^\d+\.\d+$/;
     return $build;
@@ -319,8 +326,8 @@ sub get_expected_host_build {
 # do a fresh installation, for example a host that booted the old system from
 # its disk instead of from iPXE.
 sub check_host_version {
-    verify_os_version(get_expected_host_version);
-    my $build = get_expected_host_build;
+    my ($version) = verify_os_version(get_expected_host_version) =~ /^VERSION="?([^\s"]+)/m;
+    my $build = get_expected_host_build($version);
     return unless $build;
     my $repo_urls = script_output("grep -h '^baseurl=' /etc/zypp/repos.d/*.repo", proceed_on_failure => 1);
     die "Host build mismatch: no zypper repository URL contains build $build. Host installation probably failed.\nRepository URLs:\n$repo_urls"
