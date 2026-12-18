@@ -386,7 +386,7 @@ sub define_iscsi_devices {
         # Number of iSCSI devices to be created
         $result{iscsi_count} = join('', '"', get_var('SDAF_ISCSI_DEVICE_COUNT', 3), '"');
         # Size of iSCSI Virtual Machines to be created
-        $result{iscsi_size} = q|"Standard_D2s_v3"|;
+        $result{iscsi_size} = q|"Standard_D2as_v6"|;
         # Defines if the iSCSI devices use DHCP
         $result{iscsi_useDHCP} = q|true|;
         # Defines the Virtual Machine authentication type for the iSCSI device
