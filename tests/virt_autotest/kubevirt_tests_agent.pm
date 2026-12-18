@@ -154,8 +154,7 @@ __END
     assert_script_run('kubectl get nodes');
 
     # bsc#1210856
-    assert_script_run("mkdir -p /var/provision/kubevirt.io/tests && mount -t tmpfs tmpfs /var/provision/kubevirt.io/tests");
-    assert_script_run("echo 'tmpfs /var/provision/kubevirt.io/tests tmpfs rw 0 0' >> /etc/fstab");
+    mount_host_disk_tmpfs();
 }
 
 sub check_service_status {
