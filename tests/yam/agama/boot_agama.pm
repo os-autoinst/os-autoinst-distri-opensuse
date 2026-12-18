@@ -147,7 +147,10 @@ sub run {
     validate_ntui_network_configuration if (get_var('EXTRABOOTPARAMS', '') =~ /live\.net_config_tui=1/);
 
     if (is_headless_installation) {
-        wait_serial('Connect to the Agama installer using these URLs:', 300) || die "Agama installer didn't start";
+        my $no_network_available = "Agama installer cannot be used remote";
+        my $connect_to_installer = "Connect to the Agama installer using these URLs:";
+        my $expect = (check_var('NIC_LINK_DOWN', 1)) ? $no_network_available : $connect_to_installer;
+        wait_serial($expect, 300) || die "Agama installer didn't start";
         return;
     }
     if (check_var('AGAMA_GRUB_SELECTION', 'check_medium')) {
