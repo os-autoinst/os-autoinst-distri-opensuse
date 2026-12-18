@@ -35,12 +35,15 @@ sub run {
     validate_script_output 'if [[ -s convert.gif ]]; then echo "OK"; else echo "FAIL"; fi', sub { m/OK/ };
     assert_script_run('gd2topng giphy.gd2 convert.png');
     validate_script_output 'if [[ -s convert.png ]]; then echo "OK"; else echo "FAIL"; fi', sub { m/OK/ };
-    assert_script_run('gdcmpgif convert.gif giphy.gif');
-    validate_script_output 'if [[ -s giphy.gif ]]; then echo "OK"; else echo "FAIL"; fi', sub { m/OK/ };
+    # gdcmpgif exits 0 whether the images differ or not, only its output tells
+    validate_script_output('gdcmpgif convert.gif giphy.gif', sub { m/OK/ && !m/ERROR/ });
     assert_script_run('pngtogd convert.png convert.gd');
     validate_script_output 'if [[ -s convert.gd ]]; then echo "OK"; else echo "FAIL"; fi', sub { m/OK/ };
     assert_script_run('gdtopng convert.gd convert2.png');
     validate_script_output('if [[ -s convert2.png ]]; then echo "OK"; else echo "FAIL"; fi', sub { m/OK/ });
+    # The PNG converted to gd and back keeps its size and palette
+    my $info = script_output('webpng -d -l convert.png');
+    die 'convert2.png differs from convert.png' unless script_output('webpng -d -l convert2.png') eq $info;
     validate_script_output('webpng -l convert.png', sub { m/Index	Red	Green	Blue Alpha\n0	112	70	54	0\n/ });
     validate_script_output('webpng -d convert.png', sub { m/Width: 337 Height: 193 Colors: 69\nFirst 100% transparent index: none\nInterlaced: no/ });
     validate_script_output('webpng -a convert.png', sub { m/alpha channel information:\nNOT a true color image\n0 alpha channels/ });
