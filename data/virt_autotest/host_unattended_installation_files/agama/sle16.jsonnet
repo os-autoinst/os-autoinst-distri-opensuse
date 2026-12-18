@@ -3,6 +3,13 @@ local raw_version = if version_to_install == '' || std.length(std.findSubstr('VE
 local version = if std.length(std.findSubstr('VERSION', raw_version)) > 0 then -999 else std.parseJson(raw_version);
 local transactional = '{{TRANSACTIONAL}}';
 local kernel_64kb = '{{KERNEL_64KB}}';
+local hdd_size = '{{HDDSIZEGB}}';
+local hdd_size_gb = if hdd_size == '' || std.length(std.findSubstr('HDDSIZEGB', hdd_size)) > 0 then 120 else std.parseJson(hdd_size);
+local root_size = if hdd_size_gb <= 30 then '16 GiB'
+                  else if hdd_size_gb <= 64 then '30 GiB'
+                  else '120 GiB';
+local swap_size = if hdd_size_gb <= 30 then '2 GiB'
+                  else '4 GiB';
 local agama_product_mode = if transactional == '1' then 'immutable' else 'standard';
 
 {
@@ -28,11 +35,11 @@ local agama_product_mode = if transactional == '1' then 'immutable' else 'standa
         partitions: [
           {
             filesystem: { path: '/' },
-            size: '120 GiB'
+            size: root_size
           },
           {
             filesystem: { path: 'swap' },
-            size: '4 GiB'
+            size: swap_size
           }
         ]
       }
