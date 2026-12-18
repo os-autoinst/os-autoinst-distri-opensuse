@@ -19,9 +19,13 @@ use package_utils 'install_package';
 sub run {
     select_serial_terminal;
 
-    # Get the old version of clamav
-    my $old_version = script_output("zypper se -s -x clamav | grep \"| package\" | awk -F '|' 'NR==1 {print \$4}' | xargs", timeout => 300);
+    # Get the oldest and the newest version of clamav: zypper lists the newest first
+    my ($old_version, $newest) = split ' ', script_output("zypper se -s -x clamav | grep \"| package\" | awk -F '|' 'NR==1 {n=\$4} END {print \$4, n}'", timeout => 300);
     record_info("Version Found", "Targeting old version: $old_version");
+    if ($old_version eq $newest) {
+        record_info('Skipped', "Only clamav $old_version is available, nothing to upgrade from");
+        return;
+    }
 
     # Install the specific old versions
     my $libfreshclam = ($old_version =~ /^1\.5\./) ? "libfreshclam4" : "libfreshclam3";
@@ -45,7 +49,7 @@ sub run {
 
     # Verify the upgrade was successful
     my $new_version = script_output("clamscan --version | awk '{print \$2}' | cut -d/ -f1");
-    die "Upgrade failed: Version is still $old_version" if ($new_version eq $old_version);
+    die "Upgrade failed: Version is still $ver" if ($new_version eq $ver);
 
     record_info("Upgrade Succeed", "Upgraded from $old_version to $new_version");
 
