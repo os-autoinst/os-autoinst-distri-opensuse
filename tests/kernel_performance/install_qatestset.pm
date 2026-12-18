@@ -40,6 +40,9 @@ sub setup_rules_for_sleperf_when_selinux_enforcing {
 sub install_pkg {
     my $sleperf_source = get_var('SLE_SOURCE');
     my $ver_path = "/root";
+    if (check_var('FLAVOR', 'Full')) {
+        zypper_ar(get_required_var('INST_INSTALL_URL'), name => 'FULLREPO');
+    }
     add_qa_head_repo;
 
     # Download SLEperf package, extract and install
@@ -59,7 +62,7 @@ sub install_pkg {
     # Install missing packages for SLE16
     if (is_sle('16+') && get_var('HANA_PERF')) {
         zypper_call('install qa_lib_ctcs2 wget bc bzip2 screen cpupower pciutils lsscsi ' .
-              'smartmontools netcat-openbsd libltdl7 unzip lvm hana_insserv_compat');
+              'smartmontools netcat-openbsd libltdl7 unzip lvm');
         zypper_call('rm snapper-zypp-plugin');
     }
 }
