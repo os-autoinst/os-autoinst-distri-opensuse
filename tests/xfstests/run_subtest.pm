@@ -13,10 +13,7 @@ use 5.018;
 use Mojo::Base 'opensusebasetest';
 use testapi;
 use utils;
-use Utils::Backends 'is_svirt';
-use Utils::Architectures 'is_s390x';
 use serial_terminal 'select_serial_terminal';
-use power_action_utils 'assert_shutdown_and_restore_system';
 use filesystem_utils 'generate_xfstests_list';
 use LTP::utils;
 use LTP::WhiteList;
@@ -412,6 +409,12 @@ sub run {
         $targs{mountfail} = script_output("if [ -f $test_path.mountfail ]; then tail -n 200 $test_path.mountfail | sed \"s/'//g\" | tr -cd '\\11\\12\\15\\40-\\176'; fi", 600, type_command => 1, proceed_on_failure => 1);
         $targs{status} = 'SOFTFAILED' if $status =~ /SOFTFAILED/;
 
+        # The test could not create its file system: a process of an earlier
+        # subtest can still hold the device, e.g. after a timeout
+        if ($targs{output} =~ /failed to mkfs \$SCRATCH_DEV|Device or resource busy/) {
+            record_info('Earlier subtest', "$test could not use its test device. A previous subtest probably failed and left it busy.", result => 'fail');
+        }
+
         if (exists($softfail_list{$generate_name})) {
             $targs{status} = 'SOFTFAILED';
             $targs{failinfo} = 'XFSTESTS_SOFTFAIL set in configuration';
@@ -432,11 +435,6 @@ sub run {
         record_info('INFO', "name: $test\ntest result: $status\ntime: $time\n");
         record_info('output', "$targs{output}");
     }
-    # s390x will not load to new snapshot automatically
-    if ($test_timeout && is_s390x && is_svirt) {
-        assert_shutdown_and_restore_system;
-        reconnect_mgmt_console;
-    }
 }
 
 # Show the kernel traces of a failed subtest, to make it easier to decide if a
@@ -445,7 +443,12 @@ sub run {
 # test that expects traces disables the dmesg check (no check_dmesg flag file).
 # A reboot during the test, usually a crash, is always reported.
 sub report_kernel_traces {
-    my ($test, $known, $duration) = @_;
+    my ($test, $known, $duration, $rebooted) = @_;
+    if ($rebooted) {
+        # test_run rebooted the SUT after the timeout, the kernel log is gone
+        record_info('Kernel trace', "The SUT was rebooted after the timeout of $test. Find its kernel log in serial0.txt.");
+        return;
+    }
     my ($category, $num) = split(/\//, $test);
     my $dir = "$INST_DIR/results/$category";
     my $marker = "run fstests $test at";
@@ -515,8 +518,12 @@ sub post_fail_hook {
     # Skip the generic post_fail_hook if already softfailed
     return if $self->result eq 'softfail';
 
+    # The SUT does not respond and openQA loads the last snapshot, the
+    # commands below would only time out
+    return if $self->{sut_unresponsive};
+
     if ($self->{targs}) {
-        eval { report_kernel_traces(@{$self->{targs}}{qw(name failinfo time)}) };
+        eval { report_kernel_traces(@{$self->{targs}}{qw(name failinfo time)}, $self->{result_args}{rebooted}) };
         record_info('Kernel trace', "Kernel trace check failed: $@") if $@;
     }
     $self->SUPER::post_fail_hook;
