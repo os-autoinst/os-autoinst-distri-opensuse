@@ -19,12 +19,12 @@ subtest '[collect_k8s_logs]' => sub {
     $elemental3->redefine(upload_logs => sub { push @uploads, $_[0] });
     $elemental3->redefine(script_output => sub { $_[0] =~ /^cat / ? "pods\nnodes" : 'output' });
 
-    # No serial login: nothing is collected
+    # No serial login: the error is propagated and nothing is collected
     $elemental3->redefine(select_serial_terminal => sub { die "no login\n" });
     $elemental3->redefine(script_run => sub { push @runs, $_[0]; 0 });
-    is(collect_k8s_logs(), 0, 'returns 0 without serial login');
-    ok((any { $_->[0] eq 'Post Fail' && "@$_" =~ /softfail/ } @records), 'softfail recorded');
+    throws_ok { collect_k8s_logs() } qr/no login/, 'dies without serial login';
     is(scalar(@runs), 0, 'no command executed');
+    is(scalar(@uploads), 0, 'nothing uploaded');
 
     # Serial login and API server answers: only the pods file is not empty
     $elemental3->redefine(select_serial_terminal => sub { 1 });

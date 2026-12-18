@@ -47,10 +47,7 @@ be used (e.g. the node is not logged in): nothing is collected then.
 
 sub collect_k8s_logs {
     # No GUI, easier and quicker to use the serial console
-    unless (eval { select_serial_terminal(); 1 }) {
-        record_info('Post Fail', "No serial login: ${@}", result => 'softfail');
-        return 0;
-    }
+    select_serial_terminal();
 
     # Record the pods status, to find which one is not ready
     record_info('K8s pods', script_output('kubectl get pods -A -o wide 2>&1', proceed_on_failure => 1));
