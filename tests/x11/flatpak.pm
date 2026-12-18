@@ -24,9 +24,9 @@ sub run {
     zypper_call('in flatpak');
     assert_script_run('flatpak --version | grep -i Flatpak');
     die "flatpak list is not empty" if script_output("flatpak list") != "";
-    assert_script_run('flatpak remote-add --if-not-exists flathub https://flathub.org/repo/flathub.flatpakrepo');
-    assert_script_run('flatpak search gimp | grep -i "org.gimp.GIMP"');
-    assert_script_run('flatpak search vlc | grep -i "org.videolan.VLC"');
+    script_retry('flatpak remote-add --if-not-exists flathub https://flathub.org/repo/flathub.flatpakrepo', retry => 3, delay => 5);
+    script_retry('flatpak search gimp | grep -i "org.gimp.GIMP"', retry => 5, delay => 10);
+    script_retry('flatpak search vlc | grep -i "org.videolan.VLC"', retry => 5, delay => 10);
     assert_script_run('flatpak install -y org.gimp.GIMP', timeout => 300);
     assert_script_run('flatpak list | grep -i gimp');
     # Run flatpak gimp and check if GUI is appearing
