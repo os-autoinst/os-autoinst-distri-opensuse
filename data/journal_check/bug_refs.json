@@ -1069,7 +1069,7 @@
         "type": "bug"
     },
     "bsc#1272527": {
-        "description": "pam_wtmpdb\\(login:session\\): (Logout time is before login time|Update of logout time changed|update_logout: Updated)",
+        "description": ".*wtmpdb.*: (Logout time is before login time|Update of logout time changed|update_logout: Updated)",
         "products": {
             "sle-micro": [
                 "6.0",
