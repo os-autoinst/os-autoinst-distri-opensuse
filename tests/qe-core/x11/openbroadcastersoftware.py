@@ -20,7 +20,7 @@ def run(self):
 
     perl.serial_terminal.select_serial_terminal()
     perl.utils.zypper_call("in flatpak")
-    assert_script_run("flatpak remote-add --if-not-exists flathub https://flathub.org/repo/flathub.flatpakrepo")
+    perl.utils.script_retry("flatpak remote-add --if-not-exists flathub https://flathub.org/repo/flathub.flatpakrepo", retry=3, delay=5)
     assert_script_run("flatpak install -y com.obsproject.Studio",300)
 
     select_console('x11')
