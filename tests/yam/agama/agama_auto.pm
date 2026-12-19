@@ -17,7 +17,6 @@ use Utils::SUT qw(bring_link_up);
 sub run {
     my $self = shift;
     select_console 'installation' unless is_vmware() || is_hyperv();
-    my $reboot_page = $testapi::distri->get_reboot();
 
     if (check_var('INST_FINISH', 'reboot') || check_var('INST_FINISH_DISABLED', '1')) {
         $self->wait_boot(textmode => 1, ready_time => 600, bootloader_time => 300);
@@ -29,6 +28,7 @@ sub run {
         return;
     }
 
+    my $reboot_page = $testapi::distri->get_reboot();
     $reboot_page->expect_is_shown();
 
     bring_link_up if (check_var('NIC_LINK_DOWN', 1));
