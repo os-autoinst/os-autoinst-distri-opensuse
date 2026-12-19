@@ -26,11 +26,10 @@ schedule:
     - '{{opensuse_welcome}}'
     - console/force_scheduled_tasks
     - console/system_prepare
-    - update/zypper_clear_repos
+    - console/opensuse_repos
     - console/zypper_ar
     - console/zypper_lr
     - console/zypper_ref
-    - console/opensuse_repos
     - console/hostname
     - console/textinfo
     - console/consoletest_setup
