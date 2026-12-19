@@ -440,7 +440,7 @@ subtest '[prepare_ssh_tunnel] patches every sshd config file on the instance' =>
     my @cmds;
     my $inst = Test::MockObject->new;
     $inst->mock(ssh_assert_script_run => sub { push @cmds, $_[1]; return 0; });
-    $inst->mock(ssh_script_output => sub { '' });
+    $inst->mock(ssh_script_output => sub { push @cmds, $_[1]; return ''; });
     $inst->mock(wait_for_ssh => sub { 1 });
     $inst->mock(public_ip => sub { '192.0.2.1' });
     $inst->{username} = 'susetest';
@@ -465,6 +465,14 @@ subtest '[prepare_ssh_tunnel] patches every sshd config file on the instance' =>
         my ($patch) = grep { $_ =~ $root } @cmds;
         my ($reload) = grep { /systemctl reload sshd/ } @cmds;
         ok(index(join("\n", @cmds), $patch) < index(join("\n", @cmds), $reload), "$name: sshd reloaded after the patch");
+    }
+
+    for my $case (['12-SP5', 'sle', '-T'], ['15-SP5', 'sle', '-T'], ['15-SP6', 'sle', '-G'], ['16.0', 'sle', '-G'], ['5.5', 'sle-micro', '-T'], ['6.0', 'sle-micro', '-G']) {
+        @cmds = ();
+        set_var('DISTRI', $case->[1]);
+        set_var('VERSION', $case->[0]);
+        prepare_ssh_tunnel($inst);
+        is((grep { $_ eq "sudo sshd $case->[2]" } @cmds), 1, "$case->[1] $case->[0]: config dumped with $case->[2]");
     }
 
     _unset(qw/PUBLIC_CLOUD DISTRI VERSION FLAVOR/);
