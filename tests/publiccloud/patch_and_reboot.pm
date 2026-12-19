@@ -17,6 +17,7 @@ use publiccloud::zypper qw(pc_wait_quit);
 use publiccloud::ssh_interactive qw(select_host_console);
 use version_utils qw(is_sle_micro is_sle);
 use qam qw(get_test_repos);
+use publiccloud::testrepos qw(fetch_packages metadata_prepared);
 
 sub run {
     my ($self, $args) = @_;
@@ -48,10 +49,16 @@ sub run {
     $args->{my_instance}->ssh_script_retry("sudo zypper -n --gpg-auto-import-keys ref", timeout => $ref_timeout, retry => 6, delay => 60, fail_message => 'Remote execution of zypper ref failed. See previous steps for details');
     record_info('zypper ref time', 'The command zypper -n ref took ' . (time() - $cmd_time) . ' seconds.');
     record_soft_failure('bsc#1195382 - Considerable decrease of zypper performance and increase of registration times') if ((time() - $cmd_time) > 240);
+    my $before_patch;
+    if (metadata_prepared()) {
+        my @repo_urls = (get_test_repos(), additional_repos());
+        my $verb = is_sle_micro ? 'up' : 'patch';
+        $before_patch = sub { fetch_packages($instance, $verb, @repo_urls) };
+    }
     if (is_sle_micro) {
-        ssh_update_transactional_system($args->{my_instance});
+        ssh_update_transactional_system($args->{my_instance}, $before_patch);
     } else {
-        ssh_fully_patch_system($remote, $args->{my_instance});
+        ssh_fully_patch_system($remote, $args->{my_instance}, $before_patch);
     }
     record_info('UNAME', $args->{my_instance}->ssh_script_output(cmd => 'uname -a'));
     $args->{my_instance}->ssh_assert_script_run(cmd => 'rpm -qa > /tmp/rpm-qa.txt');
@@ -99,7 +106,7 @@ sub check_updates_from_test_repos {
 
     pc_wait_quit($instance);
 
-    # Path of each repo under test, without the host part (transfer_repos replaces the host with a local dir)
+    # Path of each repo under test, without the host part (the transfer module replaces the host with a local dir)
     my @paths = grep { m{/} } map { s{^\s*(?:https?://.*?/ibs/)?|/*\s*$}{}gr } get_test_repos();
 
     my @test_repos;
