@@ -13,7 +13,8 @@ use testapi;
 use utils;
 use version_utils 'is_sle_micro';
 use publiccloud::ssh_interactive "select_host_console";
-use publiccloud::utils qw(additional_repos validate_repo);
+use publiccloud::utils qw(additional_repos classify_repo submissions_table);
+use Utils::Logging "save_submissions";
 
 
 # Get the status of the update repos
@@ -60,15 +61,14 @@ sub run {
     my $other = check_var("ARCH", "x86_64") ? "aarch64" : "x86_64";
     my $regex = "'s390x\\/|ppc64le\\/|$other\\/|kernel*debuginfo*.rpm|src\\/'";
 
-    set_var("PUBLIC_CLOUD_EMBARGOED_UPDATES_DETECTED", 0);
-
     push @repos, additional_repos();
 
+    my ($attempted, @submissions) = 0;
     for my $maintrepo (@repos) {
-        unless (validate_repo($maintrepo)) {
-            set_var("PUBLIC_CLOUD_EMBARGOED_UPDATES_DETECTED", 1);
-            next;
-        }
+        my $repo = classify_repo($maintrepo);
+        push @submissions, $repo if $repo->{incident};
+        next unless $repo->{ok};
+        $attempted++;
 
         script_run("echo 'Downloading $maintrepo ...' >> ~/repos/qem_download_status.txt");
         my ($parent) = $maintrepo =~ 'https?://(.*)$';
@@ -94,6 +94,9 @@ sub run {
         assert_script_run("echo 'Download completed' >> ~/repos/qem_download_status.txt");
     }
 
+    my @submission_lines = submissions_table(@submissions);
+    save_submissions(@submission_lines) if @submission_lines;
+
     # Upload the progress files once, after all repositories have been handled.
     upload_logs('/tmp/repos.list.txt');
     upload_logs('qem_download_status.txt');
@@ -104,8 +107,9 @@ sub run {
 
     # Failsafe 2: Ensure the repos are not empty (i.e. size >= 50 kB)
     my $size = script_output(q(du -s ~/repos | awk '{print $1}'));
-    # we will not die if repos are empty due to embargoed updates filtering
-    die "Empty test repositories" if (!get_var("PUBLIC_CLOUD_EMBARGOED_UPDATES_DETECTED") && $check_empty_repos && $size < 50);
+    # nothing to download is fine only when every repository belongs to an embargoed incident
+    die "Empty test repositories" if ($check_empty_repos && $attempted && $size < 50);
+    record_info('Embargoed updates', 'All test repositories belong to embargoed incidents') if (!$attempted && @submissions);
 
     upload_logs("/root/rpm_list.txt");
     assert_script_run("cd");

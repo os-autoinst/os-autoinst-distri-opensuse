@@ -13,9 +13,8 @@ use registration;
 use testapi;
 use utils;
 use publiccloud::ssh_interactive "select_host_console";
-use maintenance_smelt qw(is_embargo_update);
 use version_utils qw(is_sle_micro is_sle);
-use publiccloud::utils qw(additional_repos);
+use publiccloud::utils qw(additional_repos classify_repo);
 use publiccloud::zypper qw(pc_zypper_call);
 
 sub run {
@@ -34,7 +33,7 @@ sub run {
     # Those two variables contain list of repositories separated by comma
     set_var('MAINT_TEST_REPO', get_var('INCIDENT_REPO')) unless get_var('MAINT_TEST_REPO');
 
-    # We need to exclude embargoed incidents
+    # We need to exclude embargoed incidents and repositories excluded by the job
     my @all_repos = split(/,/, get_var('MAINT_TEST_REPO'));
     for my $exclude (split(/,/, get_var('EXCLUDED_TEST_REPO', ''))) {
         for my $index (reverse 0 .. $#all_repos) {
@@ -42,15 +41,7 @@ sub run {
         }
     }
 
-    my @repos;
-    my ($incident, $type);
-    for my $maintrepo (@all_repos) {
-        if (is_sle_micro(">=6.0")) {
-            push(@repos, $maintrepo);
-        } else {
-            ($incident, $type) = ($2, $1) if ($maintrepo =~ /\/(PTF|Maintenance):\/(\d+)/g);
-            push(@repos, $maintrepo) unless (is_embargo_update($incident, $type)); }
-    }
+    my @repos = grep { classify_repo($_)->{ok} } @all_repos;
 
     push @repos, additional_repos();
 
