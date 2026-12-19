@@ -10,7 +10,7 @@ use strict;
 use warnings;
 use testapi qw(is_serial_terminal :DEFAULT);
 use lockapi 'mutex_wait';
-use version_utils qw(is_sle_micro is_microos is_krypton_argon is_leap is_leap_micro is_public_cloud is_sle is_sle12_hdd_in_upgrade is_storage_ng is_jeos package_version_cmp is_transactional is_bootloader_grub2_bls is_bootloader_sdboot is_bootloader_grub2);
+use version_utils;
 use Carp qw(croak);
 use Utils::Architectures;
 use Utils::Systemd qw(systemctl disable_and_stop_service);
@@ -813,7 +813,15 @@ Enables the install DVDs if they were used during the installation.
 sub zypper_enable_install_dvd {
     # If DVD Packages is used we need to (re-)enable the local repos
     # see FATE#325541
-    zypper_call('mr -e -l') if (is_sle('15+') and (get_var('ISO_1', '') =~ /SLE-.*-Packages-.*\.iso/ || check_var('FLAVOR', 'Full') || ((get_required_var('FLAVOR') =~ /Migration/) && get_var('MEDIA_UPGRADE', '')) || get_var('ISO', '') =~ /SLE-.*-Full-.*\.iso/));
+    zypper_call('mr -e -l') if
+      (is_staging ||
+        (is_sle('15+') and
+            (get_var('ISO_1', '') =~ /SLE-.*-Packages-.*\.iso/ ||
+                check_var('FLAVOR', 'Full') ||
+                ((get_required_var('FLAVOR') =~ /Migration/) && get_var('MEDIA_UPGRADE', '')) ||
+                get_var('ISO', '') =~ /SLE-.*-Full-.*\.iso/)
+        )
+      );
     zypper_call 'ref', retry_on_timeout => 1;
 }
 
