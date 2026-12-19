@@ -17,6 +17,7 @@ use Yam::Agama::agama_base 'upload_agama_logs';
 use Yam::Agama::LiveIso qw(read_live_iso);
 use lockapi 'mutex_wait';
 use version_utils qw(is_headless_installation);
+use Utils::SUT qw(bring_link_down bring_link_up);
 
 BEGIN {
     unshift @INC, dirname(__FILE__) . '/../../installation';
@@ -46,7 +47,7 @@ sub prepare_boot_params {
     if (my $inst_auto = get_var('INST_AUTO')) {
         create_file_as_profile_companion() if get_var('AGAMA_PROFILE_OPTIONS') =~ /files=true/;
         my $profile_url = $inst_auto;
-        unless ($inst_auto =~ /usb:\/\//) {
+        unless ($inst_auto =~ qr#^[a-zA-Z]+://#) {
             $profile_url = ($inst_auto =~ /\.libsonnet/) ?
               generate_json_profile($inst_auto) :
               expand_agama_profile($inst_auto);
@@ -121,6 +122,8 @@ sub run {
         return;
     }
 
+    bring_link_down if (check_var('NIC_LINK_DOWN', 1));
+
     read_live_iso();
 
     my $grub_menu = $testapi::distri->get_grub_menu_agama();
@@ -144,7 +147,10 @@ sub run {
     validate_ntui_network_configuration if (get_var('EXTRABOOTPARAMS', '') =~ /live\.net_config_tui=1/);
 
     if (is_headless_installation) {
-        wait_serial('Connect to the Agama installer using these URLs:', 300) || die "Agama installer didn't start";
+        my $no_network_available = "Agama installer cannot be used remote";
+        my $connect_to_installer = "Connect to the Agama installer using these URLs:";
+        my $expect = (check_var('NIC_LINK_DOWN', 1)) ? $no_network_available : $connect_to_installer;
+        wait_serial($expect, 300) || die "Agama installer didn't start";
         return;
     }
     if (check_var('AGAMA_GRUB_SELECTION', 'check_medium')) {
@@ -155,6 +161,7 @@ sub run {
 }
 
 sub post_fail_hook {
+    bring_link_up if (check_var('NIC_LINK_DOWN', 1));
     Yam::Agama::agama_base::upload_agama_logs();
 }
 

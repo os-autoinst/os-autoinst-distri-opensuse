@@ -11,12 +11,12 @@ use testapi;
 use Utils::Architectures qw(is_s390x is_ppc64le);
 use Utils::Backends qw(is_pvm is_svirt is_hyperv);
 use power_action_utils qw(power_action);
-use version_utils qw(is_vmware is_leap);
+use version_utils qw(is_vmware is_leap is_headless_installation);
+use Utils::SUT qw(bring_link_up);
 
 sub run {
     my $self = shift;
-    select_console 'installation' unless is_vmware() || is_hyperv();
-    my $reboot_page = $testapi::distri->get_reboot();
+    select_console 'installation' unless is_headless_installation() || is_vmware() || is_hyperv();
 
     if (check_var('INST_FINISH', 'reboot') || check_var('INST_FINISH_DISABLED', '1')) {
         $self->wait_boot(textmode => 1, ready_time => 600, bootloader_time => 300);
@@ -27,7 +27,11 @@ sub run {
         power_action('reboot', keepconsole => 1, textmode => 1);
         return;
     }
+
+    my $reboot_page = $testapi::distri->get_reboot();
     $reboot_page->expect_is_shown();
+
+    bring_link_up if (check_var('NIC_LINK_DOWN', 1));
 
     $self->upload_agama_logs() unless is_hyperv();
 
@@ -36,6 +40,18 @@ sub run {
       power_action('reboot', keepconsole => 1, first_reboot => 1) :
       # graphical reboot
       $reboot_page->reboot();
+}
+
+sub post_fail_hook {
+    my ($self) = @_;
+    bring_link_up if (check_var('NIC_LINK_DOWN', 1));
+    $self->SUPER::post_fail_hook();
+}
+
+sub post_run_hook {
+    my ($self) = @_;
+    bring_link_up if (check_var('NIC_LINK_DOWN', 1));
+    $self->SUPER::post_run_hook();
 }
 
 1;
