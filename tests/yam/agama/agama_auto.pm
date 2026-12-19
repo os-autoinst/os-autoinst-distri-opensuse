@@ -11,12 +11,12 @@ use testapi;
 use Utils::Architectures qw(is_s390x is_ppc64le);
 use Utils::Backends qw(is_pvm is_svirt is_hyperv);
 use power_action_utils qw(power_action);
-use version_utils qw(is_vmware is_leap);
+use version_utils qw(is_vmware is_leap is_headless_installation);
 use Utils::SUT qw(bring_link_up);
 
 sub run {
     my $self = shift;
-    select_console 'installation' unless is_vmware() || is_hyperv();
+    select_console 'installation' unless is_headless_installation() || is_vmware() || is_hyperv();
 
     if (check_var('INST_FINISH', 'reboot') || check_var('INST_FINISH_DISABLED', '1')) {
         $self->wait_boot(textmode => 1, ready_time => 600, bootloader_time => 300);

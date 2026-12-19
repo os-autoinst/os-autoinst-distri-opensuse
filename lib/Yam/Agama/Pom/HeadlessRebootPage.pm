@@ -29,7 +29,6 @@ sub expect_is_shown {
         }
     ];
     script_run_interactive "agama monitor", $interactive_prompt, $timeout;
-    die "timeout ($timeout) hit awaiting installation to be finished";
 }
 
 sub reboot {
