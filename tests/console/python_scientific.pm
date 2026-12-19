@@ -22,7 +22,8 @@ sub run_python_script {
     record_info($script, "Running python script: $script");
     assert_script_run("curl " . data_url("python/$script") . " -o '$script'");
     assert_script_run("chmod a+rx '$script'");
-    assert_script_run("./$script 2>&1 | tee $logfile");
+    # pipefail, or the status checked would be tee's, not the script's
+    assert_script_run("(set -o pipefail; ./$script 2>&1 | tee $logfile)");
     if (script_run("grep 'Softfail' $logfile") == 0) {
         # Except for Tumbleweed, scipy is still outdated and bsc#1180605 is therefore triggered
         if ((script_run("grep 'Softfail' $logfile | grep 'bsc#1180605'") == 0) && (!is_tumbleweed)) {
@@ -44,7 +45,7 @@ sub run {
     install_package("python3 python3-numpy $scipy", trup_reboot => 1);
     # Run python scripts
     run_python_script('python3-numpy-test.py');
-    run_python_script('python3-scipy-test.py') unless is_sle('<15-sp1');
+    run_python_script('python3-scipy-test.py') if $scipy;
 }
 
 sub post_fail_hook {
