@@ -18,7 +18,7 @@ use version_utils qw(is_sle is_jeos is_leap is_tumbleweed is_opensuse is_transac
 use utils 'ensure_serialdev_permissions';
 use virt_autotest::utils 'is_xen_host';
 
-our @EXPORT = qw(install_kernel_debuginfo prepare_for_kdump
+our @EXPORT = qw(install_kernel_debuginfo prepare_for_kdump prepare_for_kdump_sle
   activate_kdump activate_kdump_cli activate_kdump_without_yast activate_kdump_transactional
   kdump_is_active do_kdump configure_service check_function
   full_kdump_check deactivate_kdump_cli set_kdump_config);
