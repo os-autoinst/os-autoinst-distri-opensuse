@@ -18,6 +18,7 @@ use Yam::Agama::Pom::GrubMenuTumbleweedPage;
 use Yam::Agama::Pom::GrubEntryEditionPage;
 use Yam::Agama::Pom::AgamaUpAndRunningPage;
 use Yam::Agama::Pom::RebootPage;
+use Yam::Agama::Pom::HeadlessRebootPage;
 use Yam::Agama::Pom::EnterPassphraseBasePage;
 use Yam::Agama::Pom::EnterPassphraseForRootPage;
 use Yam::Agama::Pom::EnterPassphraseForSwapPage;
@@ -28,6 +29,7 @@ use Yam::Agama::Pom::NmtuiHTTPProxyAddressPage;
 use Yam::Agama::Pom::NmtuiConnectionTestResultPage;
 
 use Utils::Architectures;
+use version_utils qw(is_headless_installation);
 
 sub get_grub_menu_agama {
     return Yam::Agama::Pom::GrubMenuAgamaPage->new({
@@ -57,7 +59,7 @@ sub get_agama_up_and_running {
 }
 
 sub get_reboot {
-    return Yam::Agama::Pom::RebootPage->new();
+    return (is_headless_installation) ? Yam::Agama::Pom::HeadlessRebootPage->new() : Yam::Agama::Pom::RebootPage->new();
 }
 
 sub get_enter_passphrase_for_root {
