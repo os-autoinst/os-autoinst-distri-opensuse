@@ -25,7 +25,12 @@ sub expect_is_shown {
     my $interactive_prompt = [
         {
             prompt => qr/stage: Finished, active tasks: 0, progresses: 0, issues: 0, questions: 0/,
-            key => 'q'
+        },
+        {
+            prompt => qr/Installation complete/,
+        },
+        {
+            prompt => qr/The installation finished successfully/,
         }
     ];
     script_run_interactive "agama monitor", $interactive_prompt, $timeout;
