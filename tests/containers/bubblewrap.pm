@@ -57,14 +57,6 @@ sub run {
     my $env = join " ", map { "$_=$env{$_}" } sort keys %env;
 
     my @xfails = ();
-    push @xfails, (
-        # Architectures with the generic syscall table (aarch64, riscv64) have no chmod syscall
-        # and the denylist in these tests blocks only chmod
-        # https://github.com/containers/bubblewrap/pull/854
-        "test-seccomp.py::3 - test_seccomp_denylist (__main__.Test.test_seccomp_denylist)",
-        "test-seccomp.py::5 - test_seccomp_stacked (__main__.Test.test_seccomp_stacked)",
-        "test-seccomp.py::6 - test_seccomp_stacked_allowlist_first (__main__.Test.test_seccomp_stacked_allowlist_first)",
-    ) unless is_x86_64;
 
     my @tests = qw(test-run.sh test-seccomp.py);
     # test-sandbox.py was added in v0.12.0

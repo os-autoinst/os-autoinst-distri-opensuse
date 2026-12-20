@@ -1,0 +1,41 @@
+From f9b0933f4b773a5628cf8097b3f7ce9942372ae3 Mon Sep 17 00:00:00 2001
+From: Ricardo Branco <rbranco@suse.de>
+Date: Sun, 20 Dec 2026 12:50:18 +0100
+Subject: [PATCH] tests: Also deny fchmodat in the seccomp denylist tests
+
+Architectures that use the generic syscall table (aarch64, riscv64,
+...) have no chmod syscall. libseccomp maps "chmod" to a pseudo
+syscall number there and silently ignores the rule, and glibc
+implements chmod() with fchmodat. try-syscall's chmod test therefore
+fails with EFAULT instead of ECONNREFUSED in test_seccomp_denylist,
+test_seccomp_stacked and test_seccomp_stacked_allowlist_first.
+
+Add a rule for fchmodat next to each rule for chmod. On architectures
+that have both syscalls this changes nothing, because try-syscall only
+calls chmod().
+
+Signed-off-by: Ricardo Branco <rbranco@suse.de>
+---
+ tests/test-seccomp.py | 2 ++
+ 1 file changed, 2 insertions(+)
+
+diff --git a/tests/test-seccomp.py b/tests/test-seccomp.py
+index ca5a76800..0baca6e43 100755
+--- a/tests/test-seccomp.py
++++ b/tests/test-seccomp.py
+@@ -342,6 +342,7 @@ def test_seccomp_denylist(self) -> None:
+             # these syscalls will legitimately fail with that code, so
+             # if they fail like this, it will be as a result of seccomp.
+             denylist.add_rule(seccomp.ERRNO(errno.ECONNREFUSED), 'chmod')
++            denylist.add_rule(seccomp.ERRNO(errno.ECONNREFUSED), 'fchmodat')
+             denylist.add_rule(seccomp.ERRNO(errno.ECONNREFUSED), 'chroot')
+             denylist.add_rule(seccomp.ERRNO(errno.ECONNREFUSED), 'prctl')
+             denylist.add_rule(
+@@ -411,6 +412,7 @@ def test_seccomp_stacked(self, allowlist_first=False) -> None:
+                     print('# Cannot add {} to allowlist: {!r}'.format(syscall, e))
+ 
+             denylist.add_rule(seccomp.ERRNO(errno.ECONNREFUSED), 'chmod')
++            denylist.add_rule(seccomp.ERRNO(errno.ECONNREFUSED), 'fchmodat')
+             denylist.add_rule(seccomp.ERRNO(errno.ECONNREFUSED), 'chroot')
+             denylist.add_rule(
+                 seccomp.ERRNO(errno.ECONNREFUSED), 'ioctl',
