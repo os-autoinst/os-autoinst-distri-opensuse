@@ -29,5 +29,11 @@ sub test_flags {
     return {fatal => 1, milestone => 0};
 }
 
+sub post_fail_hook {
+    my ($self) = @_;
+    collect_virt_system_logs();
+    $self->SUPER::post_fail_hook;
+}
+
 1;
 

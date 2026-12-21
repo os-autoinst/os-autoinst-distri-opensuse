@@ -7,6 +7,7 @@
 
 use Mojo::Base 'consoletest';
 use virt_autotest::common;
+use virt_autotest::utils qw(collect_virt_system_logs);
 use testapi;
 use utils;
 
@@ -23,6 +24,12 @@ sub run {
 
 sub test_flags {
     return {fatal => 1, milestone => 0};
+}
+
+sub post_fail_hook {
+    my ($self) = @_;
+    collect_virt_system_logs();
+    $self->SUPER::post_fail_hook;
 }
 
 1;
