@@ -15,6 +15,7 @@
   <li><a href="#Utils%3A%3ASystemd">Utils::Systemd</a>
     <ul>
       <li><a href="#disable_and_stop_service">disable_and_stop_service</a></li>
+      <li><a href="#disable_all_timers">disable_all_timers</a></li>
       <li><a href="#systemctl">systemctl</a></li>
       <li><a href="#get_started_systemd_services">get_started_systemd_services</a></li>
       <li><a href="#clear_started_systemd_services">clear_started_systemd_services</a></li>
@@ -32,6 +33,14 @@
 <pre><code>disable_and_stop_service($service_name[, mask_service =&gt; $mask_service][, ignore_failure =&gt; $ignore_failure]);</code></pre>
 
 <p>Disable and stop the service <code>$service_name</code>. Mask it if <i>$mask_service</i> evaluates to true. Default: false Raise a failure if <i>$ignore_failure</i> evaluates to true. Default: false</p>
+
+<h2 id="disable_all_timers">disable_all_timers</h2>
+
+<p>Mask all scheduled systemd timers.</p>
+
+<p>The timer list is read from the system at runtime with &#39;systemctl list-timers&#39;, so no unit names are hard-coded. Every timer found is masked with &#39;systemctl mask --now&#39;, which stops it and keeps it masked across reboots.</p>
+
+<p>Fails the test when masking fails. When no timers are found, records an info message and changes nothing. The masked timers are recorded as info.</p>
 
 <h2 id="systemctl">systemctl</h2>
 
