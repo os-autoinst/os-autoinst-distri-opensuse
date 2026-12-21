@@ -732,7 +732,8 @@
                 "6.1"
             ],
             "sle": [
-                "16.1"
+                "16.1",
+                "16.2"
             ]
         },
         "type": "ignore"
@@ -747,7 +748,8 @@
                 "6.2"
             ],
             "sle": [
-                "16.1"
+                "16.1",
+                "16.2"
             ]
         },
         "type": "ignore"
@@ -1660,7 +1662,8 @@
                 "Tumbleweed"
             ],
             "sle": [
-                "16.1"
+                "16.1",
+                "16.2"
             ]
         },
         "type": "bug"
@@ -2194,5 +2197,23 @@
                 "Tumbleweed"
             ]
         }
+    },
+    "bsc#1296843": {
+        "description": "Activation request for 'org\\.freedesktop\\.nm_dispatcher' failed\\.",
+        "products": {
+            "sle": [
+                "16.2"
+            ]
+        },
+        "type": "bug"
+   },
+   "bsc#1297116": {
+        "description": "cockpit-session.* deleted to break ordering cycle",
+        "products": {
+            "sle": [
+                "16.2"
+            ]
+        },
+        "type": "bug"
     }
 }
