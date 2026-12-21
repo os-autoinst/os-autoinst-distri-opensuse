@@ -54,19 +54,35 @@ sub run {
     assert_script_run 'curl -o /etc/rsyslog.d/10-tls-client.conf ' . data_url('rsyslog/10-tls-client.conf');
     if ($dtls) {
         assert_script_run 'curl -o /etc/rsyslog.d/20-dtls-client.conf ' . data_url('rsyslog/20-dtls-client.conf');
-        exec_and_insert_password 'scp -o StrictHostKeyChecking=no root@server:/etc/rsyslog-certs/client-cert.pem /etc/rsyslog-certs';
-        exec_and_insert_password 'scp -o StrictHostKeyChecking=no root@server:/etc/rsyslog-certs/client-key.pem /etc/rsyslog-certs';
     }
-    exec_and_insert_password 'scp -o StrictHostKeyChecking=no root@server:/etc/rsyslog-certs/ca.pem /etc/rsyslog-certs';
-    assert_script_run 'rsyslogd -N1';
+    # TLS and DTLS both use mutual authentication, so the client always needs its certificate
+    # intruder-*.pem: trusted CA but non-permitted name, used for the wrong-CN negative case
+    for my $file (qw(ca.pem client-cert.pem client-key.pem intruder-cert.pem intruder-key.pem)) {
+        exec_and_insert_password "scp -o StrictHostKeyChecking=no root\@server:/etc/rsyslog-certs/$file /etc/rsyslog-certs";
+    }
 
+    assert_script_run 'rsyslogd -N1';
     my $journald_cfg = '/etc/systemd/journald.conf /etc/systemd/journald.conf.d/ /usr/lib/systemd/journald.conf.d/';
     assert_script_run "grep -rq '^ForwardToSyslog=yes' $journald_cfg || "
       . "echo -e '[Journal]\\nForwardToSyslog=yes' > /etc/systemd/journald.conf.d/99-forward-to-syslog.conf";
     systemctl 'restart systemd-journald';
     assert_script_run '! journalctl -u rsyslog --since "-1min" --no-pager | grep -E "could not start|error creating disk queue"';
     systemctl 'restart rsyslog';
-    assert_script_run 'echo "TLS_TEST_SUCCESS" | openssl s_client -connect server:6514 -servername server -CAfile /etc/rsyslog-certs/ca.pem -quiet -no_ign_eof';
+    assert_script_run '! journalctl -u rsyslog --no-pager --since "-1min" | grep "MITM is possible"';
+    # TLS-OK case: rsyslog forwards these messages through the omfwd TLS action
+    assert_script_run('for i in 1 2 3; do logger -t tls_test "TLS_TEST_OK"; sleep 2; done');
+
+    # Negative case (wrong CA): a client certificate from an unknown CA must be rejected.
+    assert_script_run 'openssl req -new -x509 -nodes -days 1 -subj "/CN=UntrustedCA" -keyout /tmp/untrusted-ca-key.pem -out /tmp/untrusted-ca.pem';
+    assert_script_run 'openssl req -new -nodes -subj "/CN=client" -keyout /tmp/untrusted-key.pem -out /tmp/untrusted.csr';
+    assert_script_run 'openssl x509 -req -in /tmp/untrusted.csr -CA /tmp/untrusted-ca.pem -CAkey /tmp/untrusted-ca-key.pem -CAcreateserial -days 1 -out /tmp/untrusted-cert.pem';
+    # The server decides; with TLS 1.3 s_client may exit 0 even when rejected
+    script_run 'echo "UNTRUSTED_TLS_MSG" | timeout 20 openssl s_client -connect server:6514 -servername server '
+      . '-CAfile /etc/rsyslog-certs/ca.pem -cert /tmp/untrusted-cert.pem -key /tmp/untrusted-key.pem -quiet', timeout => 40;
+    # Fail case (wrong CN): certificate from the trusted CA, but the name is not in PermittedPeer
+    script_run 'echo "WRONG_CN_TLS_MSG" | timeout 20 openssl s_client -connect server:6514 -servername server '
+      . '-CAfile /etc/rsyslog-certs/ca.pem -cert /etc/rsyslog-certs/intruder-cert.pem -key /etc/rsyslog-certs/intruder-key.pem -quiet', timeout => 40;
+
     if ($dtls) {
         assert_script_run('for i in 1 2 3; do logger -t dtls_test "DTLS_TEST_OK"; sleep 2; done');
     }
