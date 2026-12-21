@@ -84,6 +84,7 @@ our @EXPORT = qw(
   qesap_remote_hana_public_ips
   qesap_wait_for_ssh
   qesap_cluster_logs
+  qesap_failure_log_collection
   qesap_upload_crm_report
   qesap_supportconfig_logs
   qesap_save_y2logs
@@ -2095,6 +2096,27 @@ sub qesap_cluster_logs {
         push(@log_files, $_) foreach (@diagnostic_logs);
         qesap_upload_logs();
     }
+}
+
+=head3 qesap_failure_log_collection
+
+    Shared body for the post_fail_hook of the non-fatal test_* modules.
+    It does not call SUPER::post_fail_hook: for PUBLIC_CLOUD_SLES4SAP that
+    would destroy the deployment, and the following test_ modules would
+    fail because there are no VMs left. It only collects the logs;
+    the destroy test module (always_run) destroys the deployment.
+
+    1. stops a command that can still run on the serial terminal
+    2. collects the cluster logs
+    3. uploads the local logs
+
+=cut
+
+sub qesap_failure_log_collection {
+    # Stop a command that can still run on the serial terminal.
+    type_string('', terminate_with => 'ETX');
+    qesap_cluster_logs();
+    qesap_upload_logs();
 }
 
 =head3 _qesap_cluster_configured

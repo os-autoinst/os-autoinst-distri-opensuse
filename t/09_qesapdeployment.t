@@ -1428,6 +1428,24 @@ subtest '[qesap_cluster_logs] crm report only with a cluster configuration on th
     set_var('PUBLIC_CLOUD_PROVIDER', undef);
 };
 
+subtest '[qesap_failure_log_collection] stops the terminal and collects the logs' => sub {
+    my $qesap = Test::MockModule->new('sles4sap::qesap::qesapdeployment', no_auto => 1);
+    my @type_string_calls;
+    my $cluster_logs_called;
+    my $upload_logs_called;
+
+    $qesap->redefine(type_string => sub { push @type_string_calls, [@_]; return; });
+    $qesap->redefine(qesap_cluster_logs => sub { $cluster_logs_called = 1; return; });
+    $qesap->redefine(qesap_upload_logs => sub { $upload_logs_called = 1; return; });
+
+    qesap_failure_log_collection();
+
+    is_deeply(\@type_string_calls, [['', 'terminate_with', 'ETX']],
+        'a command still running on the serial terminal is stopped');
+    ok($cluster_logs_called, 'the cluster logs are collected');
+    ok($upload_logs_called, 'the local logs are uploaded');
+};
+
 subtest '[_qesap_fetch_and_upload]' => sub {
     my $qesap = Test::MockModule->new('sles4sap::qesap::qesapdeployment', no_auto => 1);
     my @calls;
