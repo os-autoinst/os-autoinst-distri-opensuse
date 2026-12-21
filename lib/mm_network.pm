@@ -10,7 +10,7 @@ use testapi;
 use version_utils 'is_opensuse';
 use Utils::Architectures 'is_aarch64';
 use Utils::Systemd qw(systemctl);
-use utils qw(script_retry script_output_retry);
+use utils qw(script_retry);
 
 our @EXPORT = qw(configure_hostname get_host_resolv_conf is_networkmanager restart_networking
   configure_static_ip configure_dhcp configure_default_gateway configure_static_dns
@@ -66,6 +66,37 @@ sub is_networkmanager {
     return $networkmanager = $is_nm;
 }
 
+# Return the device and the NetworkManager connection id to configure.
+# Prefer an active, non-loopback connection. If no device is connected yet,
+# fall back to the first non-loopback connection profile and return an empty
+# device, so callers do not bind the profile to a bogus interface name.
+sub get_nm_connection {
+    my (%args) = @_;
+    my $wanted = $args{device};
+    my $retry = $args{retry} // 6;
+    my $delay = $args{delay} // 2;
+
+    for my $attempt (1 .. $retry) {
+        my $out = script_output('nmcli -t -f DEVICE,NAME connection show',
+            type_command => 1, proceed_on_failure => 1) // '';
+        my (@active, @all);
+        for my $line (grep { /\S/ } split /\n/, $out) {
+            my ($device, $name) = split /:/, $line, 2;
+            $device //= '';
+            next unless defined $name && length $name;
+            next if $name eq 'lo';
+            next if defined $wanted && $device ne $wanted;
+            my $entry = [$device, $name];
+            push @all, $entry;
+            push @active, $entry if length $device && $device ne 'lo';
+        }
+        my $pick = $active[0] // $all[0];
+        return @$pick if $pick;
+        sleep $delay if $attempt < $retry;
+    }
+    die "No NetworkManager connection found" . (defined $wanted ? " for device '$wanted'" : '');
+}
+
 sub configure_static_ip {
     my (%args) = @_;
     my $ip = $args{ip};
@@ -74,18 +105,13 @@ sub configure_static_ip {
     my $device = $args{device};
 
     if ($is_nm) {
-        my $nm_id;
-        $device //= '\S';
-        # DEVICE is empty in nmcli terse output while the connection is not active yet
-        my $nm_list = script_output_retry(
-            "nmcli -t -f DEVICE,NAME c | grep -v '^lo:' | grep -e '$device' | head -n1",
-            retry => 6, delay => 2, type_command => 1,
-            fail_message => "No NetworkManager connection for device '$device'");
-        ($device, $nm_id) = split(':', $nm_list);
+        my $nm_id = $args{nm_id};
+        ($device, $nm_id) = get_nm_connection(device => $device) unless $nm_id;
 
-        record_info('set_ip', "Device: $device\n NM ID: $nm_id\nIP: $ip\nMTU: $mtu");
+        my $ifname = (defined $device && length $device) ? " ifname '$device'" : '';
+        record_info('set_ip', 'Device: ' . ($device // '') . "\n NM ID: $nm_id\nIP: $ip\nMTU: $mtu");
 
-        assert_script_run "nmcli connection modify '$nm_id' ifname '$device' ip4 $ip ipv4.method manual 802-3-ethernet.mtu $mtu";
+        assert_script_run "nmcli connection modify '$nm_id'$ifname ip4 $ip ipv4.method manual 802-3-ethernet.mtu $mtu connection.autoconnect yes";
     } else {
         # Get MAC address
         my $net_conf = parse_network_configuration();
@@ -119,20 +145,15 @@ sub configure_dhcp {
 sub configure_default_gateway {
     my (%args) = @_;
     my $is_nm = $args{is_nm} // is_networkmanager();
-    my $device = $args{device} // '\S';
+    my $gw = $args{gw} // '10.0.2.2';
+    my $device = $args{device};
+    my $nm_id = $args{nm_id};
     if ($is_nm) {
-        my $nm_id;
-        # When $device is not specified grep just does nothing and first connection is selected
-        my $nm_list = script_output_retry(
-            "nmcli -t -f DEVICE,NAME c | grep -v '^lo:' | grep -e '$device' | head -n1",
-            retry => 6, delay => 2, type_command => 1,
-            fail_message => "No NetworkManager connection for device '$device'");
-        ($device, $nm_id) = split(':', $nm_list);
-
-        assert_script_run "nmcli connection modify '$nm_id' ipv4.gateway 10.0.2.2";
+        ($device, $nm_id) = get_nm_connection(device => $device) unless $nm_id;
+        assert_script_run "nmcli connection modify '$nm_id' ipv4.gateway '$gw'";
     } else {
         wait_serial($testapi::distri->{serial_term_prompt}, timeout => 5, quiet => 1) if is_aarch64;
-        enter_cmd("echo 'default 10.0.2.2 - -' > /etc/sysconfig/network/routes");
+        enter_cmd("echo 'default $gw - -' > /etc/sysconfig/network/routes");
     }
 }
 
@@ -142,11 +163,15 @@ sub configure_static_dns {
     my $nm_id = $args{nm_id};
     my $silent = $args{silent} // 0;
 
-    my $servers = join(" ", @{$conf->{nameserver}});
+    my $servers = join(" ", @{$conf->{nameserver} // []});
 
     if ($is_nm) {
-        $nm_id = script_output("nmcli -t -f NAME c | grep -v '^lo' | head -n 1") unless ($nm_id);
-        assert_script_run "nmcli connection modify '$nm_id' ipv4.dns '$servers'";
+        $nm_id //= (get_nm_connection())[1];
+        assert_script_run "nmcli connection modify '$nm_id' ipv4.dns '$servers' ipv4.ignore-auto-dns yes";
+        if (defined $conf->{search} && length $conf->{search}) {
+            (my $search = $conf->{search}) =~ s/\s+$//;
+            assert_script_run "nmcli connection modify '$nm_id' ipv4.dns-search '$search'";
+        }
     } else {
         assert_script_run("sync", timeout => 600) if is_aarch64;    # workaround for slow virtual disk device
         assert_script_run "sed -i -e 's|^NETCONFIG_DNS_STATIC_SERVERS=.*|NETCONFIG_DNS_STATIC_SERVERS=\"$servers\"|' /etc/sysconfig/network/config";
@@ -239,23 +264,38 @@ sub check_ip_in_subnet {
 }
 
 sub setup_static_mm_network {
-    my $ip = shift;
-    my $is_nm = is_networkmanager();
-    configure_static_ip(ip => $ip, is_nm => $is_nm);
-    configure_default_gateway(is_nm => $is_nm);
-    configure_static_dns(get_host_resolv_conf(), is_nm => $is_nm);
-    restart_networking(is_nm => $is_nm);
+    my ($ip, %args) = @_;
+    my $is_nm = $args{is_nm} // is_networkmanager();
+    my ($device, $nm_id);
+    ($device, $nm_id) = get_nm_connection(device => $args{device}) if $is_nm;
+    configure_static_ip(ip => $ip, mtu => $args{mtu}, device => $device, nm_id => $nm_id, is_nm => $is_nm);
+    configure_default_gateway(gw => $args{gw}, device => $device, nm_id => $nm_id, is_nm => $is_nm);
+    configure_static_dns(get_host_resolv_conf(), nm_id => $nm_id, is_nm => $is_nm);
+    restart_networking(gw => $args{gw}, nm_id => $nm_id, is_nm => $is_nm);
 }
 
 sub restart_networking {
     my (%args) = @_;
     my $is_nm = $args{is_nm} // is_networkmanager();
     my $gw = $args{gw} // '10.0.2.2';
+    my $nm_id = $args{nm_id};
 
     if ($is_nm) {
-        assert_script_run 'nmcli networking off';
-        assert_script_run 'nmcli networking on';
-        script_retry("journalctl --lines 10 -u NetworkManager | grep -E 'CONNECTED_(LOCAL|GLOBAL)'", retry => 20, delay => 1, fail_message => "NM didn't connect");
+        if ($nm_id) {
+            # Re-activate only the profile that was configured. A global
+            # 'nmcli networking off/on' also tears down unrelated connections.
+            script_run "nmcli connection down '$nm_id'";
+            if (script_run("nmcli connection up '$nm_id'") != 0) {
+                record_info('NM fallback', "Could not activate '$nm_id' directly, restarting NetworkManager connectivity");
+                assert_script_run 'nmcli networking off';
+                assert_script_run 'nmcli networking on';
+            }
+            script_retry("nmcli -t -f NAME connection show --active | grep -qxF '$nm_id'", retry => 20, delay => 1, fail_message => "NetworkManager connection '$nm_id' did not become active");
+        } else {
+            assert_script_run 'nmcli networking off';
+            assert_script_run 'nmcli networking on';
+            script_retry("journalctl --lines 10 -u NetworkManager | grep -E 'CONNECTED_(LOCAL|SITE|GLOBAL)'", retry => 20, delay => 1, fail_message => "NM didn't connect");
+        }
         # Wait until the connections are configured
         my $expected_nm_connectivity = get_var('EXPECTED_NM_CONNECTIVITY', 'full');
         if ($expected_nm_connectivity ne 'none') {
