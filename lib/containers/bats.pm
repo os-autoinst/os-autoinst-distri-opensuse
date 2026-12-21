@@ -694,6 +694,8 @@ sub patch_sources {
     my $github_org = "containers";
     if ($package =~ /runc|umoci/) {
         $github_org = "opencontainers";
+    } elsif ($package =~ /distribution/) {
+        $github_org = "distribution";
     } elsif ($package =~ /buildx|cli|compose|docker/) {
         $github_org = "docker";
     } elsif ($package =~ /moby/) {
