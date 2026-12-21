@@ -36,6 +36,41 @@ def get_xfails(args: List[str]) -> Dict[str, List[str]]:
     return xfails
 
 
+def normalize_status(root: ET.Element) -> None:
+    """
+    The OCI conformance runner only sets the "status"
+    attribute of a testcase. Add the <failure> and <skipped> elements that
+    this script and the openQA parser need, and fix the counters.
+    """
+    changed = False
+    for testcase in root.iter("testcase"):
+        status = testcase.get("status")
+        if status == "failure" and testcase.find("failure") is None:
+            ET.SubElement(testcase, "failure", message="failed")
+            changed = True
+        elif status == "skipped" and testcase.find("skipped") is None:
+            ET.SubElement(testcase, "skipped")
+            changed = True
+    if not changed:
+        return
+    for testsuite in root.iter("testsuite"):
+        testsuite.set("failures", str(len(testsuite.findall("./testcase/failure"))))
+        testsuite.set("skipped", str(len(testsuite.findall("./testcase/skipped"))))
+
+
+def is_xfail(casename: str, names: List[str]) -> bool:
+    """
+    A name ending in "/*" matches all the testcases starting with it
+    """
+    for name in names:
+        if name.endswith("/*"):
+            if casename.startswith(name[:-1]):
+                return True
+        elif casename == name:
+            return True
+    return False
+
+
 def patch_xml(file: str, info: str, xfails: Dict[str, List[str]]) -> None:
     """
     Patch XML with dict of expected failures
@@ -45,6 +80,9 @@ def patch_xml(file: str, info: str, xfails: Dict[str, List[str]]) -> None:
     except ET.ParseError as err:
         sys.exit(f"ERROR: {err}")
     root = tree.getroot()
+    # Only needed by the OCI conformance runner used in the distribution tests
+    if info.split()[:1] == ["distribution"]:
+        normalize_status(root)
 
     prefix = ""
     try:
@@ -92,12 +130,12 @@ def patch_xml(file: str, info: str, xfails: Dict[str, List[str]]) -> None:
 
             casename = testcase.get("name")  # type: ignore
             # Skip if not an expected failure
-            if xfails[xfails_key] and casename not in xfails[xfails_key]:
+            if xfails[xfails_key] and not is_xfail(casename, xfails[xfails_key]):
                 continue
 
             failure = testcase.find("failure")
             if failure is None:
-                if xfails[xfails_key]:
+                if xfails[xfails_key] and casename in xfails[xfails_key]:
                     # This test was expected to fail but passed
                     print(prefix + suitename, casename)
                 continue
