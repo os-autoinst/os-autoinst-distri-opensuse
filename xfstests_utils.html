@@ -30,9 +30,13 @@
       <li><a href="#record_env_pressure">record_env_pressure</a></li>
       <li><a href="#copy_all_log">copy_all_log</a></li>
       <li><a href="#reload_loop_device">reload_loop_device</a></li>
+      <li><a href="#mkfs_options">mkfs_options</a></li>
+      <li><a href="#format_xfstests_dev">format_xfstests_dev</a></li>
+      <li><a href="#has_snapshots">has_snapshots</a></li>
       <li><a href="#recover_after_crash">recover_after_crash</a></li>
       <li><a href="#umount_xfstests_dev">umount_xfstests_dev</a></li>
       <li><a href="#config_debug_option">config_debug_option</a></li>
+      <li><a href="#sut_unresponsive">sut_unresponsive</a></li>
       <li><a href="#test_run">test_run</a></li>
       <li><a href="#check_bugzilla_status">check_bugzilla_status</a></li>
     </ul>
@@ -103,9 +107,23 @@
 
 <p>Reload loop device for xfstests</p>
 
+<h2 id="mkfs_options">mkfs_options</h2>
+
+<p>Return the mkfs options for TEST_DEV and SCRATCH_DEV of this test suite, as (xfstests variable, value for xfstests, options for mkfs). Return an empty list for the default options.</p>
+
+<h2 id="format_xfstests_dev">format_xfstests_dev</h2>
+
+<p>Format a test or scratch device with the mkfs options of this test suite. With config =&gt; 1, also write the options to local.config for xfstests.</p>
+
+<h2 id="has_snapshots">has_snapshots</h2>
+
+<p>Return true if openQA can load a snapshot of the SUT after a failed subtest. The SUT of public cloud tests is a cloud instance, which a snapshot does not restore.</p>
+
 <h2 id="recover_after_crash">recover_after_crash</h2>
 
 <p>Recover the SUT after a subtest crashed or hung. Reboots the system (soft reboot on public cloud), saves kdump data when enabled and reloads loop devices so that the next subtest starts from a clean environment. Used by test_run. $cloud_instance is only used on public cloud.</p>
+
+<p>With responsive =&gt; 1, the SUT still runs commands but its I/O can hang, so a normal reboot can hang while it unmounts the file systems. Reboot with sysrq then, which does not wait for the I/O.</p>
 
 <h2 id="umount_xfstests_dev">umount_xfstests_dev</h2>
 
@@ -114,6 +132,10 @@
 <h2 id="config_debug_option">config_debug_option</h2>
 
 <p>Enable softlockup panic collection and could manually enable other setting by XFSTESTS_DEBUG</p>
+
+<h2 id="sut_unresponsive">sut_unresponsive</h2>
+
+<p>Fail the subtest when the SUT does not respond: keep its result in the worker-side status log, tell post_fail_hook to skip the commands on the SUT, which would only time out, and die.</p>
 
 <h2 id="test_run">test_run</h2>
 
