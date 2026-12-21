@@ -80,10 +80,7 @@ sub post_fail_hook {
     # destroys the deployment, and the next test_ modules fail.
     # Only collect the logs. The destroy test module (always_run)
     # destroys the deployment.
-    # Stop a command that can still run on the serial terminal.
-    type_string('', terminate_with => 'ETX');
-    qesap_cluster_logs();
-    qesap_upload_logs();
+    qesap_failure_log_collection();
 }
 
 1;
