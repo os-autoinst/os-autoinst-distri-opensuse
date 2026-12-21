@@ -13,7 +13,7 @@ use lockapi 'mutex_wait';
 use version_utils;
 use Carp qw(croak);
 use Utils::Architectures;
-use Utils::Systemd qw(systemctl disable_and_stop_service);
+use Utils::Systemd qw(systemctl disable_and_stop_service disable_all_timers);
 use Utils::Backends;
 use Mojo::UserAgent;
 use zypper qw(wait_quit_zypper);
@@ -63,6 +63,7 @@ our @EXPORT = qw(
   quit_packagekit
   wait_for_purge_kernels
   systemctl
+  disable_all_timers
   addon_decline_license
   addon_license
   addon_products_is_applicable

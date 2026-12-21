@@ -8,10 +8,11 @@ use Exporter;
 use Carp 'croak';
 use strict;
 use warnings;
-use testapi qw(script_run assert_script_run);
+use testapi qw(script_run assert_script_run script_output record_info);
 
 our @EXPORT = qw(
   disable_and_stop_service
+  disable_all_timers
   get_started_systemd_services
   clear_started_systemd_services
   systemctl
@@ -45,6 +46,31 @@ sub disable_and_stop_service {
     systemctl("mask $service_name", ignore_failure => $args{ignore_failure}) if ($args{mask_service});
     systemctl("disable $service_name", ignore_failure => $args{ignore_failure}) unless ($args{mask_service});
     systemctl("stop $service_name", ignore_failure => $args{ignore_failure});
+}
+
+=head2 disable_all_timers
+
+Mask all scheduled systemd timers.
+
+The timer list is read from the system at runtime with
+'systemctl list-timers', so no unit names are hard-coded. Every timer
+found is masked with 'systemctl mask --now', which stops it and keeps
+it masked across reboots.
+
+Fails the test when masking fails. When no timers are found, records
+an info message and changes nothing. The masked timers are recorded
+as info.
+
+=cut
+
+sub disable_all_timers {
+    my $timers = script_output('systemctl list-timers --all --no-legend --no-pager');
+    my @units;
+    for my $line (split /\n/, $timers) {
+        push @units, grep { /\.timer$/ } split ' ', $line;
+    }
+    record_info('Masking timers', @units ? join(', ', @units) : 'No timers found, nothing to mask');
+    systemctl('mask --now ' . join(' ', @units)) if @units;
 }
 
 =head2 systemctl
