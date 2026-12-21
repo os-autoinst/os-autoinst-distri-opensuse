@@ -65,6 +65,7 @@
           <li><a href="#qesap_upload_supportconfig_logs">_qesap_upload_supportconfig_logs</a></li>
           <li><a href="#qesap_cluster_log_cmds">_qesap_cluster_log_cmds</a></li>
           <li><a href="#qesap_cluster_logs">qesap_cluster_logs</a></li>
+          <li><a href="#qesap_failure_log_collection">qesap_failure_log_collection</a></li>
           <li><a href="#qesap_cluster_configured">_qesap_cluster_configured</a></li>
           <li><a href="#qesap_save_y2logs">qesap_save_y2logs</a></li>
           <li><a href="#qesap_host_is_reachable">_qesap_host_is_reachable</a></li>
@@ -1075,6 +1076,18 @@ Every host produces two tarballs, both created on the remote host and
 downloaded with Ansible, see C&lt;_qesap_ansible_collect_logs&gt;:
 &lt;host&gt;-qesap_logs.tar.gz with the install-time/cluster logs and
 &lt;host&gt;-hana_logs.tar.gz with the HANA runtime diagnostics.</code></pre>
+
+<h3 id="qesap_failure_log_collection">qesap_failure_log_collection</h3>
+
+<pre><code>Shared body for the post_fail_hook of the non-fatal test_* modules.
+It does not call SUPER::post_fail_hook: for PUBLIC_CLOUD_SLES4SAP that
+would destroy the deployment, and the following test_ modules would
+fail because there are no VMs left. It only collects the logs;
+the destroy test module (always_run) destroys the deployment.
+
+1. stops a command that can still run on the serial terminal
+2. collects the cluster logs
+3. uploads the local logs</code></pre>
 
 <h3 id="qesap_cluster_configured">_qesap_cluster_configured</h3>
 
