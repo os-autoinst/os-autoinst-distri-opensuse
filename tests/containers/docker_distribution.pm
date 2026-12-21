@@ -19,13 +19,14 @@ use containers::bats;
 
 my $registry_bin = "/usr/bin/registry";
 my $results = "/var/tmp/distribution-results";
+# The storage drivers tested by tests/conformance
+my @drivers = qw(inmemory filesystem);
 my $version;
 
 sub setup {
     my $self = shift;
     my @pkgs = qw(distribution-registry docker go1.27);
     $self->setup_pkgs(@pkgs);
-    install_gotestsum;
 
     record_info "distribution-registry package info", script_output("rpm -qi distribution-registry");
     record_info "registry go version", script_output("go version -m $registry_bin");
@@ -52,16 +53,38 @@ sub run {
     );
     my $env = join " ", map { "$_=\"$env{$_}\"" } sort keys %env;
 
+    # The runner writes a JUnit file for each storage driver. We don't use gotestsum
+    # because its JUnit file only has 3 tests.
     run_command "cd /var/tmp/distribution";
     run_command "rm -rf $results";
-    run_timeout_command "$env gotestsum --junitfile distribution.xml --format standard-verbose --packages='./tests/conformance' -- -v -tags conformance -count=1 -run TestOCIConformance &> distribution.txt", no_assert => 1, timeout => 1800;
+    run_timeout_command "$env go test -v -tags conformance -count=1 -run TestOCIConformance ./tests/conformance &> distribution.txt", no_assert => 1, timeout => 1800;
     upload_logs "distribution.txt", failok => 1;
-    # The conformance runner also writes its own reports
-    script_run "tar czf distribution-results.tgz -C $results .";
-    upload_logs "distribution-results.tgz", failok => 1;
-    die "Testsuite failed" if script_run("test -s distribution.xml");
-    patch_junit "distribution", $version, "distribution.xml";
-    parse_extra_log(XUnit => "distribution.xml", timeout => 180);
+
+    # The names are "<group>/<test>" and have an empty classname. A trailing "/*" matches the whole group.
+    my @xfails = map { "::OCI Conformance Test/$_" } (
+        # sha512 digests: https://github.com/distribution/distribution/issues/4420
+        # and https://github.com/distribution/distribution/pull/4946
+        "sha512/*",
+        "sha512 blobs/*",
+        "tag-param-sha512/*",
+        # OCI 1.1 referrers API: https://github.com/distribution/distribution/pull/4828
+        "empty/referrers",
+        "artifacts-with-subject/*",
+        "index-with-subject/*",
+        "missing-subject/*",
+        # No upstream issue found for this one
+        "non-distributable-layers/*",
+    );
+    my %xfails = (
+        inmemory => [@xfails],
+        filesystem => [@xfails],
+    );
+    foreach my $driver (@drivers) {
+        my $xml = "distribution-$driver.xml";
+        run_command "cp $results/$driver/run-*/junit.xml $xml";
+        patch_junit "distribution", $version, $xml, @{$xfails{$driver}};
+        parse_extra_log(XUnit => $xml, timeout => 180);
+    }
 }
 
 sub cleanup {
