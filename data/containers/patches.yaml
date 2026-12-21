@@ -14,6 +14,10 @@ aardvark-dns:
   623:
     max: "1.17.0"
 
+bubblewrap:
+  # https://github.com/containers/bubblewrap/pull/854 - tests: Also deny fchmodat in the seccomp denylist tests
+  854:
+
 buildah:
   # https://github.com/containers/buildah/pull/5495 is needed to skip nixery.dev registry
   # https://github.com/containers/buildah/pull/6226 is needed for bud & run

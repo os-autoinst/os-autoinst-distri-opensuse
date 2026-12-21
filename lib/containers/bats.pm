@@ -41,6 +41,7 @@ our @EXPORT = qw(
   go_arch
   install_docker_compose
   install_gotestsum
+  install_tap2junit
   numeric_version
   patch_junit
   patch_sources
@@ -341,6 +342,18 @@ sub install_gotestsum {
     run_command 'export GOPATH=$HOME/go';
     run_command 'export PATH=$GOPATH/bin:$PATH';
     run_command 'go install gotest.tools/gotestsum@v1.13.0';
+}
+
+sub install_tap2junit {
+    # We need tap2junit to convert TAP output to JUnit XML.
+    # Install it in /usr/local/bin so that all the users can run it.
+    return if (script_run("command -v tap2junit") == 0);
+    my $version = get_var("TAP2JUNIT_VERSION", "v0.3.0");
+    my $url = "https://github.com/ricardobranco777/tap2junit/releases/download/$version";
+    my $file = "tap2junit-linux-" . go_arch(get_required_var("ARCH"));
+    run_command "curl $curl_opts -f -o /usr/local/bin/tap2junit $url/$file", timeout => 960;
+    run_command "chmod +x /usr/local/bin/tap2junit";
+    record_info("tap2junit", script_output("tap2junit -version"));
 }
 
 sub install_bats {
