@@ -104,7 +104,8 @@ sub run {
     # ensure pkg installation, sealert needs the Gtk3 typelib on SLE 16+
     my $packages = 'setroubleshoot-server setroubleshoot';
     $packages .= ' typelib-1_0-Gtk-3_0' if (is_sle('>=16.0') || is_leap('>=16.0'));
-    install_package($packages);
+    # On transactional systems, boot into the new snapshot to activate the packages
+    install_package($packages, trup_reboot => 1);
 
     assert_script_run 'rpm -q setroubleshoot-plugins';
     ensure_setroubleshootd_cannot_be_directly_run_as_root;
