@@ -550,6 +550,9 @@ sub run {
         boot_to_console($self);
     }
 
+    # Mask all scheduled systemd timers, they interfere with long-running tests (poo#211946)
+    disable_all_timers() if is_sle_micro('>=6.0') || is_sle('>=16.0');
+
     # Re-register the system if its SCC registration is invalid
     if (is_sle && get_var('SCC_REGCODE')) {
         my $status = script_output('SUSEConnect --status-text', proceed_on_failure => 1);
