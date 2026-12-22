@@ -378,6 +378,9 @@ text editors are capable of automating this.
   `openqa: Clone https://openqa.opensuse.org/tests/<JOB_ID>` in the PR description.
   This only works for jobs on https://openqa.opensuse.org. For other jobs you can
   use the [openqa-clone-custom-git-refspec][2] script.
+  Link verification runs in the PR description as openQA SVG badges linking to
+  the step deep link, e.g.
+  `[![openQA](https://openqa.opensuse.org/tests/<ID>/badge)](https://openqa.opensuse.org/tests/<ID>#step/<module>/<n>)`
 * Leverage [collapsed-sections][5] to split large bodies into digestable blocks,
   leaving the most important details to the main section (A a paragraph explaining
   the changes and links to verification runs, ticket, failing test) and the rest

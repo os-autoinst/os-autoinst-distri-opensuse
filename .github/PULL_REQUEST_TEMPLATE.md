@@ -2,4 +2,4 @@
 
 - Related ticket: https://progress.opensuse.org/issues/xyz
 - Needles: https://github.com/os-autoinst/os-autoinst-needles-opensuse/pull/xyz
-- Verification run: openqa.mypersonalinstance.de/tests/xyz#step/module/x
+- Verification run: [![openQA](https://openqa.opensuse.org/tests/xyz/badge)](https://openqa.opensuse.org/tests/xyz#step/module/x)
