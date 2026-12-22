@@ -34,7 +34,17 @@ sub run {
         $device = $1;
     }
 
-    die "No USB storage device found in lsscsi output" unless $device;
+    unless ($device) {
+        my $dmesg = script_output('dmesg', proceed_on_failure => 1, timeout => 180);
+        my @stalled = grep { /usb.*can't set config.*error -32/i } split /\n/, $dmesg;
+        record_info('USB stick hang',
+            "Hardware issue: the USB stick firmware hangs and the kernel cannot configure it.\n"
+              . "Only a physical re-seat of the stick fixes it. Please file a ticket.\n\n"
+              . join("\n", @stalled) . "\n\n"
+              . script_output('lsusb', proceed_on_failure => 1),
+            result => 'fail') if @stalled;
+        die "No USB storage device found in lsscsi output";
+    }
 
     record_info("USB Found", "Using device: $device");
     # create filesystem, mountpoint and temporary file
