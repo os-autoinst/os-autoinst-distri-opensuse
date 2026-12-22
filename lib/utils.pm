@@ -1618,7 +1618,7 @@ containing alphanumerical characters.
 =cut
 
 sub random_string {
-    my ($self, $length) = @_;
+    my ($length) = @_;
     $length //= 4;
     my @chars = ('A' .. 'Z', 'a' .. 'z', 0 .. 9);
     return join '', map { @chars[rand @chars] } 1 .. $length;

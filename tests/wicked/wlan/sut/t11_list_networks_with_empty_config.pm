@@ -70,10 +70,10 @@ sub run {
 
     for my $ifcfg (@{$self->ifcfg_wlan}) {
 
-        $self->ssid(random_string(undef, 8));
-        $self->ssid_1(random_string(undef, 8));
-        $self->ssid_2(random_string(undef, 8));
-        $self->ssid_3(random_string(undef, 8));
+        $self->ssid(random_string(8));
+        $self->ssid_1(random_string(8));
+        $self->ssid_2(random_string(8));
+        $self->ssid_3(random_string(8));
         $self->hostapd_start($self->hostapd_conf());
 
         $self->write_cfg('/etc/sysconfig/network/ifcfg-' . $self->sut_ifc, $ifcfg);
