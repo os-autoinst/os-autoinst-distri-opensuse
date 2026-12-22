@@ -1183,7 +1183,9 @@ sub tianocore_disable_secureboot {
 
     # There might be a boot menu before the mainmenu.
     # Wait until the main menu appears and move to the EFI firmware setup, if the boot menu is present
+    my $tries = 5;
     while (!check_screen('tianocore-mainmenu')) {
+        die 'Firmware setup main menu did not show up' unless $tries--;
         wait_still_screen();
         if (check_screen('tianocore-bootmenu')) {
             send_key_until_needlematch("tianocore-bootmenu-EFI-fimware-selected", 'down');
