@@ -58,7 +58,7 @@ sub run {
 
     select_serial_terminal;
 
-    if (get_var('SCC_REGCODE_LIVE')) {
+    if (get_var('SCC_REGCODE_LIVE') && is_sle('<16')) {
         # https://progress.opensuse.org/issues/133514
         my $live_reg_code = get_var('SCC_REGCODE_LIVE');
         add_suseconnect_product(get_addon_fullname('live'), undef, undef, "-r $live_reg_code");
