@@ -16,11 +16,13 @@
 
 use Mojo::Base 'sles4sap::sap_deployment_automation_framework::basetest';
 
-use sles4sap::sap_deployment_automation_framework::deployment;
-use sles4sap::console_redirection;
 use serial_terminal qw(select_serial_terminal);
 use testapi;
 use utils;
+use sles4sap::console_redirection;
+use sles4sap::sap_deployment_automation_framework::deployment;
+use sles4sap::sap_deployment_automation_framework::sdaf_registration;
+
 
 sub test_flags {
     return {fatal => 1};
@@ -49,19 +51,12 @@ sub run {
     connect_target_to_serial();
 
     # Re-register - Repair registration on cloned VM
-    record_info('Register', 'Repairing registration on cloned VM');
-    my @cleanup_retries = (1 .. 3);
-    my $cleanup_rc;
-    while (shift @cleanup_retries) {
-        $cleanup_rc = script_run('sudo registercloudguest --clean', timeout => 180);
-        last unless $cleanup_rc;
-    }
-    die 'Registration cleanup attempts failed' if $cleanup_rc;
+    my $registration = sles4sap::sap_deployment_automation_framework::sdaf_registration->new();
+    my $registered = $registration->registration_repair(sudo => 1);
 
-    my $register_rc = script_run('sudo registercloudguest --force-new', timeout => 180);
     collect_guestregister_logs();
-    die 'Registration attempts failed. Check logs for details' if $register_rc;
-    record_info('Reg OK', 'Registration repaired');
+    die 'Registration attempts failed. Check logs for details' unless $registered;
+    record_info('Reg OK', 'All registration checks passed');
 
     # It is a workaround for https://github.com/ansible/ansible/issues/82758:
     #   (Heads up: Python 3.13 will remove the module crypt, impacting ansible)
