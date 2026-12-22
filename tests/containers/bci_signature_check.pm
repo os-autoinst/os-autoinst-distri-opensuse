@@ -10,7 +10,6 @@ use Mojo::Base 'consoletest';
 use XML::LibXML;
 use utils qw(zypper_call script_retry systemctl);
 use version_utils qw(get_os_release is_sle);
-use db_utils qw(push_image_data_to_db);
 use containers::common;
 use testapi;
 use serial_terminal 'select_serial_terminal';
