@@ -26,7 +26,8 @@ use utils;
 use version_utils qw(is_sle is_public_cloud get_version_id is_transactional is_sle_micro check_version);
 use transactional qw(process_reboot);
 use registration qw(get_addon_fullname add_suseconnect_product %ADDONS_REGCODE);
-use maintenance_smelt qw(is_embargo_update);
+use List::Util qw(max);
+use maintenance_smelt ();
 use publiccloud::zypper ();
 
 # Indicating if the openQA port has been already allowed via SELinux policies
@@ -38,6 +39,9 @@ our @EXPORT = qw(
   define_secret_variable
   get_credentials
   validate_repo
+  classify_repo
+  parse_incident_repo
+  submissions_table
   is_byos
   is_ondemand
   is_ec2
@@ -345,23 +349,73 @@ sub register_addons_in_pc {
 }
 
 # Validation for update repos
-sub validate_repo {
-    my ($maintrepo) = @_;
+=head2 parse_incident_repo
+
+ parse_incident_repo($url);
+
+Returns a hash reference with the C<incident> number and C<type> (C<Maintenance>
+or C<PTF>) for a maintenance repository URL, or C<undef> for any other URL.
+
+=cut
+
+sub parse_incident_repo {
+    my ($repo) = @_;
+    return undef unless $repo =~ /\/(PTF|Maintenance):\/(\d+)/;
+    return {incident => $2, type => $1};
+}
+
+=head2 classify_repo
+
+ classify_repo($url);
+
+Validates an update repository and returns a hash reference with the keys C<ok>,
+C<reason> (C<ok>, C<embargoed> or C<unvalidated>) and, for maintenance incidents,
+C<incident>, C<type>, C<project>, C<sr> and C<packages>.
+
+=cut
+
+sub classify_repo {
+    my ($repo) = @_;
     if (is_sle_micro('>=6.0') || is_sle('>=16') || get_var("PUBLIC_CLOUD_XFS")) {
         record_info("Product Increments", "Can't validate repository");
-        return 1;
+        return {ok => 1, reason => 'unvalidated'};
     }
-    if ($maintrepo =~ /\/(PTF|Maintenance):\/(\d+)/g) {
-        my ($incident, $type) = ($2, $1);
-        die "We did not detect incident number for URL \"$maintrepo\". We detected \"$incident\"" unless $incident =~ /\d+/;
-        if (is_embargo_update($incident, $type)) {
-            record_info("EMBARGOED", "The repository \"$maintrepo\" belongs to embargoed incident number \"$incident\"");
-            script_run("echo 'The repository \"$maintrepo\" belongs to embargoed incident number \"$incident\"'");
-            return 0;
-        }
-        return 1;
-    }
-    die "Unexpected URL \"$maintrepo\"";
+    my $parsed = parse_incident_repo($repo) // die "Unexpected URL \"$repo\"";
+    my ($incident, $type) = @{$parsed}{qw(incident type)};
+    return {ok => 1, reason => 'ok', %$parsed} if $type eq 'PTF';
+    my $info = maintenance_smelt::get_incident_info($incident);
+    my %result = (ok => 1, reason => 'ok', %$parsed, project => $info->{project}, sr => $info->{sr}, packages => $info->{packages});
+    return \%result unless $info->{embargoed};
+    record_info("EMBARGOED", "The repository \"$repo\" belongs to embargoed incident number \"$incident\"");
+    script_run("echo 'The repository \"$repo\" belongs to embargoed incident number \"$incident\"'");
+    return {%result, ok => 0, reason => 'embargoed', embargoed => 1};
+}
+
+sub validate_repo {
+    my ($maintrepo) = @_;
+    return classify_repo($maintrepo)->{ok};
+}
+
+=head2 submissions_table
+
+ submissions_table(@repo_info);
+
+Renders one C<S:M:E<lt>incidentE<gt>:E<lt>release requestE<gt>> line per tested
+incident, with its packages and the embargo state. Deduplicates and sorts by
+incident number.
+
+=cut
+
+sub submissions_table {
+    my %seen;
+    my @infos = sort { $a->{incident} <=> $b->{incident} }
+      grep { $_->{incident} && !$seen{$_->{incident}}++ } @_;
+    return () unless @infos;
+    my @packages = map { @{$_->{packages} // []} ? join(', ', @{$_->{packages}}) : '(packages unknown)' } @infos;
+    my $width = max(map { length } @packages);
+    return map {
+        sprintf("S:M:%d:%s  %-${width}s%s", $infos[$_]{incident}, $infos[$_]{sr} // '?', $packages[$_], $infos[$_]{embargoed} ? '  EMBARGOED' : '')
+    } 0 .. $#infos;
 }
 
 =head2 get_credentials
