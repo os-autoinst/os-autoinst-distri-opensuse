@@ -9,11 +9,16 @@
 # Maintainer: QE Installation and Migration (QE Iam) <none@suse.de>
 
 package Distribution::Sle::16Latest;
-use parent Distribution::Sle::AgamaDevel;
+use parent 'Distribution::Sle::AgamaDevel';
 use strict;
 use warnings FATAL => 'all';
 
 use Yam::Agama::Pom::GrubMenuSlesPage;
+use Yam::Agama::Pom::SystemdBootMenuSlesPage;
+
+sub get_systemd_boot_menu_installed_system {
+    return Yam::Agama::Pom::SystemdBootMenuSlesPage->new();
+}
 
 sub get_grub_menu_installed_system {
     my $self = shift;
