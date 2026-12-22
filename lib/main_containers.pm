@@ -367,7 +367,6 @@ sub _load_container_tests {
         # Container Image tests common
         loadtest 'containers/host_configuration';
         if (get_var('BCI_TESTS')) {
-            loadtest 'containers/bci_collect_stats' if (get_var('IMAGE_STORE_DATA'));
             # Note: bci_version_check requires jq.
             loadtest 'containers/bci_version_check' if (get_var('CONTAINER_IMAGE_TO_TEST') && get_var('CONTAINER_IMAGE_BUILD'));
             loadtest('containers/bci_reproducible_build') if get_var('CONTAINER_REPRODUCIBLE_IMAGE_TO_TEST');

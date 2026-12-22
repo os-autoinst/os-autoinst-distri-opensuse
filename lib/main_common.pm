@@ -630,9 +630,6 @@ sub load_jeos_tests {
     } else {
         loadtest "jeos/firstrun";
         loadtest "jeos/host_config" unless (is_bootloader_sdboot || is_bootloader_grub2_bls);
-        if (get_var('POSTGRES_IP')) {
-            loadtest "jeos/image_info";
-        }
 
     }
 
