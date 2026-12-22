@@ -72,6 +72,7 @@ schedule:
     - console/oqa_agnostic/unzip_agnostic
     - console/oqa_agnostic/gpg_agnostic
     - console/rsync
+    - console/syncthing
     - console/shells
     - console/oqa_agnostic/sudo_agnostic
     - console/dstat
