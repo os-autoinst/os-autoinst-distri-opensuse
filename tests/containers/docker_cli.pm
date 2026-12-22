@@ -19,8 +19,6 @@ use containers::bats;
 my $firewall_backend;
 my $version;
 my $port = 2376;
-# Note: Remove and assume true when Docker v29.7.x arrives on all SLES versions
-my $has_private_registries = 0;
 
 sub setup {
     my $self = shift;
@@ -66,19 +64,11 @@ sub setup {
     my $ip_addr = script_output("ip -j route get 8.8.8.8 | jq -Mr '.[0].prefsrc'");
     run_command "docker swarm init --advertise-addr $ip_addr" unless ($firewall_backend eq "nftables");
 
-    $has_private_registries = script_run("test -f e2e/testdata/registry/certs/gen-certs.sh") == 0;
-    record_info "private registries", $has_private_registries ? "present" : "not present in this cli checkout";
+    run_command "sh e2e/testdata/registry/certs/gen-certs.sh";
+    run_command "mkdir -p '/etc/docker/certs.d/tlsregistry:5003'";
+    run_command "cp e2e/testdata/registry/certs/ca.crt '/etc/docker/certs.d/tlsregistry:5003/ca.crt'";
 
-    my $compose_files = "./e2e/compose-env.yaml";
-    my @compose_services = ("registry");
-
-    if ($has_private_registries) {
-        run_command "sh e2e/testdata/registry/certs/gen-certs.sh";
-
-        run_command "mkdir -p '/etc/docker/certs.d/tlsregistry:5003'";
-        run_command "cp e2e/testdata/registry/certs/ca.crt '/etc/docker/certs.d/tlsregistry:5003/ca.crt'";
-
-        write_sut_file("e2e/compose-env.override.yaml", <<'EOF');
+    write_sut_file("e2e/compose-env.override.yaml", <<'EOF');
 services:
   privateregistry:
     ports:
@@ -87,9 +77,9 @@ services:
     ports:
       - "5003:5003"
 EOF
-        $compose_files .= ":./e2e/compose-env.override.yaml";
-        push @compose_services, ("privateregistry", "tlsregistry");
-    }
+
+    my $compose_files = "./e2e/compose-env.yaml:./e2e/compose-env.override.yaml";
+    my @compose_services = qw(registry privateregistry tlsregistry);
 
     # Init Docker Compose
     run_command "COMPOSE_PROJECT_NAME=clie2e COMPOSE_FILE=$compose_files " .
@@ -137,8 +127,7 @@ sub run {
 
 sub cleanup {
     script_run "docker rm -vf registry";
-    my $compose_files = "./e2e/compose-env.yaml";
-    $compose_files .= ":./e2e/compose-env.override.yaml" if $has_private_registries;
+    my $compose_files = "./e2e/compose-env.yaml:./e2e/compose-env.override.yaml";
     script_run "COMPOSE_PROJECT_NAME=clie2e COMPOSE_FILE=$compose_files docker compose down -v --rmi all";
     script_run "docker swarm leave -f" unless ($firewall_backend eq "nftables");
     cleanup_docker;
