@@ -58,19 +58,6 @@ def normalize_status(root: ET.Element) -> None:
         testsuite.set("skipped", str(len(testsuite.findall("./testcase/skipped"))))
 
 
-def is_xfail(casename: str, names: List[str]) -> bool:
-    """
-    A name ending in "/*" matches all the testcases starting with it
-    """
-    for name in names:
-        if name.endswith("/*"):
-            if casename.startswith(name[:-1]):
-                return True
-        elif casename == name:
-            return True
-    return False
-
-
 def patch_xml(file: str, info: str, xfails: Dict[str, List[str]]) -> None:
     """
     Patch XML with dict of expected failures
@@ -130,12 +117,12 @@ def patch_xml(file: str, info: str, xfails: Dict[str, List[str]]) -> None:
 
             casename = testcase.get("name")  # type: ignore
             # Skip if not an expected failure
-            if xfails[xfails_key] and not is_xfail(casename, xfails[xfails_key]):
+            if xfails[xfails_key] and casename not in xfails[xfails_key]:
                 continue
 
             failure = testcase.find("failure")
             if failure is None:
-                if xfails[xfails_key] and casename in xfails[xfails_key]:
+                if xfails[xfails_key]:
                     # This test was expected to fail but passed
                     print(prefix + suitename, casename)
                 continue
