@@ -1,6 +1,6 @@
 # SUSE's openQA tests
 #
-# Copyright 2012-2026 SUSE LLC
+# Copyright SUSE LLC
 # SPDX-License-Identifier: FSFAP
 
 # Package: synce4l gpsd

@@ -1,4 +1,4 @@
-# Copyright 2020-2025 SUSE LLC
+# Copyright SUSE LLC
 # SPDX-License-Identifier: GPL-2.0-or-later
 #
 # Summary: Verify TPM2 asymmetric sign/verify, persistent key reuse and PCR policy signing

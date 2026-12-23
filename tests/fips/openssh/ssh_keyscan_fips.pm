@@ -1,4 +1,4 @@
-# Copyright 2025 SUSE LLC
+# Copyright SUSE LLC
 # SPDX-License-Identifier: GPL-2.0-or-later
 #
 # Summary: The test is meant to run on FIPS enabled systems.

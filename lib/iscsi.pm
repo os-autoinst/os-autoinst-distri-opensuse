@@ -1,4 +1,4 @@
-# Copyright 2018 - 2026 SUSE LLC
+# Copyright SUSE LLC
 # SPDX-License-Identifier: FSFAP
 
 # SUSE's openQA tests

@@ -1,7 +1,7 @@
 # SUSE's SLES4SAP openQA tests
 
 #
-# Copyright 2024 SUSE LLC
+# Copyright SUSE LLC
 # SPDX-License-Identifier: FSFAP
 
 # Summary: Set up NFS server and clients for NetWeaver tests

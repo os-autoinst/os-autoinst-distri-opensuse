@@ -1,6 +1,6 @@
 # Evolution tests
 #
-# Copyright 2017-2020 SUSE LLC
+# Copyright SUSE LLC
 # SPDX-License-Identifier: FSFAP
 
 # Package: dovecot postfix openssl

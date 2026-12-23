@@ -1,4 +1,4 @@
-# Copyright 2015-2016 SUSE LLC
+# Copyright SUSE LLC
 # SPDX-License-Identifier: GPL-2.0-or-later
 
 # Summary: test to import gpg keys

@@ -1,6 +1,6 @@
 # SUSE's openQA tests
 #
-# Copyright 2026 SUSE LLC
+# Copyright SUSE LLC
 # SPDX-License-Identifier: FSFAP
 # Summary: Generic kernel-related helpers shared across kernel test modules.
 # Maintainer: Kernel QE <kernel-qa@suse.de>

@@ -1,4 +1,4 @@
-# Copyright 2015-2022 SUSE LLC
+# Copyright SUSE LLC
 # SPDX-License-Identifier: GPL-2.0-or-later
 
 package python_version_utils;

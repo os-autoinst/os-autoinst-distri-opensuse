@@ -1,6 +1,6 @@
 # SUSE's openQA tests
 #
-# Copyright ?? 2012-2019 SUSE LLC
+# Copyright ?? SUSE LLC
 # SPDX-License-Identifier: FSFAP
 #
 # Summary: Setup dns service for virtual machines to have dns compatiable name.

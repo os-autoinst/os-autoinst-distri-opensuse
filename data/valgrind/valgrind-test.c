@@ -1,6 +1,6 @@
 /* Valgrind test program
  * 
- * Copyright 2020 SUSE LLC
+ * Copyright SUSE LLC
  * SPDX-License-Identifier: FSFAP
  * 
  * Memory leak, uninitialzed values, out-of-bounds read test program to testing

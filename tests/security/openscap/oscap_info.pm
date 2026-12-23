@@ -1,4 +1,4 @@
-# Copyright 2018 SUSE LLC
+# Copyright SUSE LLC
 # SPDX-License-Identifier: GPL-2.0-or-later
 #
 # Summary: Determine type and print information about a openscap source file

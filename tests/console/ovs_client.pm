@@ -1,6 +1,6 @@
 #SUSE's openQA tests
 #
-# Copyright 2020 SUSE LLC
+# Copyright SUSE LLC
 # SPDX-License-Identifier: FSFAP
 #
 # Summary: Test IPsec tunnel in Open vSwitch with 3 different authentication methods

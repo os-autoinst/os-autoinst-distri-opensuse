@@ -1,6 +1,6 @@
 # oSUSE's openQA tests
 #
-# Copyright 2025 SUSE LLC
+# Copyright SUSE LLC
 # SPDX-License-Identifier: FSFAP
 
 # Summary: Setup and verify br0 bridge network for SLES16 virtualization host

@@ -1,4 +1,4 @@
-# Copyright 2015-2018 SUSE Linux Products GmbH
+# Copyright SUSE Linux Products GmbH
 # SPDX-License-Identifier: GPL-2.0-or-later
 
 # Summary: Shut down the system

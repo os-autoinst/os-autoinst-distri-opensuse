@@ -1,6 +1,6 @@
 # SLE15 migration tests
 #
-# Copyright 2023 SUSE LLC
+# Copyright SUSE LLC
 # SPDX-License-Identifier: FSFAP
 
 # Summary: Some modules don't exist on the target product, need to remove these modules before migration

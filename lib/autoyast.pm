@@ -5,7 +5,7 @@ Provide translations for autoyast XML file
 =cut
 # SUSE's openQA tests
 #
-# Copyright 2018-2021 SUSE LLC
+# Copyright SUSE LLC
 # SPDX-License-Identifier: FSFAP
 
 # Summary: Provide translations for autoyast XML file

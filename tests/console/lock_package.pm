@@ -1,6 +1,6 @@
 # SUSE's openQA tests
 #
-# Copyright 2017 SUSE LLC
+# Copyright SUSE LLC
 # SPDX-License-Identifier: FSFAP
 
 # Summary: lock package test mainly used for migration testsuite - poo#17206

@@ -1,6 +1,6 @@
 # XEN regression tests
 #
-# Copyright 2019 SUSE LLC
+# Copyright SUSE LLC
 # SPDX-License-Identifier: FSFAP
 
 # Package: openssh zypper

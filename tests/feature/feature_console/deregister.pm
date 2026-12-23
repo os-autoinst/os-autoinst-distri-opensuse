@@ -1,4 +1,4 @@
-# Copyright 2017 SUSE LLC
+# Copyright SUSE LLC
 # SPDX-License-Identifier: GPL-2.0-or-later
 
 # Summary: Test the function of SUSEConnect to deregister a module

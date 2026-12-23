@@ -1,4 +1,4 @@
-# Copyright 2025-2026 SUSE LLC
+# Copyright SUSE LLC
 # SPDX-License-Identifier: FSFAP
 
 # Summary: Test K8s distribution through ECM's distros-test-framework.

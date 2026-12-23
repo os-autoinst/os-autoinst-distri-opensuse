@@ -1,5 +1,5 @@
 # SUSE's openQA tests
-# Copyright 2025 SUSE LLC
+# Copyright SUSE LLC
 # SPDX-License-Identifier: GPL-2.0-or-later
 #
 # Summary: Prepare qcow2 format nvram template files to run uefi vm snapshot test.

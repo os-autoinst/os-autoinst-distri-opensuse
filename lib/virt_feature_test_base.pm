@@ -1,6 +1,6 @@
 # VIRSH TEST MODULE BASE PACKAGE
 #
-# Copyright 2022 SUSE LLC
+# Copyright SUSE LLC
 # SPDX-License-Identifier: FSFAP
 #
 # Summary: This is the base package for virsh test modules, for example,

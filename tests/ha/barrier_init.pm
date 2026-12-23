@@ -1,6 +1,6 @@
 # SUSE's openQA tests
 #
-# Copyright 2016-2026 SUSE LLC
+# Copyright SUSE LLC
 # SPDX-License-Identifier: FSFAP
 
 # Summary: Initialize barriers used in HA cluster tests

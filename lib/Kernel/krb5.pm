@@ -1,6 +1,6 @@
 # SUSE's openQA tests
 #
-# Copyright 2026 SUSE LLC
+# Copyright SUSE LLC
 # SPDX-License-Identifier: FSFAP
 # Summary: Minimal Kerberos realm helpers for kernel multi-machine tests.
 # Maintainer: Kernel QE <kernel-qa@suse.de>

@@ -5,7 +5,7 @@ Library to verify image data integrity by comparing SHA256 and SHA512 checksums
 =cut
 # SUSE's openQA tests
 #
-# Copyright 2018 SUSE LLC
+# Copyright SUSE LLC
 # SPDX-License-Identifier: FSFAP
 
 # Summary: Library to verify image data integrity by comparing SHA256 and SHA512 checksums.

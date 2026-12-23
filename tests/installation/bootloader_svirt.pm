@@ -1,6 +1,6 @@
 # SUSE's openQA tests
 #
-# Copyright 2016-2023 SUSE LLC
+# Copyright SUSE LLC
 # SPDX-License-Identifier: FSFAP
 
 # Summary: Initialize virtual machine (Xen, KVM, VMware)... on a (remote)

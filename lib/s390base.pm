@@ -6,7 +6,7 @@ Helper functions for s390 console tests
 # SUSE’s openQA tests
 #
 # Copyright 2009-2013 Bernhard M. Wiedemann
-# Copyright 2012-2019 SUSE LLC
+# Copyright SUSE LLC
 # SPDX-License-Identifier: FSFAP
 #
 # Summary: helper functions for s390 console tests

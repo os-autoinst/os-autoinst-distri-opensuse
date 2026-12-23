@@ -1,6 +1,6 @@
 # SUSE's openQA tests
 #
-# Copyright 2020 SUSE LLC
+# Copyright SUSE LLC
 # SPDX-License-Identifier: FSFAP
 # Summary: Basic CPU shielding smoke test with a single memory node
 #		The cpuset feature provides “soft partitioning” of the system's CPUs and memory nodes.

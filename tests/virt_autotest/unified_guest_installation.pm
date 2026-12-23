@@ -1,6 +1,6 @@
 # CONCURRENT UEFI VIRTUAL MACHINE INSTALLATIONS MODULE
 #
-# Copyright 2021 SUSE LLC
+# Copyright SUSE LLC
 # SPDX-License-Identifier: FSFAP
 #
 # Summary: This module supports concurrent multiple virtual machines

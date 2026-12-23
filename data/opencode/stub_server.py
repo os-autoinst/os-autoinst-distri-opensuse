@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: FSFAP
-# Copyright 2026 SUSE LLC
+# Copyright SUSE LLC
 """Serve one canned reply over the part of the OpenAI API that opencode uses.
 
 The test needs a model endpoint that is deterministic, offline and free, so the

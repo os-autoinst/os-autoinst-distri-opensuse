@@ -1,6 +1,6 @@
 # SUSE's openQA tests
 #
-# Copyright 2025 SUSE LLC
+# Copyright SUSE LLC
 # SPDX-License-Identifier: FSFAP
 # Summary: Utilities for block and storage device handling in kernel tests.
 # Maintainer: Kernel QE <kernel-qa@suse.de>

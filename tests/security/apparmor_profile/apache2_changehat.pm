@@ -1,4 +1,4 @@
-# Copyright 2019-2021 SUSE LLC
+# Copyright SUSE LLC
 # SPDX-License-Identifier: GPL-2.0-or-later
 #
 # Package: apparmor-parser apache2-mod_apparmor apparmor-utils

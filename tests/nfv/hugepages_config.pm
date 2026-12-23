@@ -1,6 +1,6 @@
 # SUSE's openQA tests
 #
-# Copyright 2018 SUSE LLC
+# Copyright SUSE LLC
 # SPDX-License-Identifier: FSFAP
 # Summary: Configures hugepages on boot time
 # Maintainer: Jose Lausuch <jalausuch@suse.com>

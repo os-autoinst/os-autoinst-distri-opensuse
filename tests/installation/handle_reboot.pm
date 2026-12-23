@@ -1,6 +1,6 @@
 # SUSE's openQA tests
 #
-# Copyright 2021-2022 SUSE LLC
+# Copyright SUSE LLC
 # SPDX-License-Identifier: FSFAP
 
 # Summary: Combine modules with the actions that are required after reboot.

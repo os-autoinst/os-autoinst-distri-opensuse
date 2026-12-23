@@ -1,6 +1,6 @@
 # SUSE's openQA tests
 #
-# Copyright 2025
+# Copyright SUSE LLC
 # SPDX-License-Identifier: FSFAP
 
 # Summary: Make sure NIC is up and ip address

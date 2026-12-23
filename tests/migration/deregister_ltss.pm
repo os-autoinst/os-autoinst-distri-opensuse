@@ -1,6 +1,6 @@
 # SLE15 migration tests
 #
-# Copyright 2023 SUSE LLC
+# Copyright SUSE LLC
 # SPDX-License-Identifier: FSFAP
 
 # Summary: LTSS is not supported to do migration, need to deregiter it before migration

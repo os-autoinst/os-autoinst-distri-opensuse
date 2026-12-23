@@ -1,6 +1,6 @@
 # SUSE's openQA tests
 #
-# Copyright 2023-2026 SUSE LLC
+# Copyright SUSE LLC
 # SPDX-License-Identifier: GPL-2.0-or-later
 
 # Summary: Smoke test for multipath over iscsi

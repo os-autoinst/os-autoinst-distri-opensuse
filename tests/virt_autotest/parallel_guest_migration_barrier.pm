@@ -1,6 +1,6 @@
 # GUEST MIGRATION TEST BARRIERS MODULE
 #
-# Copyright 2023 SUSE LLC
+# Copyright SUSE LLC
 # SPDX-License-Identifier: FSFAP
 #
 # Summary: Create barriers to be used during test run.

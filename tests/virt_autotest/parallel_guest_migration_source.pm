@@ -1,6 +1,6 @@
 # GUEST MIGRATION TEST SOURCE MODULE
 #
-# Copyright 2023 SUSE LLC
+# Copyright SUSE LLC
 # SPDX-License-Identifier: FSFAP
 #
 # Summary: Guest migration test source module.
