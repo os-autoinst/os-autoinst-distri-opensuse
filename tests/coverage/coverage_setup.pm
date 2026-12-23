@@ -23,7 +23,8 @@
 # (any fork/branch works, e.g. a URL with a #branch suffix), not just a branch name.
 # Upstream reference: https://github.com/ilmanzo/BinaryCoverage
 # Example: BINARY_COVERAGE_GITREF=https://github.com/ilmanzo/BinaryCoverage#main
-# The branch must provide "funkoverage install --strict" (BinaryCoverage >= 0.8.7);
+# The branch must provide "funkoverage install --strict" (BinaryCoverage >= 0.8.8,
+# which also fails on missing debuginfo);
 # this module always passes --strict and fails on an older branch without it.
 
 use Mojo::Base 'opensusebasetest';
@@ -63,6 +64,14 @@ sub allow_shim_caps_for_snapperd {
         "[Service]\nCapabilityBoundingSet=CAP_BPF CAP_PERFMON CAP_DAC_READ_SEARCH CAP_SYS_RESOURCE\n");
     my $ret = eval { script_run('systemctl daemon-reload', timeout => 180) };
     return defined($ret) && $ret == 0;
+}
+
+sub chunk {
+    my ($items, $size) = @_;
+    my @items = @$items;
+    my @chunks;
+    push @chunks, [splice(@items, 0, $size)] while @items;
+    return @chunks;
 }
 
 sub run {
@@ -127,14 +136,11 @@ sub run {
         my @pkg_bins = ref($targets) eq 'ARRAY' ? @$targets : ($targets);
         push @binaries, @pkg_bins;
     }
-    # keep a copy before the destructive splice loop below empties @binaries
-    my @all_binaries = @binaries;
-
     # Instrumented snapperd makes cleaning up zypper's pre/post snapshots too
     # slow in snapper_cleanup. No solvable matches, so the plugin creates none.
     # Write it before the package installation below, which is what creates
     # those snapshots.
-    if (grep { m{/snapper$} } @all_binaries) {
+    if (grep { m{/snapper$} } @binaries) {
         write_sut_file('/etc/snapper/zypp-plugin.conf',
             qq{<?xml version="1.0" encoding="utf-8"?>\n<snapper-zypp-plugin-conf>\n  <solvables/>\n</snapper-zypp-plugin-conf>\n});
     }
@@ -143,16 +149,13 @@ sub run {
         push @packages, $_;
     }
     push @packages, 'elfutils';
-    # 0.8.7 adds "install --strict", which refuses debuginfo from another build.
-    push @packages, q{'coverage-tools>=0.8.7'} unless $gitref;
+    # 0.8.8: "install --strict" refuses missing debuginfo and debuginfo from another build.
+    push @packages, q{'coverage-tools>=0.8.8'} unless $gitref;
     # Split into batches of 20 to avoid serial console buffer overflow
-    my @pkg_chunks;
-    my @_pkgs = @packages;
-    while (@_pkgs) { push @pkg_chunks, [splice(@_pkgs, 0, 20)] }
-    for my $chunk (@pkg_chunks) {
+    for my $chunk (chunk(\@packages, 20)) {
         # The image can be ahead of the repositories; let the solver apply
         # the repository version instead of cancelling on a downgrade.
-        my $cmd = '--gpg-auto-import-keys in --allow-downgrade ' . join(' ', @{$chunk});
+        my $cmd = '--gpg-auto-import-keys in --allow-downgrade ' . join(' ', @$chunk);
         # A chunk can pull well over 1 GiB of debuginfo/debugsource. A slow
         # or mirror-hopping download exceeds the 700 s zypper default.
         my $ret = zypper_call($cmd, exitcode => [0, 8, 106], timeout => 1800);
@@ -160,6 +163,24 @@ sub run {
             record_info('Retry', "zypper returned $ret, retrying after ref");
             zypper_call('--gpg-auto-import-keys ref', exitcode => [0, 106]);
             zypper_call($cmd, timeout => 1800);
+        }
+    }
+
+    # --allow-downgrade does not downgrade a package named on the command line,
+    # so a target newer in the image than in the repositories keeps its build
+    # while its debuginfo comes from the repository, and "funkoverage install
+    # --strict" refuses the binary. Install the build its debuginfo matches.
+    my %evr = map { split / / } split /\n/, script_output(q{rpm -qa --qf '%{NAME} %{VERSION}-%{RELEASE}\n'});
+    my @realign = map { "$_-" . $evr{"$_-debuginfo"} }
+      grep { $evr{$_} && $evr{"$_-debuginfo"} && $evr{$_} ne $evr{"$_-debuginfo"} }
+      sort keys %{$test_data->{coverage_targets}};
+    if (@realign) {
+        record_info('debuginfo match', "Installing the builds the debuginfo matches:\n@realign");
+        my $batch = 0;
+        for my $chunk (chunk(\@realign, 20)) {
+            $batch++;
+            # Log the transaction: --oldpackage may downgrade dependencies too.
+            zypper_call('in --oldpackage --allow-downgrade ' . join(' ', @$chunk), timeout => 1800, log => "zypper_realign_$batch.log");
         }
     }
 
@@ -176,7 +197,7 @@ sub run {
 
     assert_script_run "mkdir -m 0777 -p $log_dir";
 
-    if (grep { m{/snapper$} } @all_binaries) {
+    if (grep { m{/snapper$} } @binaries) {
         # Config and quota persist on disk, so prepare them without the
         # daemon. The default config ships QGROUP="", so check the value.
         my $config = script_run('test -f /etc/snapper/configs/root || snapper --no-dbus create-config /');
@@ -209,18 +230,15 @@ sub run {
     # Wrap the binaries that will be instrumented for coverage. Split into
     # batches to keep each command within the serial console input buffer.
     # --strict fails on a debug file from another build (a lagging debug repo,
-    # an infrastructure problem) instead of tracing with wrong symbols.
+    # an infrastructure problem) instead of tracing with wrong symbols, and,
+    # since coverage-tools 0.8.8, on a binary with no debug file at all: list
+    # every binary under the package that ships its debuginfo.
     # funkoverage keeps going after a failed target and logs each one, so a
-    # non-zero batch still names the binaries that failed. A binary with no
-    # debug file at all is not a mismatch: it keeps exported-symbol coverage,
-    # as it always had (e.g. bootctl and ssh-keygen, shipped by other packages
-    # than the one listed for debuginfo).
+    # non-zero batch still names the binaries that failed.
     my $install_log = '/tmp/fv_install.log';
-    my @bin_chunks;
-    while (@binaries) { push @bin_chunks, [splice(@binaries, 0, 15)] }
     my $batch_failed = 0;
-    for my $chunk (@bin_chunks) {
-        my $cmd = "funkoverage install --strict " . join(' ', @{$chunk}) . " >> $install_log 2>&1";
+    for my $chunk (chunk(\@binaries, 15)) {
+        my $cmd = "funkoverage install --strict " . join(' ', @$chunk) . " >> $install_log 2>&1";
         $batch_failed++ if script_run($cmd, timeout => 300) != 0;
     }
     # forEachBinary logs every target it could not install and moves on, so the
@@ -238,7 +256,7 @@ sub run {
         die "funkoverage install --strict failed for: $failed\n";
     }
 
-    if (grep { /\/postgres$/ } @all_binaries) {
+    if (grep { /\/postgres$/ } @binaries) {
         if (raise_postgres_start_timeout()) {
             record_info('postgres timeout', 'Raised postgresql.service TimeoutStartSec to 150s to cover coverage instrumentation overhead (issue #152)');
         }
@@ -247,7 +265,7 @@ sub run {
         }
     }
 
-    if (grep { m{/snapperd$} } @all_binaries) {
+    if (grep { m{/snapperd$} } @binaries) {
         my $ok = allow_shim_caps_for_snapperd();
         record_info('snapperd caps', $ok ? 'Added the shim capabilities to the snapperd.service bounding set' : 'Failed to add the snapperd.service drop-in',
             result => $ok ? 'ok' : 'softfail');
