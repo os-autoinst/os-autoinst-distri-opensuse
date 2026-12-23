@@ -6,25 +6,12 @@
 
 use Mojo::Base 'opensusebasetest';
 use testapi;
+use elemental3 qw(wait_serial_or_emergency);
 use lockapi;
 use mm_network qw(configure_hostname setup_static_mm_network);
 use power_action_utils qw(power_action);
 use serial_terminal qw(select_serial_terminal);
 use utils qw(script_retry validate_script_output_retry);
-
-# Wait for a pattern on the serial0 output (kernel console ttyS0), and stop
-# if emergency mode shows on the screen. This reads serial0 only while the
-# current console is not a serial terminal (for example 'sut').
-# The serial buffer is cleared at module start and a failed wait does not move
-# the read offset, so output printed before the call is still found.
-sub wait_serial_or_emergency {
-    my ($regexp, $what, $deadline) = @_;
-    while (1) {
-        return if wait_serial($regexp, timeout => 10, quiet => 1);
-        die "Emergency mode detected while waiting for $what" if check_screen([qw(emergency-mode emergency-shell)], 1);
-        die "Timeout waiting for $what" if time > $deadline;
-    }
-}
 
 # Wait until the installed OS is running. The installer root password is not
 # TEST_PASSWORD, so a serial login on the installer fails with 'Login incorrect'.
@@ -35,8 +22,12 @@ sub wait_serial_or_emergency {
 #       of systemd-shutdown as the sign that the installer reboots.
 sub wait_os_installed {
     my $deadline = time + bmwqemu::scale_timeout(900);
-    wait_serial_or_emergency(qr/systemd-shutdown\[\d+\]:|reboot: Restarting system/, 'the installer to reboot', $deadline);
-    wait_serial_or_emergency(qr/login:/, 'the installed OS login prompt', $deadline);
+    wait_serial_or_emergency(
+        regexp => qr/systemd-shutdown\[\d+\]:|reboot: Restarting system/,
+        what => 'the installer to reboot',
+        deadline => $deadline
+    );
+    wait_serial_or_emergency(regexp => qr/login:/, what => 'the installed OS login prompt', deadline => $deadline);
 
     select_serial_terminal();
     script_retry(

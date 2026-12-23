@@ -14,9 +14,11 @@ use Mojo::UserAgent;
 use Mojo::DOM;
 use testapi;
 use Carp qw(croak);
+use serial_terminal qw(select_serial_terminal);
 use utils qw(script_retry script_output_retry validate_script_output_retry);
 
 our @EXPORT = qw(
+  collect_k8s_logs
   elemental3_cmd
   elemental3ctl_cmd
   get_artifact_uri
@@ -28,7 +30,52 @@ our @EXPORT = qw(
   wait_nodes_ready
   wait_on_cmd
   wait_script_output
+  wait_serial_or_emergency
 );
+
+=head2 collect_k8s_logs
+
+ collect_k8s_logs();
+
+Collect the K8s debug data: pods status, journal of the K8s services and
+list of all K8s resources. Use it in the post-fail hooks.
+
+Return 1 if the data is collected. Return 0 if the serial console cannot
+be used (e.g. the node is not logged in): nothing is collected then.
+
+=cut
+
+sub collect_k8s_logs {
+    # No GUI, easier and quicker to use the serial console
+    select_serial_terminal();
+
+    # Record the pods status, to find which one is not ready
+    record_info('K8s pods', script_output('kubectl get pods -A -o wide 2>&1', proceed_on_failure => 1));
+
+    # Useful to debug K8s starting issues
+    foreach my $svc ('k8s-config-installer', 'k8s-resource-installer', 'k3s', 'rke2-server', 'rke2-agent') {
+        my $log_file = "/tmp/${svc}_log";
+        script_run("journalctl -q -xeu ${svc}.service >${log_file}");
+        # Upload only if the file is not empty
+        upload_logs($log_file, failok => 1) unless (script_run("[[ -s ${log_file} ]]"));
+    }
+
+    # Log all resources for debugging
+    # NOTE: only if kubectl is available and the API server answers, otherwise
+    #       the error message would be parsed as a list of resources
+    my $res_file = '/tmp/k8s_api_resources';
+    my @resources;
+    @resources = split(/\n/, script_output("cat ${res_file}"))
+      if (script_run("kubectl api-resources --verbs=list -o name >${res_file} 2>/dev/null") == 0);
+    foreach my $res (@resources) {
+        my $log_file = "/tmp/k8s_get_${res}.log";
+        script_run("kubectl get ${res} -A --ignore-not-found >${log_file} 2>&1");
+        # Upload only if the file is not empty
+        upload_logs($log_file, failok => 1) unless (script_run("[[ -s ${log_file} ]]"));
+    }
+
+    return 1;
+}
 
 =head2 elemental3_cmd
 
@@ -365,6 +412,35 @@ sub wait_script_output {
         retry => $retry,
         fail_message => "Command '$args{cmd}' timed out after $timeout seconds!"
     );
+}
+
+=head2 wait_serial_or_emergency
+
+ wait_serial_or_emergency( regexp => <value>, what => <value>, deadline => <value> );
+
+Wait for B<$regexp> on the serial0 output (kernel console ttyS0), until
+B<$deadline> (a time in seconds since the epoch, as returned by 'time').
+Die if emergency mode shows on the screen, or on timeout. B<$what> describes
+the expected output in the error messages.
+
+This reads serial0 only while the current console is not a serial terminal
+(for example 'sut'). The serial buffer is cleared at module start and a failed
+wait does not move the read offset, so output printed before the call is still
+found.
+
+=cut
+
+sub wait_serial_or_emergency {
+    my (%args) = @_;
+
+    croak('Missing required argument!') unless ($args{regexp} && $args{what} && $args{deadline});
+
+    while (1) {
+        return if wait_serial($args{regexp}, timeout => 10, quiet => 1);
+        die "Emergency mode detected while waiting for $args{what}"
+          if check_screen([qw(emergency-mode emergency-shell)], 1);
+        die "Timeout waiting for $args{what}" if time > $args{deadline};
+    }
 }
 
 1;
