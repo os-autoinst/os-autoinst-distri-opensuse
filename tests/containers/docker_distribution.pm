@@ -39,6 +39,12 @@ sub setup {
     configure_docker;
 
     patch_sources "distribution", $version, "tests/conformance";
+
+    # Skip the tests for sha512 digests, which are not supported yet:
+    # https://github.com/distribution/distribution/issues/4420
+    my $conf = "tests/conformance/assets/oci-conformance.yaml";
+    run_command "sed -i 's/^  sha512: true\$/  sha512: false/' $conf";
+    assert_script_run "grep -qx '  sha512: false' $conf";
 }
 
 sub run {
@@ -60,20 +66,27 @@ sub run {
     run_timeout_command "$env go test -v -tags conformance -count=1 -run TestOCIConformance ./tests/conformance &> distribution.txt", no_assert => 1, timeout => 1800;
     upload_logs "distribution.txt", failok => 1;
 
-    # The names are "<group>/<test>" and have an empty classname. A trailing "/*" matches the whole group.
+    # The names are "<group>/<test>" and have an empty classname
     my @xfails = map { "::OCI Conformance Test/$_" } (
-        # sha512 digests: https://github.com/distribution/distribution/issues/4420
-        # and https://github.com/distribution/distribution/pull/4946
-        "sha512/*",
-        "sha512 blobs/*",
-        "tag-param-sha512/*",
         # OCI 1.1 referrers API: https://github.com/distribution/distribution/pull/4828
+        "artifacts-with-subject/push/manifest-by-digest",
+        "artifacts-with-subject/push/manifest-by-tag",
+        "artifacts-with-subject/referrers",
         "empty/referrers",
-        "artifacts-with-subject/*",
-        "index-with-subject/*",
-        "missing-subject/*",
-        # No upstream issue found for this one
-        "non-distributable-layers/*",
+        "index-with-subject/push/manifest-by-digest",
+        "index-with-subject/push/manifest-by-tag",
+        "index-with-subject/referrers",
+        "missing-subject/push/manifest-by-digest",
+        "missing-subject/push/manifest-by-tag",
+        "missing-subject/referrers",
+        # No upstream issue found for these
+        "non-distributable-layers/head/manifest-head-by-digest",
+        "non-distributable-layers/head/manifest-head-by-tag",
+        "non-distributable-layers/pull/manifest-by-digest",
+        "non-distributable-layers/pull/manifest-by-tag",
+        "non-distributable-layers/push/manifest-by-digest",
+        "non-distributable-layers/push/manifest-by-tag",
+        "non-distributable-layers/tag-list",
     );
     my %xfails = (
         inmemory => [@xfails],
