@@ -1002,9 +1002,10 @@ the second run will update the system.
 =cut
 
 sub ssh_fully_patch_system {
-    my ($remote, $instance) = @_;
+    my ($remote, $instance, $before_patch) = @_;
 
     # First run — allow 103 (zypper updated itself)
+    $before_patch->() if $before_patch;
     _ssh_fully_patch_system_run_patch(
         instance => $instance,
         remote => $remote,
@@ -1014,6 +1015,7 @@ sub ssh_fully_patch_system {
     );
 
     # Second run — system update, only 0/102 allowed
+    $before_patch->() if $before_patch;
     _ssh_fully_patch_system_run_patch(
         instance => $instance,
         remote => $remote,
