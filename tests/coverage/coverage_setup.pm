@@ -23,7 +23,8 @@
 # (any fork/branch works, e.g. a URL with a #branch suffix), not just a branch name.
 # Upstream reference: https://github.com/ilmanzo/BinaryCoverage
 # Example: BINARY_COVERAGE_GITREF=https://github.com/ilmanzo/BinaryCoverage#main
-# The branch must provide "funkoverage install --strict" (BinaryCoverage >= 0.8.7);
+# The branch must provide "funkoverage install --strict" (BinaryCoverage >= 0.8.8,
+# which also fails on missing debuginfo);
 # this module always passes --strict and fails on an older branch without it.
 
 use Mojo::Base 'opensusebasetest';
@@ -143,8 +144,8 @@ sub run {
         push @packages, $_;
     }
     push @packages, 'elfutils';
-    # 0.8.7 adds "install --strict", which refuses debuginfo from another build.
-    push @packages, q{'coverage-tools>=0.8.7'} unless $gitref;
+    # 0.8.8: "install --strict" refuses missing debuginfo and debuginfo from another build.
+    push @packages, q{'coverage-tools>=0.8.8'} unless $gitref;
     # Split into batches of 20 to avoid serial console buffer overflow
     my @pkg_chunks;
     my @_pkgs = @packages;
@@ -161,6 +162,19 @@ sub run {
             zypper_call('--gpg-auto-import-keys ref', exitcode => [0, 106]);
             zypper_call($cmd, timeout => 1800);
         }
+    }
+
+    # --allow-downgrade does not downgrade a package named on the command line,
+    # so a target newer in the image than in the repositories keeps its build
+    # while its debuginfo comes from the repository, and "funkoverage install
+    # --strict" refuses the binary. Install the build its debuginfo matches.
+    my %evr = map { split / / } split /\n/, script_output(q{rpm -qa --qf '%{NAME} %{VERSION}-%{RELEASE}\n'});
+    my @realign = map { "$_-" . $evr{"$_-debuginfo"} }
+      grep { $evr{$_} && $evr{"$_-debuginfo"} && $evr{$_} ne $evr{"$_-debuginfo"} }
+      sort keys %{$test_data->{coverage_targets}};
+    if (@realign) {
+        record_info('debuginfo match', "Installing the builds the debuginfo matches:\n@realign");
+        zypper_call("in --oldpackage --allow-downgrade @realign", timeout => 1800);
     }
 
     # devel:tools is only needed for coverage-tools. Remove it so
@@ -209,12 +223,11 @@ sub run {
     # Wrap the binaries that will be instrumented for coverage. Split into
     # batches to keep each command within the serial console input buffer.
     # --strict fails on a debug file from another build (a lagging debug repo,
-    # an infrastructure problem) instead of tracing with wrong symbols.
+    # an infrastructure problem) instead of tracing with wrong symbols, and,
+    # since coverage-tools 0.8.8, on a binary with no debug file at all: list
+    # every binary under the package that ships its debuginfo.
     # funkoverage keeps going after a failed target and logs each one, so a
-    # non-zero batch still names the binaries that failed. A binary with no
-    # debug file at all is not a mismatch: it keeps exported-symbol coverage,
-    # as it always had (e.g. bootctl and ssh-keygen, shipped by other packages
-    # than the one listed for debuginfo).
+    # non-zero batch still names the binaries that failed.
     my $install_log = '/tmp/fv_install.log';
     my @bin_chunks;
     while (@binaries) { push @bin_chunks, [splice(@binaries, 0, 15)] }
