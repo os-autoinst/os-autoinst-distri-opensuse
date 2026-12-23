@@ -159,10 +159,27 @@ sub run {
 
     assert_script_run "smt-repos -e SLES12-SP5-Updates sle-12-x86_64";
     assert_script_run "smt-repos -e SLES12-SP5-Pool sle-12-x86_64";
+    assert_script_run "smt-repos -e SLES12-SP5-LTSS-Updates sle-12-x86_64" if check_var('FLAVOR', 'Server-DVD-Updates');
+    assert_script_run "smt-repos -e SLES12-SP5-LTSS-Extended-Security-Updates sle-12-x86_64" if check_var('FLAVOR', 'Server-DVD-Updates-LTSS-ES');
     validate_script_output "smt-repos -o", sub { m/SLES12-SP5-Updates/ };
     validate_script_output "smt-repos -o", sub { m/SLES12-SP5-Pool/ };
+    validate_script_output "smt-repos -o", sub { m/SLES12-SP5-LTSS-Updates/ } if check_var('FLAVOR', 'Server-DVD-Updates');
+    validate_script_output "smt-repos -o", sub { m/SLES12-SP5-LTSS-Extended-Security-Updates/ } if check_var('FLAVOR', 'Server-DVD-Updates-LTSS-ES');
 
-    assert_script_run "smt-mirror", 10800;
+    # use internal repo for 12-SP5 to speed up the test
+    my $source_prod = 'dist.suse.de:/dist/ibs/SUSE/Products/SLE-SERVER/12-SP5/x86_64/product';
+    my $source_upd = 'dist.suse.de:/dist/ibs/SUSE/Updates/SLE-SERVER/12-SP5/x86_64/update';
+    my $prod = '/srv/www/htdocs/repo/SUSE/Products/SLE-SERVER/12-SP5/x86_64/product';
+    my $upd = '/srv/www/htdocs/repo/SUSE/Updates/SLE-SERVER/12-SP5/x86_64/update';
+    assert_script_run("mkdir -p {${prod},${upd}}/{x86_64,noarch}");
+    assert_script_run('chmod -R 755 /srv/www/htdocs/repo');
+    assert_script_run('chown -R smt:www /srv/www/htdocs/repo');
+    assert_script_run("mount ${source_prod}/x86_64 $prod/x86_64");
+    assert_script_run("mount ${source_prod}/noarch $prod/noarch");
+    assert_script_run("mount ${source_upd}/x86_64 $upd/x86_64");
+    assert_script_run("mount ${source_upd}/noarch $upd/noarch");
+
+    assert_script_run 'smt-mirror', 3000;
 
     assert_script_run "df -h";
     save_screenshot;
