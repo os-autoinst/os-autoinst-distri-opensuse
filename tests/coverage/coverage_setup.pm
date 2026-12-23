@@ -174,7 +174,10 @@ sub run {
       sort keys %{$test_data->{coverage_targets}};
     if (@realign) {
         record_info('debuginfo match', "Installing the builds the debuginfo matches:\n@realign");
-        zypper_call("in --oldpackage --allow-downgrade @realign", timeout => 1800);
+        while (@realign) {
+            my $chunk = join(' ', splice(@realign, 0, 20));
+            zypper_call("in --oldpackage --allow-downgrade $chunk", timeout => 1800);
+        }
     }
 
     # devel:tools is only needed for coverage-tools. Remove it so
