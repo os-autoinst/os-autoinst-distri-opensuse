@@ -176,8 +176,11 @@ sub run {
       sort keys %{$test_data->{coverage_targets}};
     if (@realign) {
         record_info('debuginfo match', "Installing the builds the debuginfo matches:\n@realign");
+        my $batch = 0;
         for my $chunk (chunk(\@realign, 20)) {
-            zypper_call('in --oldpackage --allow-downgrade ' . join(' ', @$chunk), timeout => 1800);
+            $batch++;
+            # Log the transaction: --oldpackage may downgrade dependencies too.
+            zypper_call('in --oldpackage --allow-downgrade ' . join(' ', @$chunk), timeout => 1800, log => "zypper_realign_$batch.log");
         }
     }
 
