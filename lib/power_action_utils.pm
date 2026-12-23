@@ -5,7 +5,7 @@ The module provides base and helper functions for powering off or rebooting a ma
 =cut
 # SUSE's openQA tests
 #
-# Copyright 2018-2019 SUSE LLC
+# Copyright SUSE LLC
 # SPDX-License-Identifier: FSFAP
 
 # Summary: The module provides base and helper functions for powering off or rebooting a machine under test.

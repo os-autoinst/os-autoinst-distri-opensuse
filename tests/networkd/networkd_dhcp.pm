@@ -1,6 +1,6 @@
 # SUSE's openQA tests
 #
-# Copyright 2017 SUSE LLC
+# Copyright SUSE LLC
 # SPDX-License-Identifier: FSFAP
 
 # Summary: Basic Networkd test: Two nodes, DHCP Server/Client, IP assignment and communication

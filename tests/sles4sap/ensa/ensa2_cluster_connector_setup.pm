@@ -1,6 +1,6 @@
 # SUSE's SLES4SAP openQA tests
 #
-# Copyright 2023 SUSE LLC
+# Copyright SUSE LLC
 # SPDX-License-Identifier: FSFAP
 # Summary: Configure cluster connector for ENSA2.
 # Test module is expected to be run after Netweaver installation process finished and

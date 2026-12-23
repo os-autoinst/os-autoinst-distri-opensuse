@@ -1,4 +1,4 @@
-## Copyright 2024 SUSE LLC
+## Copyright SUSE LLC
 # SPDX-License-Identifier: GPL-2.0-or-later
 
 # Summary: Switch VERSION to the auto installed system name and

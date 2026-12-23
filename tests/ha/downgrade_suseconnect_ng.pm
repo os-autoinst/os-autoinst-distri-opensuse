@@ -1,6 +1,6 @@
 # SUSE's openQA tests
 #
-# Copyright 2026 SUSE LLC
+# Copyright SUSE LLC
 # SPDX-License-Identifier: FSFAP
 
 # Summary: Workaround to downgrade suseconnect-ng on 15-SP5 due to regression

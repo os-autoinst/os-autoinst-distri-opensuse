@@ -1,4 +1,4 @@
-# Copyright 2023 SUSE LLC
+# Copyright SUSE LLC
 # SPDX-License-Identifier: GPL-2.0-or-later
 
 # Summary: After reboot, setup the system again and set HDD as registered.

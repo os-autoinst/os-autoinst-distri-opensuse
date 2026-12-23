@@ -1,4 +1,4 @@
-# Copyright 2018 IBM Corp.
+# Copyright IBM Corp.
 # SPDX-License-Identifier: FSFAP
 
 

@@ -1,4 +1,4 @@
-# Copyright 2015-2024 LLC
+# Copyright SUSE LLC
 # SPDX-License-Identifier: GPL-2.0-or-later
 
 # Summary: zypper patch for maintenance

@@ -1,6 +1,6 @@
 # SUSE's Apache regression test
 #
-# Copyright 2019-2023 SUSE LLC
+# Copyright SUSE LLC
 # SPDX-License-Identifier: FSFAP
 
 # Package: apache2 apache2-mod_php72 php72-php72-curl

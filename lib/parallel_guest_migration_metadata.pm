@@ -1,6 +1,6 @@
 # PARALLEL GUEST MIGRATION BASE AND METADATA MODULE
 #
-# Copyright 2025 SUSE LLC
+# Copyright SUSE LLC
 # SPDX-License-Identifier: FSFAP
 #
 # Summary: Base and metadata module to define common or shared metadata:

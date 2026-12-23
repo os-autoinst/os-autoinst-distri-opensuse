@@ -1,4 +1,4 @@
-# Copyright 2025 SUSE LLC
+# Copyright SUSE LLC
 # SPDX-License-Identifier: FSFAP
 #
 # Summary: Validate the /etc/fstab doesn't have md1 as swap but has md0 instead.

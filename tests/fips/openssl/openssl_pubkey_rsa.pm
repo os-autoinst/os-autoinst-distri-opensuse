@@ -1,6 +1,6 @@
 # openssl fips test
 #
-# Copyright 2016-2018 SUSE LLC
+# Copyright SUSE LLC
 # SPDX-License-Identifier: FSFAP
 #
 # Test description: Verify openssl could generate RSA public key pair

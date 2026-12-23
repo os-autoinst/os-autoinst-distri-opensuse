@@ -1,4 +1,4 @@
-# Copyright 2024 SUSE LLC
+# Copyright SUSE LLC
 #
 # Summary: Update the system using the specified repo and then
 #          open and close YaST2 control center using both Qt and Ncurses interfaces.

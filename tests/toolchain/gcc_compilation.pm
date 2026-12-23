@@ -1,6 +1,6 @@
 # SUSE's openQA tests
 #
-# Copyright 2017 SUSE LLC
+# Copyright SUSE LLC
 # SPDX-License-Identifier: FSFAP
 
 # Summary: C and C++ source compilation to check that gcc from toolchain module

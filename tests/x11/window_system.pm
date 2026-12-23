@@ -1,6 +1,6 @@
 # X11 regression tests
 #
-# Copyright 2018 SUSE LLC
+# Copyright SUSE LLC
 # SPDX-License-Identifier: FSFAP
 
 # Package: systemd

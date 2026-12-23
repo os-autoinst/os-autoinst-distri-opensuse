@@ -1,4 +1,4 @@
-# Copyright 2019 SUSE Linux GmbH
+# Copyright SUSE Linux GmbH
 # SPDX-License-Identifier: GPL-2.0-or-later
 
 # Summary: A test for the supportserver in the role of (iSCSI)

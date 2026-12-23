@@ -1,6 +1,6 @@
 # XEN regression tests
 #
-# Copyright 2019-2020 SUSE LLC
+# Copyright SUSE LLC
 # SPDX-License-Identifier: FSFAP
 
 # Package: openssh rpm nmap systemd-sysvinit libvirt-client

@@ -1,7 +1,7 @@
 # SUSE's openQA tests
 #
-# Copyright 2009-2013 Bernhard M. Wiedemann
-# Copyright 2012-2019 SUSE LLC
+# Copyright Bernhard M. Wiedemann
+# Copyright SUSE LLC
 # SPDX-License-Identifier: FSFAP
 
 # Summary: Get useful text-based information from the system and upload it as a log.

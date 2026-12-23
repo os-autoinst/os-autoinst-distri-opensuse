@@ -1,4 +1,4 @@
-# Copyright 2018-2020 SUSE LLC
+# Copyright SUSE LLC
 # SPDX-License-Identifier: GPL-2.0-or-later
 #
 # Summary: Generate  a script that shall bring the system to a state of

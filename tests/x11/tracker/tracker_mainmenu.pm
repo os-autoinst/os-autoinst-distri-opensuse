@@ -1,6 +1,6 @@
 # Tracker tests
 #
-# Copyright 2016 SUSE LLC
+# Copyright SUSE LLC
 # SPDX-License-Identifier: FSFAP
 
 # Summary: Tracker: Find an application with Search in the Main Menu

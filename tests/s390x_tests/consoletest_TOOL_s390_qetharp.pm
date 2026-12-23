@@ -1,6 +1,6 @@
 # SUSE’s openQA tests
 #
-# Copyright 2018-2019 IBM Corp.
+# Copyright IBM Corp.
 # SPDX-License-Identifier: FSFAP
 
 # Summary: s390 qetharp

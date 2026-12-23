@@ -1,6 +1,6 @@
 # PARALLEL GUEST MIGRATION BASE MODULE
 #
-# Copyright 2025 SUSE LLC
+# Copyright SUSE LLC
 # SPDX-License-Identifier: FSFAP
 #
 # Summary: Base module for parallel guest migration test run.

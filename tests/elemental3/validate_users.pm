@@ -1,4 +1,4 @@
-# Copyright 2026 SUSE LLC
+# Copyright SUSE LLC
 # SPDX-License-Identifier: FSFAP
 
 # Summary: Test user and group existence, group membership, and user shell access

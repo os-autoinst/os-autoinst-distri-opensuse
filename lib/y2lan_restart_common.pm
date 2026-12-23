@@ -5,7 +5,7 @@ Library for non-destructive testing using yast2 lan.
 =cut
 # SUSE's openQA tests
 #
-# Copyright 2016-2021 SUSE LLC
+# Copyright SUSE LLC
 # SPDX-License-Identifier: FSFAP
 
 # Summary: YaST logic on Network Restart while no config changes were made

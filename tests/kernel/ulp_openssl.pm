@@ -1,6 +1,6 @@
 # SUSE's openQA tests
 #
-# Copyright 2025 SUSE LLC
+# Copyright SUSE LLC
 # SPDX-License-Identifier: FSFAP
 #
 # Summary: Test openssl-*-livepatches by iterating over supported openssl versions

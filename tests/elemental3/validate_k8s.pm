@@ -1,4 +1,4 @@
-# Copyright 2026 SUSE LLC
+# Copyright SUSE LLC
 # SPDX-License-Identifier: FSFAP
 
 # Summary: Validate deployed Kubernetes

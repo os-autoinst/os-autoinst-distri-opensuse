@@ -1,6 +1,6 @@
 # SUSE's openQA tests
 #
-# Copyright 2026 SUSE LLC
+# Copyright SUSE LLC
 # SPDX-License-Identifier: FSFAP
 # Summary: Kernel command line length validation function.
 # Maintainer: Kernel QE <kernel-qa@suse.de>

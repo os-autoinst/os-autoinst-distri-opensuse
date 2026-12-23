@@ -1,4 +1,4 @@
-# Copyright 2022-2026 SUSE LLC
+# Copyright SUSE LLC
 # SPDX-License-Identifier: GPL-2.0-or-later
 # Package: tar
 # Summary: - Verify the correct version of tar is in 15-SP4+

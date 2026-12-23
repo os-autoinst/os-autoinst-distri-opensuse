@@ -1,7 +1,7 @@
 # SUSE's openQA tests
 #
-# Copyright 2009-2013 Bernhard M. Wiedemann
-# Copyright 2012-2016 SUSE LLC
+# Copyright Bernhard M. Wiedemann
+# Copyright SUSE LLC
 # SPDX-License-Identifier: FSFAP
 
 # Summary: First commit for tracker cases. Still need to modify main.pm to make it work.

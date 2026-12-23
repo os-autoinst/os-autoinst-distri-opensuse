@@ -1,6 +1,6 @@
 # SUSE's openQA tests
 #
-# Copyright 2012-2022 SUSE LLC
+# Copyright SUSE LLC
 # SPDX-License-Identifier: FSFAP
 #
 # Summary: da_perf: Diamond Assurance performance test

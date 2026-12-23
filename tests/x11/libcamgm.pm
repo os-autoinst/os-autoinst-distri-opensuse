@@ -1,6 +1,6 @@
 # SUSE's openQA tests
 #
-# Copyright 2017 SUSE LLC
+# Copyright SUSE LLC
 # SPDX-License-Identifier: FSFAP
 
 # Package: yast2 libcamgm100 perl-camgm yast2-ca-management

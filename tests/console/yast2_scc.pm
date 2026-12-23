@@ -1,4 +1,4 @@
-# Copyright 2014-2018 SUSE Linux GmbH
+# Copyright SUSE Linux GmbH
 # SPDX-License-Identifier: GPL-2.0-or-later
 
 # Summary: harmorize zypper_ref between SLE and openSUSE

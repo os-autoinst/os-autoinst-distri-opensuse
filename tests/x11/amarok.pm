@@ -1,7 +1,7 @@
 # SUSE's openQA tests
 #
-# Copyright 2009-2013 Bernhard M. Wiedemann
-# Copyright 2012-2017 SUSE LLC
+# Copyright Bernhard M. Wiedemann
+# Copyright SUSE LLC
 # SPDX-License-Identifier: FSFAP
 
 # Package: amarok

@@ -1,6 +1,6 @@
 # SUSE's Apache+SSL tests
 #
-# Copyright 2016-2021 SUSE LLC
+# Copyright SUSE LLC
 # SPDX-License-Identifier: FSFAP
 #
 # Summary: Enable SSL module on Apache2 server

@@ -1,6 +1,6 @@
 # SUSE's Apache tests
 #
-# Copyright 2016-2021 SUSE LLC
+# Copyright SUSE LLC
 # SPDX-License-Identifier: FSFAP
 
 =head1 Apache tests

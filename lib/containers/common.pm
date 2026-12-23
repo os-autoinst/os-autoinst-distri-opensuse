@@ -1,4 +1,4 @@
-# Copyright 2015-2025 SUSE LLC
+# Copyright SUSE LLC
 # SPDX-License-Identifier: GPL-2.0-or-later
 # Maintainer: qac team <qa-c@suse.de>
 

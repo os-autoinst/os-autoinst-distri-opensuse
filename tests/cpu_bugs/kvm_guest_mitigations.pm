@@ -1,6 +1,6 @@
 # SUSE's openQA tests
 #
-# Copyright 2023 SUSE LLC
+# Copyright SUSE LLC
 # KVM Guest mitigations test include mitigations=auto/off/auto,nosmt
 
 # Summary: CPU BUGS on Linux kernel check

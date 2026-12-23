@@ -1,6 +1,6 @@
 # SUSE's Flask regression test
 #
-# Copyright 2021 SUSE LLC
+# Copyright SUSE LLC
 # SPDX-License-Identifier: FSFAP
 
 # Package: python3-Flask python3-gevent python3-gunicorn uwsgi uwsgi-python3

@@ -1,6 +1,6 @@
 # SUSE's openQA tests
 #
-# Copyright 2015-2019 SUSE LLC
+# Copyright SUSE LLC
 # SPDX-License-Identifier: FSFAP
 
 # Summary: Add new yast2_nfs4_server test

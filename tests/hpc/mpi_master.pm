@@ -1,6 +1,6 @@
 # SUSE's openQA tests
 #
-# Copyright 2017-2025 SUSE LLC
+# Copyright SUSE LLC
 # SPDX-License-Identifier: FSFAP
 
 # Summary: Basic MPI integration test. Checking for installability and

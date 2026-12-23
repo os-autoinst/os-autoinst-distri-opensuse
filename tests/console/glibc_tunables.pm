@@ -1,6 +1,6 @@
 # SUSE's openQA tests
 #
-# Copyright 2021 Guillaume GARDET
+# Copyright Guillaume GARDET
 # SPDX-License-Identifier: FSFAP
 
 # Package: glibc

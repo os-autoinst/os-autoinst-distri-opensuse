@@ -1,6 +1,6 @@
 # SUSE's openQA tests
 #
-# Copyright 2017-2018 SUSE LLC
+# Copyright SUSE LLC
 # SPDX-License-Identifier: FSFAP
 #
 # Package: postfix cyrus-sasl cyrus-sasl-saslauthd mailx

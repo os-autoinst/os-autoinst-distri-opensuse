@@ -1,4 +1,4 @@
-# Copyright 2025-2026 SUSE LLC
+# Copyright SUSE LLC
 # SPDX-License-Identifier: FSFAP
 
 # Summary: Preparing static IPs and hostnames on multi-nodes.

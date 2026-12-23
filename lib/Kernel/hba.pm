@@ -1,6 +1,6 @@
 # SUSE's openQA tests
 #
-# Copyright 2026 SUSE LLC
+# Copyright SUSE LLC
 # SPDX-License-Identifier: FSFAP
 # Summary: Host Bus Adapter (HBA) detection helpers for kernel tests.
 # Maintainer: Kernel QE <kernel-qa@suse.de>

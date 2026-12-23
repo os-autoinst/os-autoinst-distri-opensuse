@@ -1,6 +1,6 @@
 # SUSE's openQA tests
 #
-# Copyright 2012-2023 SUSE LLC
+# Copyright SUSE LLC
 # SPDX-License-Identifier: FSFAP
 #
 package virt_utils;

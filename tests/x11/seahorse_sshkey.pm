@@ -1,6 +1,6 @@
 # SUSE's gnome-keyring tests
 #
-# Copyright 2023 SUSE LLC
+# Copyright SUSE LLC
 # SPDX-License-Identifier: FSFAP
 #
 # Package: seahorse

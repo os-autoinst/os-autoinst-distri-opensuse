@@ -1,6 +1,6 @@
 # SUSE's openQA tests
 #
-# Copyright 2022 SUSE LLC
+# Copyright SUSE LLC
 # SPDX-License-Identifier: FSFAP
 #
 # Summary: Functions relate to AWS to use qe-sap-deployment project
@@ -16,7 +16,7 @@
 
 =head1 COPYRIGHT
 
-    Copyright 2025 SUSE LLC
+    Copyright SUSE LLC
     SPDX-License-Identifier: FSFAP
 
 =head1 AUTHORS

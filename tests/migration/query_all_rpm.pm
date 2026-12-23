@@ -1,6 +1,6 @@
 # SLE15 migration tests
 #
-# Copyright 2023 SUSE LLC
+# Copyright SUSE LLC
 # SPDX-License-Identifier: FSFAP
 
 # Summary: Record the installed rpm list before conducting migration

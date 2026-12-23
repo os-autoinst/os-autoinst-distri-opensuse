@@ -1,6 +1,6 @@
 # PREPARE TRANSACTIONAL SERVER MODULE
 #
-# Copyright 2022 SUSE LLC
+# Copyright SUSE LLC
 # SPDX-License-Identifier: FSFAP
 #
 # Summary: This module do preparation work for virtual machine installation on

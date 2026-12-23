@@ -5,7 +5,7 @@ Functional methods to operate on network
 =cut
 # SUSE's openQA tests
 #
-# Copyright 2018 SUSE LLC
+# Copyright SUSE LLC
 # SPDX-License-Identifier: FSFAP
 
 # Summary: Functional methods to operate on network
