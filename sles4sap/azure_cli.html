@@ -849,13 +849,13 @@
 
 <h2 id="az_vm_list">az_vm_list</h2>
 
-<pre><code>my $ret = az_vm_list(resource_group =&gt; &#39;openqa-rg&#39;, query =&gt; &#39;[].name&#39;);</code></pre>
+<pre><code>my $ret = az_vm_list(query =&gt; &#39;[].name&#39; [, resource_group =&gt; &#39;openqa-rg&#39;]);</code></pre>
 
-<p>Get the info from all existing VMs within a Resource Group Return a decoded json hash according to the provided jmespath query</p>
+<p>Get the info from all existing VMs within a Resource Group, or within the current subscription if <b>resource_group</b> is not given. Return a decoded json hash according to the provided jmespath query</p>
 
 <dl>
 
-<dt id="resource_group---existing-resource-group-where-to-search-for-VMs"><b>resource_group</b> - existing resource group where to search for VMs</dt>
+<dt id="resource_group---existing-resource-group-where-to-search-for-VMs.-Optional"><b>resource_group</b> - existing resource group where to search for VMs. Optional.</dt>
 <dd>
 
 </dd>
@@ -1616,7 +1616,7 @@ identifiers for Azure resources.</code></pre>
     container_name=&gt;&#39;somecontainer&#39;,
     storage_account_name=&gt;&#39;storageaccount&#39;,
     name=&gt;&#39;filename&#39;,
-    timeout =&gt; 120
+    timeout =&gt; 120 [, failok=&gt;1]
 );</code></pre>
 
 <p>Delete blob file specified by <b>storage_account_name</b>, <b>container_name</b> and <b>name</b>. Returns az cli command exit code.</p>
@@ -1636,6 +1636,10 @@ identifiers for Azure resources.</code></pre>
 
 </dd>
 <dt id="timeout-az-command-timeout:-default-of-wait_serial-https:-open.qa-api-testapi-script_output1"><b>timeout</b> az command timeout: default of `wait_serial` https://open.qa/api/testapi/#script_output</dt>
+<dd>
+
+</dd>
+<dt id="failok---Ignore-error-messages-and-return-result.-Default:-False2"><b>failok</b> - Ignore error messages and return result. Default: False</dt>
 <dd>
 
 </dd>
