@@ -9,7 +9,8 @@ use Exporter 'import';
 use strict;
 use warnings;
 use testapi;
-use utils qw(zypper_call common_service_action);
+use utils qw(common_service_action);
+use package_utils qw(install_package);
 use version_utils qw(is_sle is_jeos is_tumbleweed);
 
 our @EXPORT = qw(setup_autofs_server check_autofs_service
@@ -71,7 +72,7 @@ Install autofs package
 =cut
 
 sub install_service {
-    zypper_call 'in autofs';
+    install_package('autofs', trup_apply => 1);
 }
 
 =head2 enable_service
@@ -128,7 +129,7 @@ sub configure_service {
     my $mk_iso_tool = (is_jeos and is_sle('<15')) ? 'genisoimage' : 'mkisofs';
 
     if ($stage eq 'function') {
-        zypper_call("in autofs $mk_iso_tool") if (is_sle('15+') or is_jeos or is_tumbleweed);
+        install_package("autofs $mk_iso_tool", trup_apply => 1) if (is_sle('15+') or is_jeos or is_tumbleweed);
     }
     assert_script_run("mkdir -p ${test_mount_dir}");
     assert_script_run("chmod 0777 ${test_mount_dir}");
