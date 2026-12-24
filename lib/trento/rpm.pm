@@ -286,7 +286,7 @@ sub trento_rpm_run_cypress {
         'cypress_video=false',
         "CYPRESS_login_user=$args{admin_user}",
         "CYPRESS_login_password='$args{admin_password}'",
-        'npx cypress run',
+        'timeout -k 30 2700 npx cypress run',
         '--browser ' . (get_var('TRENTO_CYPRESS_BROWSER', 'electron') eq 'chrome' ? CHROME_DIR . '/chrome-linux64/chrome' : 'electron'),
         '--reporter junit --reporter-options mochaFile=' . JUNIT_DIR . '/[hash].xml',
         '--config baseUrl=' . WEB_URL . ',retries=2',
