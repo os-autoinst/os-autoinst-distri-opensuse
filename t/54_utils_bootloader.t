@@ -114,7 +114,7 @@ subtest 'add_kernel_options on systemd-boot edits /etc/kernel/cmdline and refres
         my @edits = grep { m{ /etc/kernel/cmdline$} && !/^cat / } @ipmi_cmds;
         is(scalar @edits, 2, "grub_to_change=$grub_to_change: one edit of /etc/kernel/cmdline per kernel option");
         ok((grep { /console=ttyS0,115200/ } @edits) && (grep { /mitigations=auto/ } @edits), "grub_to_change=$grub_to_change: each option is added");
-        is($ipmi_cmds[-1], 'sdbootutil update-all-entries', "grub_to_change=$grub_to_change: boot entries are regenerated last");
+        is($ipmi_cmds[-1], 'sdbootutil --default-snapshot update-all-entries && sdbootutil --default-snapshot set-default-snapshot', "grub_to_change=$grub_to_change: boot entries are regenerated last");
         ok(!grub_touched(), "grub_to_change=$grub_to_change: no GRUB file is touched");
     }
 
@@ -130,7 +130,7 @@ subtest 'add_kernel_options on a remote systemd-boot host' => sub {
     ok(@ipmi_cmds, 'commands are run');
     is(scalar(grep { !/^ssh root\@sut\.example\.com / } @ipmi_cmds), 0, 'every command runs over ssh on the remote host');
     ok((grep { m{ /etc/kernel/cmdline"$} } @ipmi_cmds), '/etc/kernel/cmdline is edited on the remote host');
-    ok((grep { /sdbootutil update-all-entries/ } @ipmi_cmds), 'boot entries are regenerated on the remote host');
+    ok((grep { /sdbootutil --default-snapshot update-all-entries && sdbootutil --default-snapshot set-default-snapshot/ } @ipmi_cmds), 'boot entries are regenerated on the remote host');
     ok(!grub_touched(), 'no GRUB file is touched on the remote systemd-boot host');
 };
 
