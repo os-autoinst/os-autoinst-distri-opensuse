@@ -212,6 +212,7 @@ sub is_sles_mu_virt_test {
 
 # Return 1 if it is SLES16 MU virt test, otherwise return 0
 sub is_sles16_mu_virt_test {
+    return 1 if is_sle('>=16') && check_var('VIRT_IMMUTABLE_MU', 1);
     return is_sle('>=16') && get_var('REGRESSION', '') =~ /xen|kvm|qemu|hyperv|vmware/ && !get_var("VIRT_AUTOTEST");
     # Note: Xen will be tested from SLES16.2
 }
@@ -2129,10 +2130,10 @@ sub extract_kernel_initrd_from_iso {
     my ($iso_path, $guest_name) = @_;
 
     my $extract_dir = "/var/lib/libvirt/images/${guest_name}";
-    my $mount_point = "/mnt/iso_extract_$$";
 
     # Create directories and mount ISO
-    script_run("mkdir -p $extract_dir $mount_point");
+    assert_script_run("mkdir -p $extract_dir");
+    my $mount_point = script_output('mktemp -d /tmp/iso_extract_XXXXXX');
     if (script_run("mount -o loop,ro '$iso_path' $mount_point") != 0) {
         record_info("ISO Mount Failed", "Cannot mount ISO: $iso_path", result => 'fail');
         script_run("rmdir $mount_point");
@@ -2342,6 +2343,30 @@ sub is_transactional_guest {
     $ret &= script_retry("$ssh_command_prefix root\@$args{address} transactional-update --help || mount | grep \'on / \' | grep ro", die => 0);
     save_screenshot;
     $ret == 0 ? return 1 : return 0;
+}
+
+sub verify_immutable_mu {
+    my %args = @_;
+    my $prefix = $args{guest} ? "ssh root\@$args{guest} " : '';
+    assert_script_run("${prefix}findmnt / -n -O ro");
+    require JSON::PP;
+    validate_script_output("${prefix}SUSEConnect --status", sub {
+            return scalar grep {
+                $_->{identifier} eq 'SLES' && $_->{version} eq '16.1'
+                  && $_->{arch} eq 'x86_64' && $_->{status} eq 'Registered'
+            } @{JSON::PP::decode_json($_)};
+    });
+
+    my $package = $args{package} or return;
+    my $info = script_output("${prefix}env LC_ALL=C zypper info $package");
+    my ($version) = $info =~ /^\s*Version\s*:\s*([\w.+~-]+)\s*$/m;
+    die "$package is not up to date from a staging repository: $info"
+      unless $version && $info =~ /^\s*Repository\s*:\s*TEST_\d+\b/m && $info =~ /up-to-date/;
+    assert_script_run("${prefix}rpm -q $package-$version");
+    if ($package eq 'kernel-default') {
+        my $running = script_output("${prefix}uname -r");
+        validate_script_output("${prefix}rpm -ql $package-$version | grep -m1 '/lib/modules/'", sub { m{/lib/modules/\Q$running\E(?:/|$)} });
+    }
 }
 
 1;

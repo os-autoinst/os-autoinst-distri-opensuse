@@ -18,11 +18,14 @@ sub run {
 
     # Get the target package name
     my $target_package = get_var('UPDATE_PACKAGE', '');
+    my $immutable = check_var('VIRT_IMMUTABLE_MU', 1);
+    require virt_autotest::utils if $immutable;
 
     # Skip if no target package is set or package is 'none' (functional testing)
     unless ($target_package && $target_package ne 'none') {
         my $reason = $target_package ? "UPDATE_PACKAGE is 'none'" : "No target package specified";
         record_info("Skip Package Install", "$reason, skipping package installation");
+        virt_autotest::utils::verify_immutable_mu() if $immutable;
         return;
     }
 
@@ -36,7 +39,13 @@ sub run {
         # Need to install/reinstall package from TEST_ repository
         # While the TEST repository is set up during system installation, the target package is not a required component and might not be pre-installed
         record_info("Installing Package", "Installing $target_package from TEST repository");
-        assert_script_run("zypper -n in $target_package", timeout => 100);
+        if ($immutable) {
+            require transactional;
+            transactional::trup_call("pkg install $target_package", timeout => 1800);
+            transactional::reboot_on_changes();
+        } else {
+            assert_script_run("zypper -n in $target_package", timeout => 100);
+        }
     }
 
     # Show current package status
@@ -45,7 +54,11 @@ sub run {
     record_info("Package Ready", "$target_package is $status from TEST repository: $version");
 
     # Final validation: ensure package comes from TEST_ repository and is up-to-date
-    validate_script_output("zypper if $target_package", sub { m/(?=.*TEST_\d+)(?=.*up-to-date)/s });
+    if ($immutable) {
+        virt_autotest::utils::verify_immutable_mu(package => $target_package);
+    } else {
+        validate_script_output("zypper if $target_package", sub { m/(?=.*TEST_\d+)(?=.*up-to-date)/s });
+    }
     record_info("Package Validated", "$target_package confirmed from TEST repository and up-to-date");
 
     # Show package details for debugging
