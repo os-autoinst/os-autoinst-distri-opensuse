@@ -105,7 +105,7 @@ sub run {
     az_login();
 
     create_sap_systems_tfvars(workload_vnet_code => $workload_vnet_code, os_image => $os);
-    sdaf_execute_deployment(deployment_type => 'sap_system', timeout => 3600);
+    sdaf_execute_deployment(deployment_type => 'sap_system', timeout => 4800);
 
     if (get_var('SDAF_RETAIN_DEPLOYMENT')) {
         my $workload_rg = get_sdaf_resource_group(
