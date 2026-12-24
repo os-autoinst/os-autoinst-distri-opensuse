@@ -315,6 +315,26 @@ subtest 'bootloader_tests' => sub {
     set_var('VERSION', '16.2');
     ok get_default_bootloader eq 'systemd-boot', "SLE/Leap 16.2 on UEFI is systemd-boot";
 
+    set_var('UEFI', '1');
+    set_var('VERSION', '16.2');
+    set_var('VERSION_UPGRADE_FROM', '15-SP5');
+    ok get_bootloader eq 'grub2', "Migration from 15-SP5 to 16.2 on UEFI is grub2";
+
+    set_var('UEFI', '1');
+    set_var('VERSION', '16.2');
+    set_var('VERSION_UPGRADE_FROM', '15-SP6');
+    ok get_bootloader eq 'grub2', "Migration from 15-SP6 to 16.2 on UEFI is grub2";
+
+    set_var('UEFI', '1');
+    set_var('VERSION', '16.2');
+    set_var('VERSION_UPGRADE_FROM', '15-SP7');
+    ok get_bootloader eq 'grub2', "Migration from 15-SP7 to 16.2 on UEFI is grub2";
+
+    set_var('UEFI', '1');
+    set_var('VERSION', '16.2');
+    set_var('VERSION_UPGRADE_FROM', undef);
+    ok get_bootloader eq 'systemd-boot', "SLE/Leap 16.2 with VERSION_UPGRADE_FROM unset on UEFI is systemd-boot";
+
     set_var('UEFI', '0');
     ok get_default_bootloader eq 'grub2', "SLE 16.2/Leap non UEFI is grub2";
 
