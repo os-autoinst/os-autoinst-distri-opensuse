@@ -135,7 +135,8 @@ sub enter_netboot_parameters {
     if (is_agama) {
         $mntpoint .= "/loader" if (is_sle('16.1+'));
         my $mirror_http = get_required_var('MIRROR_HTTP');
-        type_string_slow "linux $mntpoint/linux root=live:$mirror_http/LiveOS/squashfs.img live.password=$testapi::password console=hvc0";
+        my $live_path = is_sle('16.2+') ? "boot/ppc64le/LiveOS/squashfs.img" : "LiveOS/squashfs.img";
+        type_string_slow "linux $mntpoint/linux root=live:$mirror_http/$live_path live.password=$testapi::password console=hvc0";
         # inst.auto and inst.install_url are defined in below function
         specific_bootmenu_params;
         type_string_slow " " . get_var('EXTRABOOTPARAMS') . " " if (get_var('EXTRABOOTPARAMS'));
