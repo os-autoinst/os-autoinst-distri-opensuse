@@ -18,10 +18,10 @@
 # - Install nfsidmap
 # - Restart service nfs-idmapd
 # - Clear nfsidmap keyring "nfsidmap -c || true"
-# - Add user tux "useradd -m -d /var/mnt/tux tux"
-# - Write "Hi tux" to /var/mnt/tux/tux.txt
-# - Run "chown tux:users" to /var/mnt/tux/tux.txt
-# - Append "/var/mnt/tux *(ro)" to /etc/exports
+# - Add user tux "useradd -m tux"
+# - Write "Hi tux" to /home/tux/tux.txt
+# - Run "chown tux:users" to /home/tux/tux.txt
+# - Append "/home/tux *(ro)" to /etc/exports
 # - Run "cat /etc/exports"
 # - Restart nfs-server
 # - Call AUTOFS_SUITE_READY
@@ -46,8 +46,7 @@ sub run {
 
     select_serial_terminal;
     my $test_share_dir = "/tmp/nfs/server";
-    # /home is part of the read-only root file system on immutable systems
-    my $nfsidmap_share_dir = "/var/mnt/tux";
+    my $nfsidmap_share_dir = "/home/tux";
     if (!is_sle) {
         zypper_call('modifyrepo -e 1');
         zypper_call('ref');
@@ -67,8 +66,7 @@ sub run {
     install_package($nfsidmap_pkg, trup_apply => 1);
     systemctl 'restart nfs-idmapd';
     assert_script_run "nfsidmap -c || true";
-    assert_script_run "mkdir -p /var/mnt";
-    assert_script_run "useradd -m -d $nfsidmap_share_dir tux";
+    assert_script_run "useradd -m tux";
     assert_script_run "chmod -R 755 $nfsidmap_share_dir";
     assert_script_run "echo Hi tux > $nfsidmap_share_dir/tux.txt";
     assert_script_run "chown tux:users $nfsidmap_share_dir/tux.txt";

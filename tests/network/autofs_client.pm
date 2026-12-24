@@ -17,15 +17,15 @@
 # - Run ls /var/mnt/test/test
 # - Run mount | grep -e /var/mnt/test/test
 # - Check the contents of file /var/mnt/test/test/file.txt for "It worked"
-# - Run "mount -t nfs4 10.0.2.101:/var/mnt/tux /var/mnt/test_nfsidmap
+# - Run "mount -t nfs4 10.0.2.101:/home/tux /var/mnt/test_nfsidmap
 # - Run "ls /var/mnt/test/test"
 # - Run "ls -l /var/mnt/test_nfsidmap/tux.txt and check output for
 # m/nobody.*users.*tux.txt/ (file owner nobody)
 # - Run "cat /var/mnt/test_nfsidmap/tux.txt" and check file content for "Hi tux"
 # - Run "umount /var/mnt/test_nfsidmap/"
-# - Run "useradd -m -d /var/mnt/tux tux"
+# - Run "useradd -m tux"
 # - Run "nfsidmap -c || true"
-# - Run "mount -t nfs4 $10.0.2.101:/var/mnt/tux /var/mnt/test_nfsidmap"
+# - Run "mount -t nfs4 $10.0.2.101:/home/tux /var/mnt/test_nfsidmap"
 # - Run "ls -l /var/mnt/test_nfsidmap/tux.txt", checks output for
 # m/tux.*users.*tux.txt/ (user tux)
 # - Run "cat /var/mnt/test_nfsidmap/tux.txt", check output for "Hi tux"
@@ -49,11 +49,11 @@ sub run {
     select_serial_terminal;
     my $nfs_server = "10.0.2.101";
     my $remote_mount = "/tmp/nfs/server";
-    # /home is part of the read-only root file system on immutable systems
-    my $remote_mount_nfsidmap = "/var/mnt/tux";
+    my $remote_mount_nfsidmap = "/home/tux";
     my $autofs_conf_file = '/etc/auto.master';
     my $autofs_map_file = '/etc/auto.master.d/autofs_regression_test.autofs';
     my $test_conf_file = '/etc/auto.share';
+    # /mnt is part of the read-only root file system on immutable systems
     my $test_mount_dir = '/var/mnt/test';
     my $test_mount_dir_nfsidmap = '/var/mnt/test_nfsidmap';
     my $test_conf_file_content = "test -ro $nfs_server:$remote_mount";
@@ -86,7 +86,7 @@ sub run {
     validate_script_output("ls -l $test_mount_dir_nfsidmap/tux.txt", sub { m/nobody.*users.*tux.txt/ });
     validate_script_output("cat $test_mount_dir_nfsidmap/tux.txt", sub { m/Hi tux/ });
     assert_script_run("umount $test_mount_dir_nfsidmap");
-    assert_script_run("useradd -m -d /var/mnt/tux tux");
+    assert_script_run("useradd -m tux");
     assert_script_run("nfsidmap -c || true");
     assert_script_run("mount -t nfs4 $nfs_server:$remote_mount_nfsidmap $test_mount_dir_nfsidmap");
     # Now 'tux' should be shown instead
