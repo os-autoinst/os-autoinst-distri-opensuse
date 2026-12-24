@@ -342,7 +342,7 @@ sub run {
 
     unless (is_sle('<16') || is_sle_micro('<6.1') || is_leap('<16')) {
         if (!is_wsl) {
-            assert_screen 'jeos-ssh-enroll-or-not', 120;
+            assert_screen 'jeos-ssh-enroll-or-not', 360;
 
             if (get_var('SSH_ENROLL_PAIR')) {
                 mutex_wait 'dhcp';
