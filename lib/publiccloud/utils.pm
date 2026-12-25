@@ -236,7 +236,10 @@ sub registercloudguest {
     }
 
     my $cmd_time = time();
-    $instance->ssh_assert_script_run(cmd => "sudo $suseconnect $custom_smt -r $regcode", timeout => 420);
+    # The module only logs its own registration attempts with --debug, so the run started here is
+    # otherwise invisible in /var/log/cloudregister and the update server it used cannot be told.
+    my $debug = ($suseconnect eq 'registercloudguest') ? '--debug' : '';
+    $instance->ssh_assert_script_run(cmd => "sudo $suseconnect $custom_smt $debug -r $regcode", timeout => 420);
     record_info('registration time', 'The registration took ' . (time() - $cmd_time) . ' seconds.');
 
     # If the SSH master socket is active, exit it, so the next SSH command will (re)login
