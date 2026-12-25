@@ -7,6 +7,9 @@ on:
   # The difference is that this runs always with the context of the master
   # branch. This is necessary to allow accessing the API credential secrets.
   workflow_dispatch:
+
+permissions: {}
+
 env:
   OPENQA_HOST: ${{ vars.OPENQA_URL }}
   OPENQA_API_KEY: ${{ secrets.OPENQA_API_KEY }}
@@ -19,6 +22,8 @@ env:
 jobs:
   trigger_and_monitor_openqa:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     container:
       image: registry.opensuse.org/devel/openqa/containers/tumbleweed:client
     steps:
@@ -47,6 +52,8 @@ jobs:
   clone_mentioned_job:
     runs-on: ubuntu-latest
     if: "github.event_name == 'pull_request_target' && contains(github.event.pull_request.body, 'openqa: Clone ')"
+    permissions:
+      contents: read
     container:
       image: registry.opensuse.org/devel/openqa/containers/tumbleweed:client
     steps:
