@@ -46,6 +46,16 @@ sub run {
     record_info('Test Namespace creation', 'Namespace created!');
 }
 
+sub post_fail_hook {
+    my ($self) = @_;
+
+    record_info(__PACKAGE__ . ':' . 'post_fail_hook');
+    collect_k8s_logs();
+
+    # Execute the common part
+    $self->SUPER::post_fail_hook;
+}
+
 sub test_flags {
     return {fatal => 1, milestone => 1};
 }

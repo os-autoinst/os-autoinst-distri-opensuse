@@ -7,10 +7,9 @@ This test suite validates the functionality of `elemental3`, a tool for managing
 The tests rely on a set of shared helper functions defined in `lib/elemental3.pm`. These functions provide a common interface for interacting with the system under test and its components.
 
 *   `elemental3_cmd`: Executes an `elemental3` command from within a specified container image. It handles mounting necessary volumes like configuration directories and CA certificates.
-*   `get_artifact_uri`: Fetches a specific container image URI from a web-based registry by parsing the page content.
 *   `get_sysext`: Downloads and prepares systemd system extensions (`sysext`) from a list of images, making them available for `elemental3`.
-*   `get_values`: A generic function to scrape information (like file names and version numbers) from a web page based on a regex.
 *   `kubectl_cmd`: A wrapper to execute a `kubectl` command, retrying until it succeeds or a timeout is reached.
+*   `split_image_ref`: Splits a container image reference into its name and its tag. A registry port stays in the name.
 *   `wait_k8s_state`: Waits for the Kubernetes cluster to reach a desired state by polling pod statuses against a given regex.
 *   `wait_kubectl_cmd`: Waits for the `kubectl` command-line tool to become available on the system.
 *   `wait_nodes_ready`: Waits until all nodes in the Kubernetes cluster report a `Ready` status.
@@ -37,7 +36,10 @@ The tests are configured through various openQA variables, including:
 
 *   `CONTAINER_RUNTIMES`: Specifies the container runtime to use.
 *   `SYSEXT_IMAGES_TO_TEST`: A comma-separated list of system extension images to download and test.
-*   `TOTEST_PATH`: Used to determine if internal SUSE CAs need to be mounted in the container.
+*   `CONTAINER_IMAGE_TO_TEST`: The container image to test (OS image, release manifest, Elemental, K8s, LCM or Longhorn image, or OCI reference of a Helm chart, depending on the test).
+*   `ELEMENTAL_IMAGE_TO_TEST`: The Elemental CLI container image used by the `customize` command.
+
+These variables are set in the openQA job group or by the scheduler.
 
 ## Running the tests
 
