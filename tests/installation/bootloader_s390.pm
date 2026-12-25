@@ -53,8 +53,9 @@ sub prepare_parmfile {
     else {
         if (get_var('AGAMA')) {
             my $host = "ftp://" . get_var('REPO_HOST', 'openqa');
+            my $live_path = is_sle('16.2+') ? "/boot/s390x/LiveOS/squashfs.img" : "/LiveOS/squashfs.img";
             my $root_line = " root=live:" . ((get_var('FLAVOR') =~ /^(Full(-Immutable)?|agama-installer|offline-installer|online-installer)$/) ?
-                  $host . '/' . get_required_var('REPO_0') . "/LiveOS/squashfs.img" :
+                  $host . '/' . get_required_var('REPO_0') . $live_path :
                   $host . '/' . get_var('REPO_999'));
             $params .= $root_line;
 

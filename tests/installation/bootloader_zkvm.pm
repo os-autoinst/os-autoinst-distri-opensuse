@@ -35,7 +35,8 @@ sub set_svirt_domain_elements {
         my $cmdline = get_var('VIRSH_CMDLINE') . " " . $ntlm_p . " ";
         if (is_agama) {
             my $mirror_http = get_required_var('MIRROR_HTTP');
-            $cmdline .= " root=live:$mirror_http/LiveOS/squashfs.img live.password=$testapi::password";
+            my $live_path = is_sle('16.2+') ? "boot/s390x/LiveOS/squashfs.img" : "LiveOS/squashfs.img";
+            $cmdline .= " root=live:$mirror_http/$live_path live.password=$testapi::password";
             # add extra boot params for agama network, e.g. ip=2c-ea-7f-ea-ad-0c:dhcp
             $cmdline .= ' ' . get_var('AGAMA_NETWORK_PARAMS') if get_var('AGAMA_NETWORK_PARAMS');
 
