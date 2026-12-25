@@ -55,6 +55,7 @@ sub run {
     my $exclude = get_var('BLKTESTS_EXCLUDE');
     my $trtypes = get_var('BLKTESTS_TRTYPES');
     my $md_kver = get_var('BLKTESTS_MD_KVER');
+    my $use_rxe = get_var('BLKTESTS_USE_RXE');
     my $issues = get_var('BLKTESTS_KNOWN_ISSUES');
     my $test_case_dev_array = get_var('BLKTESTS_TEST_CASE_DEV_ARRAY');
     my $install = get_var('BLKTESTS_INSTALL', 'from_repo');
@@ -126,11 +127,12 @@ sub run {
     $exclude = join(' ', map { "--exclude=$_" } @exclude);
     $trtypes = "NVMET_TRTYPES=\"$trtypes\" " if $trtypes;
     $md_kver = "BLKTESTS_MD_KVER=\"$md_kver\" " if $md_kver;
+    $use_rxe = $use_rxe ? 'USE_RXE=1 ' : '';
 
     foreach my $i (@tests) {
         my $config = $devices eq 'none' ? '' : '-c /etc/blktests/config';
         my $quick_arg = $quick ? "--quick=$quick" : '';
-        script_run("${trtypes}${md_kver}./check $config -o ${log_dir}/results $quick_arg $exclude $i", 1200);
+        script_run("${trtypes}${md_kver}${use_rxe}./check $config -o ${log_dir}/results $quick_arg $exclude $i", 1200);
     }
 
     script_run("cd ${log_dir}");
@@ -270,5 +272,11 @@ backport md atomic write support to an older base version. Example:
 Optional. NVMe transport type passed to blktests through C<NVMET_TRTYPES>.
 This value is also available to C<BLKTESTS_KNOWN_ISSUES> entries through the
 C<test_variant> matcher.
+
+=head2 BLKTESTS_USE_RXE
+
+Optional. When true, passes C<USE_RXE=1> to C<./check> so the RDMA tests use
+the rdma_rxe (Soft-RoCE) driver instead of the blktests default, siw
+(SoftiWARP). Unset or 0 keeps siw.
 
 =cut
