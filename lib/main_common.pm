@@ -2613,7 +2613,11 @@ sub set_sles16_mu_virt_vars {
     # SLES16 MU testing only supports staging mode
     # - FLAVOR contains "staging" AND INCIDENT_REPO is set → Staging mode
 
-    if (get_var('FLAVOR', '') =~ /staging/i && (get_var('INCIDENT_REPO') or get_var('BUILD', '') =~ /none/i)) {
+    my $immutable = check_var('VIRT_IMMUTABLE_MU', 1);
+    if ($immutable) {
+        die 'Immutable MU requires SLES 16.1 x86_64 on IPMI in staging'
+          unless check_var('VERSION', '16.1') && is_x86_64 && is_ipmi && is_transactional && get_var('FLAVOR', '') =~ /staging/i;
+    } elsif (get_var('FLAVOR', '') =~ /staging/i && (get_var('INCIDENT_REPO') or get_var('BUILD', '') =~ /none/i)) {
         # Staging mode: Use dedicated virt staging profile for KVM patterns
         set_var('INST_AUTO', 'virtualization/agama_virt_auto/sle_virt_default_staging.jsonnet');
         diag("Staging mode detected (FLAVOR contains staging): using virtualization/agama_virt_auto/sle_virt_default_staging.jsonnet for installation");
@@ -2625,10 +2629,11 @@ sub set_sles16_mu_virt_vars {
     # Parse BUILD variable and set UPDATE_PACKAGE (format example: BUILD=:345:qemu)
     # This logic is the same as set_mu_virt_vars() to maintain consistency
     if (!get_var('UPDATE_PACKAGE') && (my $BUILD = get_var('BUILD'))) {
-        $BUILD =~ /:(\d+):([^:]+?)(?::[^:]+)?$/im;
+        $BUILD =~ /:(\d+):([^:]+?)(?::([^:]+))?$/im;
         die "BUILD value is $BUILD, but does not match required format." unless $2;
-
-        set_var('UPDATE_PACKAGE', $2);
+        my $source = $2;
+        $source .= ":$3" if $immutable && $source eq 'kernel-source' && defined $3;
+        set_var('UPDATE_PACKAGE', $source);
         diag("BUILD is $BUILD, UPDATE_PACKAGE is set to " . get_var('UPDATE_PACKAGE', ''));
     }
 
@@ -2636,6 +2641,20 @@ sub set_sles16_mu_virt_vars {
     # Package name transformation logic (same as SLES12/15 MU testing)
     my $_pkg = get_var('UPDATE_PACKAGE', '');
     my $_update_package = '';
+
+    # Do not let the traditional kernel fallback turn unrelated updates into immutable jobs.
+    if ($immutable) {
+        die "Unsupported immutable MU package: $_pkg"
+          unless $_pkg =~ /\A(?:none|kernel-default|kernel-source:kernel-default|libvirt|qemu|virt-manager|libguestfs|libslirp|dnsmasq)\z/;
+        if ($_pkg eq 'none') {
+            set_var('PATCH_ON_GUEST', 0);
+        } else {
+            require qam;
+            my @repos = qam::get_test_repos();
+            die 'Immutable MU package updates require a staging repository' unless @repos;
+            set_var('MAINT_TEST_REPO', join(',', @repos));
+        }
+    }
 
     if ($_pkg) {
         if ($_pkg =~ /none/) {
@@ -2764,8 +2783,9 @@ sub load_sles16_mu_virt_tests {
 
     diag("SLES16 MU Virt: Loading SLES16 MU virtualization test suite (staging mode only)");
 
-    # Set SLES16 MU virtualization variables
-    set_sles16_mu_virt_vars();
+    # Preserve legacy initialization without parsing normalized immutable package names again.
+    my $immutable = check_var('VIRT_IMMUTABLE_MU', 1);
+    set_sles16_mu_virt_vars() unless $immutable;
 
     # Host installation phase
     if (check_var('ENABLE_HOST_INSTALLATION', 1)) {
@@ -2775,10 +2795,13 @@ sub load_sles16_mu_virt_tests {
         }
         loadtest "installation/agama_reboot";
         loadtest "virt_autotest/login_console";
+        # Immutable hosts must boot into the snapshot containing the bridge dependencies.
+        loadtest "virt_autotest/prepare_transactional_server" if $immutable;
         loadtest "installation/bridge_br0";
         # For SLES16 MU tests, repositories are already configured during agama installation
         # Run zypper_lr to verify installed repositories
         loadtest "console/zypper_lr";
+        loadtest "transactional/install_updates" if $immutable && !check_var('UPDATE_PACKAGE', 'none');
         # Host always needs package installation check and install if missing
         loadtest "virtualization/universal/install_update_package";
 

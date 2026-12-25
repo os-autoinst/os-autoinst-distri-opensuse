@@ -1,11 +1,12 @@
 local repo = '{{INCIDENT_REPO}}';
 local urls = if repo != '' then std.split(repo, ',') else [];
+local productMode = '{{AGAMA_PRODUCT_MODE}}';
 {
   product: {
     id: '{{AGAMA_PRODUCT_ID}}',
     registrationCode: '{{SCC_REGCODE}}',
     addons: []
-  },
+  } + (if productMode != '' then { mode: productMode } else {}),
   bootloader: {
     stopOnBootMenu: false,
     extraKernelParams: 'console=ttyS0,115200 console=tty0'
@@ -22,7 +23,7 @@ local urls = if repo != '' then std.split(repo, ',') else [];
     sshPublicKey: '{{_SECRET_ED25519_PUB_KEY}}'
   },
   software: {
-    packages: ['openssh-server-config-rootlogin'],
+    packages: ['openssh-server-config-rootlogin', 'curl'],
     patterns: [
       'base'
     ],
