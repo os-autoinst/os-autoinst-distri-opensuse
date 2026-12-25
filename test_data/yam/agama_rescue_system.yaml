@@ -13,4 +13,3 @@ masked_services:
     - agama-url-issue.service
     - agama-certificate-issue.service
     - agama-certificate-issue.path
-    - agama-certificate-wait.service
