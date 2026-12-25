@@ -36,6 +36,28 @@ def get_xfails(args: List[str]) -> Dict[str, List[str]]:
     return xfails
 
 
+def normalize_status(root: ET.Element) -> None:
+    """
+    The OCI conformance runner only sets the "status"
+    attribute of a testcase. Add the <failure> and <skipped> elements that
+    this script and the openQA parser need, and fix the counters.
+    """
+    changed = False
+    for testcase in root.iter("testcase"):
+        status = testcase.get("status")
+        if status == "failure" and testcase.find("failure") is None:
+            ET.SubElement(testcase, "failure", message="failed")
+            changed = True
+        elif status == "skipped" and testcase.find("skipped") is None:
+            ET.SubElement(testcase, "skipped")
+            changed = True
+    if not changed:
+        return
+    for testsuite in root.iter("testsuite"):
+        testsuite.set("failures", str(len(testsuite.findall("./testcase/failure"))))
+        testsuite.set("skipped", str(len(testsuite.findall("./testcase/skipped"))))
+
+
 def patch_xml(file: str, info: str, xfails: Dict[str, List[str]]) -> None:
     """
     Patch XML with dict of expected failures
@@ -45,6 +67,9 @@ def patch_xml(file: str, info: str, xfails: Dict[str, List[str]]) -> None:
     except ET.ParseError as err:
         sys.exit(f"ERROR: {err}")
     root = tree.getroot()
+    # Only needed by the OCI conformance runner used in the distribution tests
+    if info.split()[:1] == ["distribution"]:
+        normalize_status(root)
 
     prefix = ""
     try:
