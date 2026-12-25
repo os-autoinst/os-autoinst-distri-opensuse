@@ -633,7 +633,14 @@ sub handle_emergency_if_needed {
 
 sub handle_displaymanager_login {
     my ($self, %args) = @_;
-    assert_screen [qw(displaymanager emergency-shell emergency-mode gdm-crash)], $args{ready_time};
+    my @tags = qw(displaymanager emergency-shell emergency-mode gdm-crash);
+    # a defaulted DESKTOP may be a text console instead of a display manager
+    push @tags, 'linux-login' if get_var('DESKTOP_DEFAULTED') && get_var('HDD_1');
+    assert_screen \@tags, $args{ready_time};
+    if (match_has_tag('linux-login')) {
+        record_info('text console', 'booted to a text console instead of the display manager');
+        return;
+    }
     if (is_ppc64le && check_var('VERSION', '15-SP7') && match_has_tag('gdm-crash')) {
         unless (check_var('TEST', 'qam-minimal-full')) {
             select_console 'root-console';
@@ -849,6 +856,8 @@ sub wait_boot_past_bootloader {
     return if get_var('WORKAROUND_1243491');
 
     my @tags = qw(generic-desktop emergency-shell emergency-mode);
+    # main.pm defaults DESKTOP, so a pre-installed image may still sit at a text console
+    push(@tags, 'linux-login') if get_var('DESKTOP_DEFAULTED') && get_var('HDD_1');
     push(@tags, 'opensuse-welcome') if opensuse_welcome_applicable;
     push(@tags, 'gnome-activities') if check_var('DESKTOP', 'gnome');
     push(@tags, 'root-console') if is_ppc64le && check_var('VERSION', '15-SP7') && check_var('TEST', 'qam-minimal-full');
@@ -892,6 +901,8 @@ sub wait_boot_past_bootloader {
     return 1 if match_has_tag('generic-desktop') || match_has_tag('opensuse-welcome');
     # the last check after previous intervals must be fatal
     assert_screen \@tags, $check_interval;
+    record_info('text console', 'booted to a text console although a desktop was defaulted')
+      if match_has_tag('linux-login');
     handle_emergency_if_needed;
 
     handle_broken_autologin_boo1102563() if match_has_tag('displaymanager');

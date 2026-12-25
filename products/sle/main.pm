@@ -157,8 +157,12 @@ if (is_sle('15+')) {
     # in the 'minimal' system role we can not execute many test modules
     set_var('INSTALLONLY', get_var('INSTALLONLY', check_var('SYSTEM_ROLE', 'minimal')));
 }
-diag('default desktop: ' . default_desktop);
-set_var('DESKTOP', get_var('DESKTOP', default_desktop));
+my $default_desktop = default_desktop;
+diag('default desktop: ' . $default_desktop);
+unless (get_var('DESKTOP') || !$default_desktop) {
+    set_var('DESKTOP', $default_desktop);
+    set_var('DESKTOP_DEFAULTED', 1);
+}
 
 # set remote connection variable for s390x, svirt and ipmi
 set_var('REMOTE_CONNECTION', 'vnc') if get_var('BACKEND', '') =~ /s390x|svirt|ipmi/;
