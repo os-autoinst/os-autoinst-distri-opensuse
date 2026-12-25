@@ -145,10 +145,11 @@ sub switch_user {
     # We use pretty_serial_marker_guard(0) to temporarily fall back to classic markers,
     # ensuring terminal synchronization remains reliable during the user transition.
     my $marker_guard = $testapi::distri->pretty_serial_marker_guard(0);
-    enter_cmd("su - $username");
+    become_user($username);
     type_string(qq/PS1="# "\n/);
     wait_serial(qr/PS1="# "/);
-    assert_script_run("whoami|grep $username");
+    # become_user does not verify the switch, unlike become_root
+    assert_script_run("test \"\$(id -un)\" = $username");
 }
 
 =head2 master_node_names
