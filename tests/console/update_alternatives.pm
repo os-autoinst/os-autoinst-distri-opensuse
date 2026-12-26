@@ -17,7 +17,10 @@ my $broken = '/tmp/broken-symlinks.txt';
 sub run {
     select_serial_terminal;
 
-    return if script_run('which update-alternatives');
+    if (script_run('command -v update-alternatives')) {
+        record_info('Skipped', 'update-alternatives is not installed');
+        return;
+    }
 
     assert_script_run('update-alternatives --version');
     assert_script_run('update-alternatives --get-selections');
