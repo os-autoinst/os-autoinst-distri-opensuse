@@ -175,11 +175,18 @@ sub parse_results {
 
     if ($self->{result_format} eq 'TAP') {
         for my $line (split /\n/, $content) {
-            if ($line =~ /^ok\s+\d+\s*-?\s*(.*)/) {
-                record_info("PASSED: $1", '', result => 'ok');
+            if ($line =~ /^ok\s+\d+\s*-?\s*(.*?)\s*(?:(?<!\\)#\s*SKIP\S*\s*(.*))?$/i) {
+                my ($name, $reason) = ($1, $2);
+                $name =~ s/\\#/#/g;
+                if (defined $reason) {
+                    record_info("SKIPPED: $name", $reason, result => 'ok');
+                } else {
+                    record_info("PASSED: $name", '', result => 'ok');
+                }
             } elsif ($line =~ /^not ok\s+\d+\s*-?\s*(.*)/) {
                 $has_failures = 1;
-                record_info("FAILED: $1", $line, result => 'fail');
+                (my $name = $1) =~ s/\\#/#/g;
+                record_info("FAILED: $name", $line, result => 'fail');
             }
         }
     } else {
