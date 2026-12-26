@@ -1,4 +1,4 @@
-# Copyright 2015-2018 SUSE Linux GmbH
+# Copyright SUSE Linux GmbH
 # SPDX-License-Identifier: GPL-2.0-or-later
 
 # Summary: Boot and login to the supportserver qcow2 image

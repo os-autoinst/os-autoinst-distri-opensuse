@@ -1,6 +1,6 @@
 # SUSE’s openQA tests
 #
-# Copyright 2018-2019 IBM Corp.
+# Copyright IBM Corp.
 # SPDX-License-Identifier: FSFAP
 #
 # Summary:  Based on consoletest_setup.pm (console test pre setup, stopping and disabling packagekit, install curl and tar to get logs and so on)

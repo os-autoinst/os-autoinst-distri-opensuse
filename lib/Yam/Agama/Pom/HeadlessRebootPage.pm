@@ -1,6 +1,6 @@
 # SUSE's openQA tests
 #
-# Copyright 2026 SUSE LLC
+# Copyright SUSE LLC
 # SPDX-License-Identifier: FSFAP
 
 # Summary: Handles installation reboot screen, waiting until the installation is finished and ready for reboot

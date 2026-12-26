@@ -1,6 +1,6 @@
 # XEN regression tests
 #
-# Copyright 2019-2022 SUSE LLC
+# Copyright SUSE LLC
 # SPDX-License-Identifier: FSFAP
 
 # Package: libvirt-client

@@ -1,6 +1,6 @@
 # SUSE's openQA tests
 #
-# Copyright 2025 SUSE LLC
+# Copyright SUSE LLC
 # SPDX-License-Identifier: GPL-2.0-or-later
 #
 # Summary: Test gnutls credentials2 API for PSK SHA384 binder support

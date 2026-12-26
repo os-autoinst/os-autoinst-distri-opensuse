@@ -1,6 +1,6 @@
 # SUSE's openQA tests
 #
-# Copyright 2016-2023 SUSE LLC
+# Copyright SUSE LLC
 # SPDX-License-Identifier: FSFAP
 
 # Summary: Test pattern selection for system role 'kvm host'

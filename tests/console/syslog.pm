@@ -1,4 +1,4 @@
-# Copyright 2018-2020 SUSE LLC
+# Copyright SUSE LLC
 # SPDX-License-Identifier: FSFAP
 
 # Package: util-linux-systemd rsyslog

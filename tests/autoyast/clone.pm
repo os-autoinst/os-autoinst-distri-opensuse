@@ -1,4 +1,4 @@
-# Copyright 2015-2019 SUSE Linux GmbH
+# Copyright SUSE Linux GmbH
 # SPDX-License-Identifier: GPL-2.0-or-later
 
 # Summary: Clone the existing installation for use in validation

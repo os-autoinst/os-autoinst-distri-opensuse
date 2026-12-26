@@ -1,6 +1,6 @@
 # SUSE's openQA tests
 #
-# Copyright 2021-2022 SUSE LLC
+# Copyright SUSE LLC
 # SPDX-License-Identifier: FSFAP
 
 # Package: yast2-rmt rmt-server

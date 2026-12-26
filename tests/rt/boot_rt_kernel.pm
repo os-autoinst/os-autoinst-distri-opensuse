@@ -1,7 +1,7 @@
 # SUSE's openQA tests
 #
-# Copyright Â© 2009-2013 Bernhard M. Wiedemann
-# Copyright Â© 2012-2019 SUSE LLC
+# Copyright Â© Bernhard M. Wiedemann
+# Copyright Â© SUSE LLC
 # SPDX-License-Identifier: FSFAP
 # Summary: select and boot RT in grub menu
 # Maintainer: Martin Loviska <mloviska@suse.com>

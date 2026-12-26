@@ -1,6 +1,6 @@
 # SUSE's openQA tests
 #
-# Copyright 2020-2025 SUSE LLC
+# Copyright SUSE LLC
 # SPDX-License-Identifier: FSFAP
 
 # Summary: Abstraction layer to operate docker and podman containers through same interfaces

@@ -1,6 +1,6 @@
 # SLE12 online migration tests
 #
-# Copyright 2017 SUSE LLC
+# Copyright SUSE LLC
 # SPDX-License-Identifier: FSFAP
 
 # Package: SUSEConnect zypper yast2-registration

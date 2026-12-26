@@ -1,6 +1,6 @@
 # SUSE's openQA tests
 #
-# Copyright 2026 SUSE LLC
+# Copyright SUSE LLC
 # SPDX-License-Identifier: FSFAP
 
 # Summary: Enable kdump on the public cloud instance

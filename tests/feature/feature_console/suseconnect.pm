@@ -1,6 +1,6 @@
 # Feature tests
 #
-# Copyright 2016 SUSE LLC
+# Copyright SUSE LLC
 # SPDX-License-Identifier: FSFAP
 
 # Summary: [316585] Drop suseRegister

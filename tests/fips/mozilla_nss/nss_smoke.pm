@@ -1,6 +1,6 @@
 # SUSE's NSSFips tests
 #
-# Copyright 2023 SUSE LLC
+# Copyright SUSE LLC
 # SPDX-License-Identifier: FSFAP
 
 # Summary: Smoke test for NSS on FIPS sytems

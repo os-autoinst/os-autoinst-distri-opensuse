@@ -1,6 +1,6 @@
 # SUSE's openQA tests
 #
-# Copyright 2018-2023 SUSE LLC
+# Copyright SUSE LLC
 # SPDX-License-Identifier: FSFAP
 
 # Summary: Kernel helper functions

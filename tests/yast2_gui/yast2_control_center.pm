@@ -1,7 +1,7 @@
 # SUSE's openQA tests
 #
-# Copyright 2009-2013 Bernhard M. Wiedemann
-# Copyright 2012-2021 SUSE LLC
+# Copyright Bernhard M. Wiedemann
+# Copyright SUSE LLC
 # SPDX-License-Identifier: FSFAP
 
 # Package: yast2-control-center-qt yast2-kdump yast2-boot-server yast2-sound

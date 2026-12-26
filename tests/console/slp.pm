@@ -1,6 +1,6 @@
 # SUSE's openSLP regression test
 #
-# Copyright 2019-2025 SUSE LLC
+# Copyright SUSE LLC
 # SPDX-License-Identifier: FSFAP
 
 # Package: openslp-server

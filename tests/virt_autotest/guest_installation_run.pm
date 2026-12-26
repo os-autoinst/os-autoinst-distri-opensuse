@@ -1,6 +1,6 @@
 # SUSE's openQA tests
 #
-# Copyright 2012-2024 SUSE LLC
+# Copyright SUSE LLC
 # SPDX-License-Identifier: FSFAP
 #
 # Summary: guest_installation_run: This test is used to verify if different products can be installed successfully as guest on specify host.

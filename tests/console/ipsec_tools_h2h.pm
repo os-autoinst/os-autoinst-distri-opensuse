@@ -1,7 +1,7 @@
 
 # SUSE's Racoon tests
 #
-# Copyright 2017 SUSE LLC
+# Copyright SUSE LLC
 # SPDX-License-Identifier: FSFAP
 #
 # Package: ipsec-tools iproute2

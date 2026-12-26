@@ -1,5 +1,5 @@
 # SUSE's openQA tests
-# Copyright 2024 SUSE LLC
+# Copyright SUSE LLC
 # SPDX-License-Identifier: GPL-2.0-or-later
 #
 # Summary: A test to pass an NVIDIA vGPU to guest via libvirt. Only KVM hosts are supported.

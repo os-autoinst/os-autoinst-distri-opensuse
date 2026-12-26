@@ -1,6 +1,6 @@
 # SUSE's openQA tests
 #
-# Copyright 2019-2025 SUSE LLC
+# Copyright SUSE LLC
 # SPDX-License-Identifier: GPL-2.0-or-later
 
 # Summary: Routed virtual network test:

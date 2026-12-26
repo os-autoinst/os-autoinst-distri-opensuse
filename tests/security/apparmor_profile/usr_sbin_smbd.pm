@@ -1,4 +1,4 @@
-# Copyright 2023 SUSE LLC
+# Copyright SUSE LLC
 # SPDX-License-Identifier: GPL-2.0-or-later
 #
 # Package: samba samba-client yast2-samba-client yast2-samba-server apparmor-utils

@@ -1,6 +1,6 @@
 # VIRTUAL MACHINE AMD SEV/SEV-ES FEATURES VERIFICATION MODULE
 #
-# Copyright 2022 SUSE LLC
+# Copyright SUSE LLC
 # SPDX-License-Identifier: FSFAP
 #
 # Summary: This module tests whether SEV/SEV-ES virtual machine has

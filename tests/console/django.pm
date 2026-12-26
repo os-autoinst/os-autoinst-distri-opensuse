@@ -1,6 +1,6 @@
 # SUSE's Django regression test
 #
-# Copyright 2021 SUSE LLC
+# Copyright SUSE LLC
 # SPDX-License-Identifier: FSFAP
 
 # Package: python3-Django

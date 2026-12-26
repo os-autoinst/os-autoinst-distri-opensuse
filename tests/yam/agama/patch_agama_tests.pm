@@ -1,4 +1,4 @@
-## Copyright 2024 SUSE LLC
+## Copyright SUSE LLC
 # SPDX-License-Identifier: GPL-2.0-or-later
 
 # Summary: Patch Agama on Live Medium using yupdate in order to copy

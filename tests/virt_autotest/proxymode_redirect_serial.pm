@@ -1,6 +1,6 @@
 ## SUSE's openQA tests
 #
-# Copyright 2016 SUSE LLC
+# Copyright SUSE LLC
 # SPDX-License-Identifier: FSFAP
 
 # Summary: proxymode_redirect_serial1: Setup a channel which redirects Physical machine serial output to Proxy machine standard output.

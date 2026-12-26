@@ -1,6 +1,6 @@
 # SUSE's openQA tests
 #
-# Copyright 2022 SUSE LLC
+# Copyright SUSE LLC
 # SPDX-License-Identifier: FSFAP
 #
 # Summary: Utility functions to interact with the IBS Mirror
@@ -16,7 +16,7 @@
 
 =head1 COPYRIGHT
 
-    Copyright 2025 SUSE LLC
+    Copyright SUSE LLC
     SPDX-License-Identifier: FSFAP
 
 =head1 AUTHORS

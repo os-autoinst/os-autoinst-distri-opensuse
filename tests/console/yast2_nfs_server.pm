@@ -1,6 +1,6 @@
 # SUSE's openQA tests
 #
-# Copyright 2015-2019 SUSE LLC
+# Copyright SUSE LLC
 # SPDX-License-Identifier: FSFAP
 
 # Package: yast2-nfs-server nfs-kernel-server nfs-client

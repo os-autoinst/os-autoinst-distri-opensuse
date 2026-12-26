@@ -1,6 +1,6 @@
 # SUSE's openssh fips tests
 #
-# Copyright 2024 SUSE LLC
+# Copyright SUSE LLC
 # SPDX-License-Identifier: FSFAP
 
 # Package: openssh expect

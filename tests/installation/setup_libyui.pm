@@ -1,4 +1,4 @@
-# Copyright 2020-2022 SUSE LLC
+# Copyright SUSE LLC
 # SPDX-License-Identifier: GPL-2.0-or-later
 
 # Summary: Module to set up the environment for using libyui REST API with the

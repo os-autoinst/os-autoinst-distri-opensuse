@@ -5,7 +5,7 @@ This module provides common subroutines for YaST2 modules in graphical and text 
 =cut
 # SUSE's openQA tests
 #
-# Copyright 2018-2021 SUSE LLC
+# Copyright SUSE LLC
 # SPDX-License-Identifier: FSFAP
 
 # Summary: This module provides common subroutines for YaST Firstboot Configuration

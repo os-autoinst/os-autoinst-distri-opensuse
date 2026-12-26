@@ -1,4 +1,4 @@
-# Copyright 2020 SUSE LLC
+# Copyright SUSE LLC
 # SPDX-License-Identifier: GPL-2.0-or-later
 #
 # Summary: FORTIFY_SOURCE is very stable in userland, so this can be enabled with little impact in the kernel.

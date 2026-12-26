@@ -1,6 +1,6 @@
 # SUSE's openQA tests
 #
-# Copyright 2016-2024 SUSE LLC
+# Copyright SUSE LLC
 # SPDX-License-Identifier: FSFAP
 #
 # Summary: This test verifies whether on host installed with specific product, the guests can successfully upgrade to the target upgrade product.

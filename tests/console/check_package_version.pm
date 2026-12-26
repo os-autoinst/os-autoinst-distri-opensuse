@@ -1,4 +1,4 @@
-# Copyright 2019-2020 SUSE LLC
+# Copyright SUSE LLC
 # SPDX-License-Identifier: GPL-2.0-or-later
 #
 # Summary: Compare package version with its expected version for SLE15SP3.

@@ -1,6 +1,6 @@
 # SUSE's openQA tests
 #
-# Copyright 2012-2022 SUSE LLC
+# Copyright SUSE LLC
 # SPDX-License-Identifier: FSFAP
 #
 # Summary: x3270 for SSL support testing, with openssl s_server running on local system

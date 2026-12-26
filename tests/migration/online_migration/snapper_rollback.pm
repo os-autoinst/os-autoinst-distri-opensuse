@@ -1,6 +1,6 @@
 # SLE12 online migration tests
 #
-# Copyright 2016-2020 SUSE LLC
+# Copyright SUSE LLC
 # SPDX-License-Identifier: FSFAP
 
 # Package: snapper

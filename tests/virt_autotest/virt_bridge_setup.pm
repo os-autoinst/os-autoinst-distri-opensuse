@@ -1,5 +1,5 @@
 # SUSE's openQA tests
-# Copyright 2026 SUSE LLC
+# Copyright SUSE LLC
 # SPDX-License-Identifier: GPL-2.0-or-later
 #
 # Summary: test virt-bridge-setup tool on sle16.1+

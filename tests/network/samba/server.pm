@@ -1,6 +1,6 @@
 # SUSE's Samba test
 #
-# Copyright 2021 SUSE LLC
+# Copyright SUSE LLC
 # SPDX-License-Identifier: FSFAP
 
 # Package: samba, samba-winbind

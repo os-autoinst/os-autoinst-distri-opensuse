@@ -1,6 +1,6 @@
 # SUSE's openQA tests
 #
-# Copyright 2023-2025 SUSE LLC
+# Copyright SUSE LLC
 # SPDX-License-Identifier: FSFAP
 # Summary: Generic network base module for multimachine tests (IPsec, L2TP, etc.)
 # Maintainer: Kernel QE <kernel-qa@suse.de>

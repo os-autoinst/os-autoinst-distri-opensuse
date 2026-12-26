@@ -1,6 +1,6 @@
 # SUSE's openQA tests
 #
-# Copyright 2012-2021 SUSE LLC
+# Copyright SUSE LLC
 # SPDX-License-Identifier: FSFAP
 #
 # Summary: virt_autotest: the initial version of virtualization automation test in openqa, with kvm and xen support fully

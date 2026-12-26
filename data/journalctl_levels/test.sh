@@ -1,6 +1,6 @@
 #!/bin/bash
 #
-# Copyright 2020 SUSE LLC
+# Copyright SUSE LLC
 # SPDX-License-Identifier: FSFAP
 
 # Summary: Test to check that the logs with the custom error level are inserted

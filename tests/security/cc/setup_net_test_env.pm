@@ -1,6 +1,6 @@
 # SUSE's openQA tests
 #
-# Copyright 2021-2022 SUSE LLC
+# Copyright SUSE LLC
 # SPDX-License-Identifier: FSFAP
 #
 # Summary: Setup network configuration for netfilter and netfilebt test cases
