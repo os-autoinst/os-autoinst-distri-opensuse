@@ -70,6 +70,20 @@ sub test ($target) {
         "github.com/docker/compose/$v/pkg/e2e::TestWatch",
         "github.com/docker/compose/$v/pkg/e2e::TestWatch/debian",
     ) unless (is_tumbleweed);
+    push @xfails, (
+        # The jobs extension probe doesn't offer ALPN h2, so it fails on the TLS daemon:
+        # https://github.com/docker/cli/pull/7183
+        # https://github.com/docker/compose/pull/14656
+        "github.com/docker/compose/$v/internal/e2e::TestCreateRegistersScheduledJobs",
+        "github.com/docker/compose/$v/internal/e2e::TestDownWithoutJobsExtension",
+        "github.com/docker/compose/$v/internal/e2e::TestRunAlreadyRegisteredScheduledJob",
+        "github.com/docker/compose/$v/internal/e2e::TestRunJobWithoutJobsExtension",
+        "github.com/docker/compose/$v/internal/e2e::TestRunUnregisteredScheduledJob",
+        "github.com/docker/compose/$v/internal/e2e::TestUpNoStartRegistersScheduledJobs",
+        "github.com/docker/compose/$v/internal/e2e::TestUpRegistersScheduledJobs",
+        "github.com/docker/compose/$v/internal/e2e::TestUpRejectsScheduledJobsWithExtensionOff",
+        "github.com/docker/compose/$v/internal/e2e::TestUpWithOnlyJobsReturns",
+    ) if (is_tumbleweed);
 
     run_timeout_command "$env make $target &> $target.txt", no_assert => 1, timeout => 3600;
     upload_logs "$target.txt", failok => 1;

@@ -33,7 +33,7 @@ sub setup {
 
     # privateregistry (e2e/compose-env.yaml) is plain HTTP, so the host
     # dockerd needs to be told to treat it as insecure.
-    configure_docker(selinux => 1, tls => 1, insecure_registries => ["privateregistry:5001"]);
+    configure_docker(selinux => 1, tls => 1, insecure_registries => ["registry:5000", "privateregistry:5001"]);
 
     run_command "docker run -d --name registry -p 5000:5000 registry.opensuse.org/opensuse/registry:2";
 
