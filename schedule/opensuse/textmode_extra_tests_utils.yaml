@@ -6,6 +6,10 @@ conditional_schedule:
         VERSION:
             Tumbleweed:
                 - console/oqa_agnostic/evolution_data_server
+    libavif:
+        VERSION:
+            Tumbleweed:
+                - console/oqa_agnostic/libavif
     lshw:
         ARCH:
             x86_64:
@@ -90,6 +94,7 @@ schedule:
     - console/osinfo_db
     - '{{sound_tests}}'
     - console/libvorbis
+    - '{{libavif}}'
     - console/libgpiod
     - console/libgcrypt
     - console/libxslt

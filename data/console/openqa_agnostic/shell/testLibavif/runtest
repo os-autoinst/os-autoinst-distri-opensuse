@@ -1,0 +1,28 @@
+#!/bin/bash
+# METADATA_START
+# ---
+# test: libavif installed tests
+# desc: >
+#   Runs the libavif-tests subpackage runner, which executes the upstream
+#   libavif command line tests against the installed avifenc, avifdec and
+#   avifgainmaputil tools and the installed shared library.
+# steps:
+#   - run /usr/libexec/libavif-tests/run
+#   - translate its PASS/FAIL/skip lines into TAP
+# requires: libavif-tests must be installed
+# author: Zoltan Balogh <zbalogh@suse.com>
+# maintainer: QE Core <qe-core@suse.de>
+# expected: all tests pass
+# platform: Tumbleweed
+# tags: console libavif avif image codec
+# ---
+# METADATA_END
+
+set -u
+cd "$(dirname "$0")" || exit 1
+source ../lib/helper.sh
+
+TEST_FILES=()
+handle_args "$0" "$@"
+
+run_installed_tests testLibavif /usr/libexec/libavif-tests/run
