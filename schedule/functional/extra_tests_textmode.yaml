@@ -73,6 +73,7 @@ conditional_schedule:
                 - console/zbar
                 - console/a2ps
                 - console/znc
+                - console/syncthing
                 - console/weechat
                 - console/nano
                 - '{{steamcmd}}'
