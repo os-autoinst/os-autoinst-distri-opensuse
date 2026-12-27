@@ -7,9 +7,10 @@ line-length=72
 
 [ignore-by-title]
 # "git subrepo" and dependency updates create automatic, non-conventional commits we need to ignore.
+# Mergify generates `ci(mergify):` subjects that can exceed 72 characters and stay fixed on its branch.
 # We also ignore Revert commits.
 # https://progress.opensuse.org/issues/198254
-regex=^(Revert|(git subrepo pull|(chore|build)\(deps(-dev)?\): bump))
+regex=^(Revert|(git subrepo pull|(chore|build)\(deps(-dev)?\): bump|ci\(mergify\):))
 ignore=all
 
 [title-match-regex]
