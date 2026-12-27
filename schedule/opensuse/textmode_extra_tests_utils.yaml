@@ -14,6 +14,10 @@ conditional_schedule:
         VERSION:
             Tumbleweed:
                 - console/oqa_agnostic/gc
+    oqs_provider:
+        VERSION:
+            Tumbleweed:
+                - console/oqa_agnostic/oqs_provider
     lshw:
         ARCH:
             x86_64:
@@ -72,6 +76,7 @@ schedule:
     - console/pkcon
     - console/command_not_found
     - console/openssl_alpn
+    - '{{oqs_provider}}'
     - console/cron
     - console/syslog
     - console/cups
