@@ -1,0 +1,28 @@
+#!/bin/bash
+# METADATA_START
+# ---
+# test: json-c installed tests
+# desc: >
+#   Runs the json-c-tests subpackage runner, which executes the upstream
+#   json-c tests against the installed libjson-c shared library and the
+#   bundled json_parse test helper.
+# steps:
+#   - run /usr/libexec/json-c-tests/run
+#   - translate its PASS/FAIL/skip lines into TAP
+# requires: json-c-tests must be installed
+# author: Zoltan Balogh <zbalogh@suse.com>
+# maintainer: Zoltan Balogh <zbalogh@suse.com>
+# expected: all tests pass
+# platform: Tumbleweed
+# tags: console json-c json library
+# ---
+# METADATA_END
+
+set -u
+cd "$(dirname "$0")" || exit 1
+source ../lib/helper.sh
+
+TEST_FILES=()
+handle_args "$0" "$@"
+
+run_installed_tests testJsonC /usr/libexec/json-c-tests/run

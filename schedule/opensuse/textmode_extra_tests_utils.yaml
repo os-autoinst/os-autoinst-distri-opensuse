@@ -22,6 +22,10 @@ conditional_schedule:
         VERSION:
             Tumbleweed:
                 - console/oqa_agnostic/libexif
+    json_c:
+        VERSION:
+            Tumbleweed:
+                - console/oqa_agnostic/json_c
     oqs_provider:
         VERSION:
             Tumbleweed:
@@ -75,6 +79,7 @@ schedule:
     - '{{taglib}}'
     - '{{gc}}'
     - '{{libexif}}'
+    - '{{json_c}}'
     - console/zypper_info
     - console/snapper_zypp
     - console/zypper_extend
