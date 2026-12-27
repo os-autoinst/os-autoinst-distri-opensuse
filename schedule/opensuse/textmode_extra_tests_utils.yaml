@@ -10,6 +10,10 @@ conditional_schedule:
         VERSION:
             Tumbleweed:
                 - console/oqa_agnostic/libavif
+    taglib:
+        VERSION:
+            Tumbleweed:
+                - console/oqa_agnostic/taglib
     gc:
         VERSION:
             Tumbleweed:
@@ -60,6 +64,7 @@ schedule:
     - console/year_2038_detection
     - console/man_pages
     - console/orphaned_packages_check
+    - '{{taglib}}'
     - '{{gc}}'
     - console/zypper_info
     - console/snapper_zypp

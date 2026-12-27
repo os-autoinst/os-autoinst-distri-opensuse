@@ -1,0 +1,161 @@
+#!/bin/bash
+# METADATA_START
+# ---
+# test: taglib installed tests
+# desc: >
+#   Runs the taglib-tests subpackage runner, which executes the upstream
+#   taglib CppUnit tests against the installed libtag and libtag_c libraries.
+# steps:
+#   - run /usr/libexec/taglib-tests/run
+#   - expand its per-program PASS/FAIL counts into TAP lines
+# requires: taglib-tests must be installed
+# author: Zoltan Balogh <zbalogh@suse.com>
+# maintainer: Zoltan Balogh <zbalogh@suse.com>
+# expected: all tests pass
+# platform: Tumbleweed
+# tags: console taglib audio metadata
+# ---
+# METADATA_END
+
+set -u
+cd "$(dirname "$0")" || exit 1
+source ../lib/helper.sh
+
+TEST_FILES=()
+handle_args "$0" "$@"
+
+# The installed runner prints one aggregate line per CppUnit program plus a
+# summary, for example:
+#   PASS test_threadsafety (1 cases)
+#   PASS test_runner (576 cases)
+#   SUMMARY: pass=577 fail=0 skip=0
+# The shared helper counts PASS, FAIL and skip lines and checks their totals
+# against the SUMMARY, so a wrapper expands each program's case count into one
+# line per case. A failing program keeps its cases as not ok and the summary
+# totals are checked against them. The raw runner output is streamed into the
+# log, so a failing program's real case names remain visible and a run that
+# hits the caller's timeout keeps its diagnostics.
+adapter=$(mktemp) || exit 1
+trap 'rm -f "$adapter"' EXIT
+cat > "$adapter" <<'ADAPTER'
+#!/bin/bash
+set -u
+runner=/usr/libexec/taglib-tests/run
+
+raw=$(mktemp) || exit 1
+trap 'rm -f "$raw"' EXIT
+# Stream the output to the log while saving a copy to parse, so a timeout in
+# the caller still keeps the raw diagnostics; the helper turns the streamed
+# lines outside its contract into comments.
+"$runner" 2>&1 | tee "$raw" | sed -u 's/^/# taglib runner: /'
+rc=${PIPESTATUS[0]}
+
+summary=$(grep -E '^SUMMARY: pass=[0-9]+ fail=[0-9]+ skip=[0-9]+$' "$raw" | tail -n 1)
+if [ -z "$summary" ]; then
+    exit "$rc"
+fi
+
+field() { printf '%s\n' "$summary" | sed -n "s/.*$1=\([0-9][0-9]*\).*/\1/p"; }
+rp=$(field pass); rf=$(field fail); rs=$(field skip)
+
+pass=0 fail=0 skip=0 pass_from_pass=0
+fail_progs=() fail_bad=() fail_run=()
+await_run=0
+while IFS= read -r line; do
+    case "$line" in
+        'PASS '*)
+            prog=${line#PASS }
+            n=$(printf '%s\n' "$prog" | sed -n 's/^\(.*\) (\([0-9][0-9]*\) cases)$/\2/p')
+            prog=${prog% (*}
+            case "$n" in ''|*[!0-9]*) n=1 ;; esac
+            i=1
+            while [ "$i" -le "$n" ]; do
+                echo "PASS $prog case $i/$n"
+                i=$((i + 1))
+            done
+            pass=$((pass + n)); pass_from_pass=$((pass_from_pass + n))
+            await_run=0
+            ;;
+        'FAIL '*)
+            prog=${line#FAIL }
+            n=$(printf '%s\n' "$prog" | sed -n 's/^\(.*\) (\([0-9][0-9]*\) failing cases)$/\2/p')
+            prog=${prog% (*}
+            case "$n" in ''|*[!0-9]*) n=1 ;; esac
+            fail_progs+=("$prog"); fail_bad+=("$n"); fail_run+=("")
+            i=1
+            while [ "$i" -le "$n" ]; do
+                echo "FAIL $prog case $i/$n"
+                i=$((i + 1))
+            done
+            fail=$((fail + n))
+            # The program's own log follows, and its CppUnit "Run:" total gives
+            # the passing cases of this program.
+            await_run=1
+            ;;
+        'skip '*)
+            # for a future runner that emits skip lines
+            echo "$line"
+            skip=$((skip + 1))
+            ;;
+        *)
+            if [ "$await_run" -eq 1 ]; then
+                run=$(printf '%s\n' "$line" | sed -n 's/.*Run: *\([0-9][0-9]*\).*/\1/p')
+                if [ -n "$run" ]; then
+                    # Keep the last Run: line of this program's log, as the
+                    # runner itself does.
+                    last=$(( ${#fail_run[@]} - 1 ))
+                    fail_run[last]=$run
+                fi
+            fi
+            ;;
+    esac
+done < "$raw"
+
+# A failing program also ran its passing cases, which its aggregate FAIL line
+# does not name; the summary's pass count holds them, and each program's own
+# "Run:" total minus its failing cases says how many belong to it. Emit them
+# under that program so the synthetic case names keep the right program. If a
+# run total is absent, the rest is labelled neutrally rather than guessed.
+residue=$((rp - pass_from_pass))
+if [ "$residue" -gt 0 ] && [ "${#fail_progs[@]}" -gt 0 ]; then
+    rest=$residue
+    idx=0
+    while [ "$idx" -lt "${#fail_progs[@]}" ]; do
+        run=${fail_run[$idx]}
+        bad=${fail_bad[$idx]}
+        if [ -n "$run" ] && [ "$run" -ge "$bad" ]; then
+            own=$((run - bad))
+        else
+            own=0
+        fi
+        if [ "$own" -gt "$rest" ]; then
+            own=$rest
+        fi
+        i=1
+        while [ "$i" -le "$own" ]; do
+            echo "PASS ${fail_progs[$idx]} passed case $i/$own"
+            i=$((i + 1))
+        done
+        pass=$((pass + own)); rest=$((rest - own))
+        idx=$((idx + 1))
+    done
+    i=1
+    while [ "$i" -le "$rest" ]; do
+        echo "PASS taglib-runner residue case $i/$rest"
+        i=$((i + 1))
+    done
+    pass=$((pass + rest))
+fi
+
+# Reject output whose program counts cannot be reconciled with the summary.
+if [ "$rp" -ne "$pass" ] || [ "$rf" -ne "$fail" ] || [ "$rs" -ne "$skip" ]; then
+    echo "FAIL taglib-runner (summary pass=$rp fail=$rf skip=$rs, expanded pass=$pass fail=$fail skip=$skip)"
+    fail=$((fail + 1))
+fi
+
+printf 'SUMMARY: pass=%d fail=%d skip=%d\n' "$pass" "$fail" "$skip"
+exit "$rc"
+ADAPTER
+chmod +x "$adapter"
+
+run_installed_tests testTaglib "$adapter"
