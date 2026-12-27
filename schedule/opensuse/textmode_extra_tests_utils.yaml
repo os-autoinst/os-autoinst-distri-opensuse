@@ -10,6 +10,10 @@ conditional_schedule:
         VERSION:
             Tumbleweed:
                 - console/oqa_agnostic/libavif
+    gc:
+        VERSION:
+            Tumbleweed:
+                - console/oqa_agnostic/gc
     lshw:
         ARCH:
             x86_64:
@@ -56,6 +60,7 @@ schedule:
     - console/year_2038_detection
     - console/man_pages
     - console/orphaned_packages_check
+    - '{{gc}}'
     - console/zypper_info
     - console/snapper_zypp
     - console/zypper_extend
