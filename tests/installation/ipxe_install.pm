@@ -16,7 +16,7 @@ use testapi;
 use bmwqemu;
 use ipmi_backend_utils;
 use version_utils qw(is_upgrade is_tumbleweed is_sle is_leap is_sle_micro is_agama is_transactional);
-use bootloader_setup 'prepare_disks';
+use bootloader_setup qw(prepare_disks get_squashfs_path);
 use Utils::Architectures;
 use Utils::Backends qw(is_ipmi is_qemu);
 use autoyast qw(expand_agama_profile);
@@ -137,7 +137,8 @@ sub set_bootscript_agama {
     my $host = get_required_var('SUT_IP');
     my $arch = get_required_var('ARCH');
     my $mirror_http = get_required_var('MIRROR_HTTP');
-    my $install = "root=live:$mirror_http/LiveOS/squashfs.img live.password=$testapi::password";
+    my $live_path = get_squashfs_path();
+    my $install = "root=live:$mirror_http/$live_path live.password=$testapi::password";
     my $kernel = "$mirror_http/boot/$arch/loader/linux";
     my $initrd = "$mirror_http/boot/$arch/loader/initrd";
 
