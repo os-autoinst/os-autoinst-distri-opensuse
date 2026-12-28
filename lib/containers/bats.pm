@@ -696,6 +696,8 @@ sub patch_sources {
         $github_org = "opencontainers";
     } elsif ($package =~ /distribution/) {
         $github_org = "distribution";
+    } elsif ($package eq "helm") {
+        $github_org = "helm";
     } elsif ($package =~ /buildx|cli|compose|docker/) {
         $github_org = "docker";
     } elsif ($package =~ /moby/) {
