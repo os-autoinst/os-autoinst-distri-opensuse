@@ -126,6 +126,10 @@ sub setup {
     assert_script_run("mkdir -p $test_dir/../lib", quiet => 1);
     my $helper_url = data_url($self->{helper_path});
     assert_script_run("curl -s -o $test_dir/../lib/helper.sh $helper_url", quiet => 1);
+    # The TAP converter next to helper.sh (pass2tap.awk).
+    (my $converter_path = $self->{helper_path}) =~ s{/[^/]+$}{/pass2tap.awk};
+    my $converter_url = data_url($converter_path);
+    assert_script_run("curl -s -o $test_dir/../lib/pass2tap.awk $converter_url", quiet => 1);
 
     # Download and discover test files via runtest -f
     my $run_script = $self->{run_command};
@@ -175,11 +179,18 @@ sub parse_results {
 
     if ($self->{result_format} eq 'TAP') {
         for my $line (split /\n/, $content) {
-            if ($line =~ /^ok\s+\d+\s*-?\s*(.*)/) {
-                record_info("PASSED: $1", '', result => 'ok');
+            if ($line =~ /^ok\s+\d+\s*-?\s*(.*?)\s*(?:(?<!\\)#\s*SKIP\S*\s*(.*))?$/i) {
+                my ($name, $reason) = ($1, $2);
+                $name =~ s/\\#/#/g;
+                if (defined $reason) {
+                    record_info("SKIPPED: $name", $reason, result => 'ok');
+                } else {
+                    record_info("PASSED: $name", '', result => 'ok');
+                }
             } elsif ($line =~ /^not ok\s+\d+\s*-?\s*(.*)/) {
                 $has_failures = 1;
-                record_info("FAILED: $1", $line, result => 'fail');
+                (my $name = $1) =~ s/\\#/#/g;
+                record_info("FAILED: $name", $line, result => 'fail');
             }
         }
     } else {
