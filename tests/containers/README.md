@@ -13,6 +13,7 @@ In addition to the [BATS](bats/) tests we currently have tests for:
 | [docker-distribution](docker_distribution.pm) | https://github.com/distribution/distribution/tree/main/tests/conformance |
 | [docker-py](python_docker.pm) | https://github.com/docker/docker-py/tree/main/tests |
 | [moby](docker_engine.pm) | https://github.com/moby/moby/tree/master/integration |
+| [oras](oras.pm) | https://github.com/oras-project/oras/tree/main/test/e2e |
 | [podman-py](python_podman.pm) | https://github.com/containers/podman-py/tree/main/podman/tests |
 | [podman](podman_e2e.pm) | https://github.com/containers/podman/tree/main/test/e2e |
 
