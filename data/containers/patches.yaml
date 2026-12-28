@@ -69,6 +69,12 @@ containerd:
   13149:
     max: "2.4.0"
 
+crun:
+  # https://github.com/containers/crun/pull/2548 - tests/seccomp: do not dump core in kill-action test
+  # https://github.com/containers/crun/pull/2549 - tests/checkpoint-restore: skip pre-dump tests without memory tracking
+  2548:
+  2549:
+
 distribution:
   # https://github.com/distribution/distribution/pull/5170 - test(conformance): allow running against an external registry binary
   5170:
