@@ -43,11 +43,13 @@ openSUSE Tumbleweed:
 | Testsuite | aarch64 | ppc64le | x86_64 |
 |:---:|:---:|:---:|:---:|
 | aardvark | [![aardvark_aarch64_logo]][aardvark_aarch64] | [![aardvark_ppc64le_logo]][aardvark_ppc64le] | [![aardvark_x86_64_logo]][aardvark_x86_64] |
+| bubblewrap | [![bubblewrap_aarch64_logo]][bubblewrap_aarch64] |  | [![bubblewrap_x86_64_logo]][bubblewrap_x86_64] |
 | buildah | [![buildah_aarch64_logo]][buildah_aarch64] | [![buildah_ppc64le_logo]][buildah_ppc64le] | [![buildah_x86_64_logo]][buildah_x86_64] |
 | buildah + crun | [![buildah_crun_aarch64_logo]][buildah_crun_aarch64] | [![buildah_crun_ppc64le_logo]][buildah_crun_ppc64le] | [![buildah_crun_x86_64_logo]][buildah_crun_x86_64] |
 | conmon | [![conmon_aarch64_logo]][conmon_aarch64] |  | [![conmon_x86_64_logo]][conmon_x86_64] |
 | containerd | [![containerd_aarch64_logo]][containerd_aarch64] | [![containerd_ppc64le_logo]][containerd_ppc64le] | [![containerd_x86_64_logo]][containerd_x86_64] |
 | docker | [![docker_aarch64_logo]][docker_aarch64] | [![docker_ppc64le_logo]][docker_ppc64le] | [![docker_x86_64_logo]][docker_x86_64] |
+| docker distribution | [![docker_distribution_aarch64_logo]][docker_distribution_aarch64] |  | [![docker_distribution_x86_64_logo]][docker_distribution_x86_64] |
 | docker rootless | [![docker_rootless_aarch64_logo]][docker_rootless_aarch64] | [![docker_rootless_ppc64le_logo]][docker_rootless_ppc64le] | [![docker_rootless_x86_64_logo]][docker_rootless_x86_64] |
 | netavark | [![netavark_aarch64_logo]][netavark_aarch64] | [![netavark_ppc64le_logo]][netavark_ppc64le] | [![netavark_x86_64_logo]][netavark_x86_64] |
 | podman | [![podman_aarch64_logo]][podman_aarch64] | [![podman_ppc64le_logo]][podman_ppc64le] | [![podman_x86_64_logo]][podman_x86_64] |
@@ -68,6 +70,12 @@ openSUSE Tumbleweed:
 
 [aardvark_x86_64_logo]: https://openqa.opensuse.org/tests/latest/badge?distri=opensuse&flavor=DVD&version=Tumbleweed&arch=x86_64&test=container_host_aardvark_testsuite
 [aardvark_x86_64]: https://openqa.opensuse.org/tests/latest?distri=opensuse&flavor=DVD&version=Tumbleweed&arch=x86_64&test=container_host_aardvark_testsuite
+
+[bubblewrap_aarch64_logo]: https://openqa.opensuse.org/tests/latest/badge?distri=opensuse&flavor=DVD&version=Tumbleweed&arch=aarch64&test=container_host_bubblewrap_testsuite
+[bubblewrap_aarch64]: https://openqa.opensuse.org/tests/latest?distri=opensuse&flavor=DVD&version=Tumbleweed&arch=aarch64&test=container_host_bubblewrap_testsuite
+
+[bubblewrap_x86_64_logo]: https://openqa.opensuse.org/tests/latest/badge?distri=opensuse&flavor=DVD&version=Tumbleweed&arch=x86_64&test=container_host_bubblewrap_testsuite
+[bubblewrap_x86_64]: https://openqa.opensuse.org/tests/latest?distri=opensuse&flavor=DVD&version=Tumbleweed&arch=x86_64&test=container_host_bubblewrap_testsuite
 
 [buildah_aarch64_logo]: https://openqa.opensuse.org/tests/latest/badge?distri=opensuse&flavor=DVD&version=Tumbleweed&arch=aarch64&test=container_host_buildah_testsuite
 [buildah_aarch64]: https://openqa.opensuse.org/tests/latest?distri=opensuse&flavor=DVD&version=Tumbleweed&arch=aarch64&test=container_host_buildah_testsuite
@@ -110,6 +118,12 @@ openSUSE Tumbleweed:
 
 [docker_x86_64_logo]: https://openqa.opensuse.org/tests/latest/badge?distri=opensuse&flavor=DVD&version=Tumbleweed&arch=x86_64&test=container_host_docker_testsuite
 [docker_x86_64]: https://openqa.opensuse.org/tests/latest?distri=opensuse&flavor=DVD&version=Tumbleweed&arch=x86_64&test=container_host_docker_testsuite
+
+[docker_distribution_aarch64_logo]: https://openqa.opensuse.org/tests/latest/badge?distri=opensuse&flavor=DVD&version=Tumbleweed&arch=aarch64&test=container_host_docker_distribution_testsuite
+[docker_distribution_aarch64]: https://openqa.opensuse.org/tests/latest?distri=opensuse&flavor=DVD&version=Tumbleweed&arch=aarch64&test=container_host_docker_distribution_testsuite
+
+[docker_distribution_x86_64_logo]: https://openqa.opensuse.org/tests/latest/badge?distri=opensuse&flavor=DVD&version=Tumbleweed&arch=x86_64&test=container_host_docker_distribution_testsuite
+[docker_distribution_x86_64]: https://openqa.opensuse.org/tests/latest?distri=opensuse&flavor=DVD&version=Tumbleweed&arch=x86_64&test=container_host_docker_distribution_testsuite
 
 [docker_rootless_aarch64_logo]: https://openqa.opensuse.org/tests/latest/badge?distri=opensuse&flavor=DVD&version=Tumbleweed&arch=aarch64&test=container_host_docker_rootless_testsuite
 [docker_rootless_aarch64]: https://openqa.opensuse.org/tests/latest?distri=opensuse&flavor=DVD&version=Tumbleweed&arch=aarch64&test=container_host_docker_rootless_testsuite
