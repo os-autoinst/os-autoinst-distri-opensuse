@@ -18,6 +18,7 @@
       <li><a href="#boot_grub_item">boot_grub_item</a></li>
       <li><a href="#modify_grub_parameters_grub2_bls">modify_grub_parameters_grub2_bls</a></li>
       <li><a href="#get_linuxrc_boot_params">get_linuxrc_boot_params</a></li>
+      <li><a href="#get_squashfs_path">get_squashfs_path</a></li>
       <li><a href="#grep_grub_settings">grep_grub_settings</a></li>
       <li><a href="#grep_grub_cmdline_settings">grep_grub_cmdline_settings</a></li>
       <li><a href="#change_grub_config">change_grub_config</a></li>
@@ -93,6 +94,12 @@ boot_grub_item(3);</code></pre>
 <pre><code>get_linuxrc_boot_params();</code></pre>
 
 <p>Returns array of strings <code>@params</code> with linurc boot options to enable logging to the serial console, enable core dumps and set debug level for logging.</p>
+
+<h2 id="get_squashfs_path">get_squashfs_path</h2>
+
+<pre><code>get_squashfs_path();</code></pre>
+
+<p>Returns the path of the Agama live image (<code>squashfs.img</code>) relative to the media root, for the <code>root=live:</code> kernel parameter. SLE 16.2 and newer place the live image under <code>boot/ARCH/LiveOS/</code>, older versions at the media root.</p>
 
 <h2 id="grep_grub_settings">grep_grub_settings</h2>
 
