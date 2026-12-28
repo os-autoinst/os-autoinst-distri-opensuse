@@ -9,7 +9,7 @@ use Mojo::Base 'opensusebasetest';
 use testapi;
 use serial_terminal 'select_serial_terminal';
 use utils;
-use version_utils qw(is_transactional);
+use version_utils qw(is_transactional is_bootloader_sdboot);
 use transactional qw(enter_trup_shell exit_trup_shell_and_reboot);
 
 sub run {
@@ -22,14 +22,15 @@ sub run {
     my @filtered = grep { /image|vmlinu/i } split /\n/, $find_output;
     my $kernel_orig = $filtered[0];
     (my $kernel_new = $kernel_orig) =~ s/-default$/-kexec/;
-    enter_trup_shell if (is_transactional);
+    # sdboot keeps /boot as a separate ESP mount outside the snapshot.
+    enter_trup_shell if (is_transactional && !is_bootloader_sdboot());
     assert_script_run("cp $kernel_orig $kernel_new");
 
     # Copy initrd image and rename it
     my $initrd_orig = script_output('find /boot -maxdepth 1 -name "initrd-$(uname -r)"', 120);
     (my $initrd_new = $initrd_orig) =~ s/-default$/-kexec/;
     assert_script_run("cp $initrd_orig $initrd_new");
-    exit_trup_shell_and_reboot if is_transactional;
+    exit_trup_shell_and_reboot if (is_transactional && !is_bootloader_sdboot());
 
     # kernel cmdline parameter
     $_ = script_output("cat /proc/cmdline", 120);
