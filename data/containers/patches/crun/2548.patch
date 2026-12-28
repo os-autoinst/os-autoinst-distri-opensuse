@@ -1,0 +1,31 @@
+From 731645a360b4386617fe6e40b78394ff7ef2e3c1 Mon Sep 17 00:00:00 2001
+From: Ricardo Branco <rbranco@suse.de>
+Date: Mon, 28 Dec 2026 16:06:23 +0100
+Subject: [PATCH] tests/seccomp: do not dump core in kill-action test
+
+With SCMP_ACT_KILL as the default action, crun is killed by SIGSYS
+when it makes a syscall that is not in the allow list, after loading
+the filter and before executing the container process.  The test
+accepts that, but the kill leaves a core dump when systemd-coredump
+is active.
+
+Set RLIMIT_CORE to 0 for the container, since crun applies the rlimits
+before loading the seccomp filter.
+
+Signed-off-by: Ricardo Branco <rbranco@suse.de>
+---
+ tests/test_seccomp.py | 1 +
+ 1 file changed, 1 insertion(+)
+
+diff --git a/tests/test_seccomp.py b/tests/test_seccomp.py
+index 696d235e3e..d652708775 100755
+--- a/tests/test_seccomp.py
++++ b/tests/test_seccomp.py
+@@ -286,6 +286,7 @@ def test_seccomp_kill_action():
+     }
+ 
+     conf['process']['args'] = ['/init', 'true']
++    conf['process']['rlimits'] = [{'type': 'RLIMIT_CORE', 'soft': 0, 'hard': 0}]
+ 
+     try:
+         out, _ = run_and_get_output(conf, hide_stderr=True)
