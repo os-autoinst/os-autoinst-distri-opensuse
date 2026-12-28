@@ -50,12 +50,6 @@ sub run_tests ($user) {
         "test_oci_features.py::1 - crun-features",
     );
     push @xfails, (
-        # CRIU memory tracking needs soft-dirty pages, which are not supported on aarch64
-        # These tests are skipped in the rootless run because CRIU requires root
-        "test_checkpoint_restore.py::14 - checkpoint-restore-pre-dump",
-        "test_checkpoint_restore.py::16 - checkpoint-restore-pre-dump-page-server",
-    ) if (is_aarch64 && $user eq "root");
-    push @xfails, (
         # The test masks /proc/acpi, which doesn't exist on ppc64le
         "test_paths.py::4 - masked-dir-nlink",
     ) if (is_ppc64le);
