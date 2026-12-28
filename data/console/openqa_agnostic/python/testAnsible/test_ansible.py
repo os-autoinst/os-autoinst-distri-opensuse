@@ -14,11 +14,16 @@ import os
 import re
 import shutil
 import subprocess
+import time
 
 import pytest
 
 COLLECTION = os.path.expanduser('~/ansible_collections/openqa/ansible')
 ARCH = os.uname().machine
+
+# retry if galaxy.ansible.com returns 503
+GALAXY_UNAVAILABLE = re.compile(
+    r'HTTP Code: 503|Service Unavailable|Error when finding available api versions')
 
 
 def is_transactional():
@@ -42,6 +47,20 @@ def out(cmd, **kwargs):
     result = sh(cmd, **kwargs)
     assert result.returncode == 0, f'{cmd} failed: {result.stdout.strip()[:800]}'
     return result.stdout
+
+
+def galaxy_install(role, attempts=2, delay=15, timeout=300):
+    """Install a galaxy role, retrying transient galaxy.ansible.com errors.
+    Only a galaxy outage is retried; a real failure such as an unknown role
+    fails at once so the diagnostics are not delayed.
+    """
+    for attempt in range(1, attempts + 1):
+        result = sh(f'ansible-galaxy install {role}', timeout=timeout)
+        if result.returncode == 0:
+            return result
+        if attempt == attempts or not GALAXY_UNAVAILABLE.search(result.stdout):
+            return result
+        time.sleep(delay)
 
 
 def ansible_user():
@@ -103,7 +122,15 @@ def test_setup_architecture(facts):
 
 
 def test_galaxy_role():
-    out('ansible-galaxy install ansible-network.config_manager', timeout=700)
+    result = galaxy_install('ansible-network.config_manager')
+    if result.returncode != 0:
+        detail = result.stdout.strip()[:800]
+        # A galaxy outage is an external problem, not an ansible one. Mark it
+        # as an expected failure, which the runner reports as a soft failure
+        # after the retries instead of failing the product test.
+        if GALAXY_UNAVAILABLE.search(result.stdout):
+            pytest.xfail(f'galaxy.ansible.com is unavailable (poo#212306): {detail}')
+        pytest.fail(f'ansible-galaxy install ansible-network.config_manager failed: {detail}')
     listing = out('ansible-galaxy list')
     assert 'ansible-network.config_manager' in listing
     assert 'ansible-network.network-engine' in listing

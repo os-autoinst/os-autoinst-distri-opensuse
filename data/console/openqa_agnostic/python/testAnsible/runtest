@@ -14,7 +14,8 @@
 #   - round-trip a secret through ansible-vault
 # author: <zbalogh@suse.com>
 # maintainer: Zoltan Balogh <zbalogh@suse.com>
-# expected: all tests pass
+# expected: >
+#   all tests pass; a galaxy.ansible.com outage is reported as a softfail
 # platform: Tumbleweed, SLE 15+
 # tags: console ansible galaxy playbook vault
 # ---

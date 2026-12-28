@@ -15,7 +15,7 @@ package agnosticTestRunner;
 
 use strict;
 use warnings;
-use testapi qw(assert_script_run script_run data_url parse_extra_log script_output upload_logs record_info);
+use testapi qw(assert_script_run script_run data_url parse_extra_log script_output upload_logs record_info record_soft_failure);
 use Mojo::DOM;
 use registration 'add_suseconnect_product', 'get_addon_fullname';
 use package_utils 'install_package';
@@ -205,6 +205,23 @@ sub parse_results {
 
     if ($has_failures) {
         $autotest::current_test->{result} = 'fail';
+    }
+    return $self;
+}
+
+# pytest records an expected failure (xfail) as a skipped testcase in JUnit,
+# and parse_results() shows that skip as a pass, so the job would stay green.
+# Report every xfail as a soft failure instead, using the ticket reference from
+# its reason. A plain skip is a real skip and is left alone.
+sub record_expected_failures {
+    my ($self) = @_;
+    return $self if $self->{skipped} || $self->{result_format} ne 'XUnit';
+    my $dom = Mojo::DOM->new->xml(1)->parse(script_output('cat ' . $self->{result_file}, quiet => 1));
+    for my $testcase ($dom->find('testcase')->each) {
+        my $skipped = $testcase->at('skipped') or next;
+        next unless ($skipped->{type} // '') eq 'pytest.xfail';
+        my $reason = $skipped->{message} // '';
+        record_soft_failure("$testcase->{name}: $reason");
     }
     return $self;
 }

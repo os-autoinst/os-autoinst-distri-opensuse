@@ -72,7 +72,7 @@ sub run {
             run_timeout => 600,
         }
     );
-    $test->setup()->run_test()->parse_results()->cleanup();
+    $test->setup()->run_test()->parse_results()->record_expected_failures()->cleanup();
 }
 
 1;
