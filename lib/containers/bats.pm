@@ -702,6 +702,8 @@ sub patch_sources {
         $github_org = "moby";
     } elsif ($package =~ /containerd/) {
         $github_org = "containerd";
+    } elsif ($package =~ /rootlesskit/) {
+        $github_org = "rootless-containers";
     }
 
     # Support these cases for GITHUB_REPO: [<GITHUB_ORG>]#BRANCH
