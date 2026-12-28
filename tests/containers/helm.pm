@@ -101,7 +101,7 @@ sub run {
 
         eval { $provider->init(); };
         my $err = $@;
-        if ($err && $err =~ m{Failed to open layer /usr/share/bwrap/(?:aws|az)-cli}) {
+        if ($err && $err =~ m{Failed to open layer /usr/share/bwrap/(?:aws|az)-[\w-]+}) {
             record_soft_failure('bsc#1293403 - aws and az fail on missing /usr/share/bwrap');
             return;
         }
