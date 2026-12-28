@@ -9,12 +9,14 @@ use Mojo::Base 'opensusebasetest';
 use testapi;
 use power_action_utils qw(power_action check_bsc1215132);
 use utils;
+use zypper qw(wait_quit_zypper);
 use serial_terminal qw(select_serial_terminal);
 
 sub run {
     my $self = shift;
     select_console("root-console");
     systemctl 'list-timers --all';
+    wait_quit_zypper;
     power_action('poweroff');
 }
 
