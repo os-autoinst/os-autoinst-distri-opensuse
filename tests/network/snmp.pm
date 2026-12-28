@@ -23,7 +23,7 @@ sub run {
     my $snmp_version = script_output("rpm -q --qf '%{version}' net-snmp");
     # on 15-SP3 is older release of 5.9.3 version which does not support new AES-192 AES-256
     my $snmp_release = script_output("rpm -q --qf '%{release}' net-snmp");
-    my $new_snmp = check_version('>5.7.3', $snmp_version) && check_version('<150300', $snmp_release);
+    my $new_snmp = check_version('>5.7.3', $snmp_version) && $snmp_release !~ /^150300\./;
     record_info('net-snmp version', "$snmp_version-$snmp_release");
     my $auth_protocol = $new_snmp ? 'SHA-512' : 'MD5';
     my $auth_protocol2 = $new_snmp ? 'SHA-384' : 'SHA';
@@ -66,7 +66,7 @@ sub run {
         assert_script_run 'snmpget -v 3 -u bootstrap4 -l authPriv -a SHA-224 -x AES -A temp_password -X temp_password localhost 1.3.6.1.2.1.1.1.0 | grep Linux';
         assert_script_run 'snmpget -v 3 -u bootstrap5 -l authPriv -a SHA -x AES -A temp_password -X temp_password localhost 1.3.6.1.2.1.1.1.0 | grep Linux';
     }
-    validate_script_output 'snmpget -v 3 -u bootstrap -l authPriv -a SHA -x AES -A wrong_password -X temp_password localhost sysLocation.0 || true', qr/Authentication failure/;
+    validate_script_output "snmpget -v 3 -u bootstrap -l authPriv -a $auth_protocol -x $priv_protocol -A wrong_password -X temp_password localhost sysLocation.0 || true", qr/Authentication failure/;
 
     record_info 'user create';
     assert_script_run "snmpusm -u bootstrap -l authPriv -a $auth_protocol -x $priv_protocol -A temp_password -X temp_password localhost create demo bootstrap";
