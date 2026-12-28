@@ -37,6 +37,7 @@ our @EXPORT = qw(
   uefi_bootmenu_params
   bootmenu_default_params
   get_hyperv_fb_video_resolution
+  get_squashfs_path
   bootmenu_network_source
   bootmenu_remote_target
   specific_bootmenu_params
@@ -645,6 +646,21 @@ sub get_linuxrc_boot_params {
     push @params, "linuxrc.core=/dev/$serialdev";
     push @params, "linuxrc.debug=4,trace";
     return @params;
+}
+
+=head2 get_squashfs_path
+
+  get_squashfs_path();
+
+Returns the path of the Agama live image (C<squashfs.img>) relative to the media
+root, for the C<root=live:> kernel parameter. SLE 16.2 and newer place the live
+image under C<boot/ARCH/LiveOS/>, older versions at the media root.
+
+=cut
+
+sub get_squashfs_path {
+    my $arch = get_required_var('ARCH');
+    return is_sle('16.2+') ? "boot/$arch/LiveOS/squashfs.img" : "LiveOS/squashfs.img";
 }
 
 sub bootmenu_default_params {
