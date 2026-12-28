@@ -86,12 +86,12 @@ sub override_known_failures {
     $self->record_resultfile('mountfail', "$targs->{mountfail}", %args) if defined($targs->{mountfail});
 
     if ($targs->{status} =~ /SOFTFAILED/) {
-        $self->record_soft_failure_result($targs->{failinfo}, force_status => 1, %args) if defined($targs->{failinfo});
+        $self->record_soft_failure_result($targs->{failinfo}, force_status => 1) if defined($targs->{failinfo});
         $self->record_resultfile('bugzilla', "$targs->{bugzilla}", %args) if defined($targs->{bugzilla});
     }
     else {
         $self->{result} = 'fail';
-        $self->record_resultfile('known', "$targs->{failinfo}", %args) if defined($targs->{failinfo});
+        $self->record_resultfile('known', "$targs->{failinfo}", result => 'fail') if defined($targs->{failinfo});
         $self->record_resultfile('bugzilla', "$targs->{bugzilla}", %args) if defined($targs->{bugzilla});
     }
 }
