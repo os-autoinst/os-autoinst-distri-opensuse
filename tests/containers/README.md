@@ -10,7 +10,7 @@ In addition to the [BATS](bats/) tests we currently have tests for:
 | [docker-buildx](docker_buildx.pm) | https://github.com/docker/cli/tree/master/tests |
 | [docker-cli](docker_cli.pm) | https://github.com/docker/cli/tree/master/e2e |
 | [docker-compose](docker_compose.pm) | https://github.com/docker/compose/tree/main/pkg/e2e |
-| [docker-distribution](docker_distribution.pm) | https://github.com/distribution/distribution |
+| [docker-distribution](docker_distribution.pm) | https://github.com/distribution/distribution/tree/main/tests/conformance |
 | [docker-py](python_docker.pm) | https://github.com/docker/docker-py/tree/main/tests |
 | [moby](docker_engine.pm) | https://github.com/moby/moby/tree/master/integration |
 | [podman-py](python_podman.pm) | https://github.com/containers/podman-py/tree/main/podman/tests |

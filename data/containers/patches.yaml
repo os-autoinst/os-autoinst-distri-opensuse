@@ -69,6 +69,10 @@ containerd:
   13149:
     max: "2.4.0"
 
+distribution:
+  # https://github.com/distribution/distribution/pull/5170 - test(conformance): allow running against an external registry binary
+  5170:
+
 docker-py:
   # https://github.com/docker/docker-py/pull/3261 - Bump default API version to 1.45 (Moby 26.0/26.1)
   # https://github.com/docker/docker-py/pull/3290 - tests/exec: expect 127 exit code for missing executable
