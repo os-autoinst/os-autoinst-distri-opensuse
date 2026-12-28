@@ -8,6 +8,7 @@
 # - install python-websocket-client package
 # - use library to connect and transfer some data to a test server
 # - Compare the result vs expected
+# - run the upstream unit tests that the package installs
 #
 # Maintainer: QE-Core <qe-core@suse.de>
 
@@ -46,6 +47,10 @@ sub run_test ($python_package) {
 
     # Stop websocket server for this specific version
     assert_script_run "kill $server_pid";
+
+    # The package installs the upstream unit tests in websocket/tests.
+    # They run offline against the installed module and need no pytest.
+    assert_script_run("$python_interpreter -m unittest discover -v -s websocket.tests", timeout => 300);
 
     # clean up for the next run
     uninstall_package("$python_package $python_package-websocket-client", trup_continue => 1, trup_reboot => 1);
