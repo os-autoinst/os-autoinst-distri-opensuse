@@ -1,12 +1,11 @@
-
-Overview of upstream tests
+# Overview of upstream tests
 
 In addition to the [BATS](bats/) tests we currently have tests for:
 
 | project | tests |
 | --- | --- |
 | [bubblewrap](bubblewrap.pm) | https://github.com/containers/bubblewrap/tree/main/tests |
-| [containerd](containerd.pm) | https://github.com/docker/cli/tree/main/integration |
+| [containerd](containerd.pm) | https://github.com/containerd/containerd/tree/main/integration |
 | [crun](crun.pm) | https://github.com/containers/crun/tree/main/tests |
 | [docker-buildx](docker_buildx.pm) | https://github.com/docker/cli/tree/master/tests |
 | [docker-cli](docker_cli.pm) | https://github.com/docker/cli/tree/master/e2e |
@@ -28,7 +27,7 @@ The tests rely on some variables:
 | `DOCKER_MIN_API_VERSION` | Docker minimum API version |
 | `DOCKER_SELINUX` | Enable SELinux in Docker daemon |
 | `DOCKER_TLS` | Enable TLS in Docker as documented [here](https://docs.docker.com/engine/security/protect-access/) |
-| `GITHUB_PATCHES` | List of github PR id's containing upstream test patches |
+| `GITHUB_PATCHES` | List of GitHub PR id's containing upstream test patches |
 | `OCI_RUNTIME` | OCI runtime to use: `runc` or `crun` |
 | `ROOTLESS` | Enable rootless tests |
 
@@ -165,23 +164,23 @@ openSUSE Tumbleweed:
 [podman_e2e_aarch64_logo]: https://openqa.opensuse.org/tests/latest/badge?distri=opensuse&flavor=DVD&version=Tumbleweed&arch=aarch64&test=container_host_podman_e2e
 [podman_e2e_aarch64]: https://openqa.opensuse.org/tests/latest?distri=opensuse&flavor=DVD&version=Tumbleweed&arch=aarch64&test=container_host_podman_e2e
 
-[podman_e2e_crun_aarch64_logo]: https://openqa.opensuse.org/tests/latest/badge?distri=opensuse&flavor=DVD&version=Tumbleweed&arch=aarch64&test=container_host_podman_e2e_crun
-[podman_e2e_crun_aarch64]: https://openqa.opensuse.org/tests/latest?distri=opensuse&flavor=DVD&version=Tumbleweed&arch=aarch64&test=container_host_podman_e2e_crun
-
-[podman_rootless_e2e_aarch64_logo]: https://openqa.opensuse.org/tests/latest/badge?distri=opensuse&flavor=DVD&version=Tumbleweed&arch=aarch64&test=container_host_podman_rootless_e2e
-[podman_rootless_e2e_aarch64]: https://openqa.opensuse.org/tests/latest?distri=opensuse&flavor=DVD&version=Tumbleweed&arch=aarch64&test=container_host_podman_rootless_e2e
-
-[podman_rootless_e2e_crun_aarch64_logo]: https://openqa.opensuse.org/tests/latest/badge?distri=opensuse&flavor=DVD&version=Tumbleweed&arch=aarch64&test=container_host_podman_rootless_e2e_crun
-[podman_rootless_e2e_crun_aarch64]: https://openqa.opensuse.org/tests/latest?distri=opensuse&flavor=DVD&version=Tumbleweed&arch=aarch64&test=container_host_podman_rootless_e2e_crun
-
 [podman_e2e_x86_64_logo]: https://openqa.opensuse.org/tests/latest/badge?distri=opensuse&flavor=DVD&version=Tumbleweed&arch=x86_64&test=container_host_podman_e2e
 [podman_e2e_x86_64]: https://openqa.opensuse.org/tests/latest?distri=opensuse&flavor=DVD&version=Tumbleweed&arch=x86_64&test=container_host_podman_e2e
+
+[podman_e2e_crun_aarch64_logo]: https://openqa.opensuse.org/tests/latest/badge?distri=opensuse&flavor=DVD&version=Tumbleweed&arch=aarch64&test=container_host_podman_e2e_crun
+[podman_e2e_crun_aarch64]: https://openqa.opensuse.org/tests/latest?distri=opensuse&flavor=DVD&version=Tumbleweed&arch=aarch64&test=container_host_podman_e2e_crun
 
 [podman_e2e_crun_x86_64_logo]: https://openqa.opensuse.org/tests/latest/badge?distri=opensuse&flavor=DVD&version=Tumbleweed&arch=x86_64&test=container_host_podman_e2e_crun
 [podman_e2e_crun_x86_64]: https://openqa.opensuse.org/tests/latest?distri=opensuse&flavor=DVD&version=Tumbleweed&arch=x86_64&test=container_host_podman_e2e_crun
 
+[podman_rootless_e2e_aarch64_logo]: https://openqa.opensuse.org/tests/latest/badge?distri=opensuse&flavor=DVD&version=Tumbleweed&arch=aarch64&test=container_host_podman_rootless_e2e
+[podman_rootless_e2e_aarch64]: https://openqa.opensuse.org/tests/latest?distri=opensuse&flavor=DVD&version=Tumbleweed&arch=aarch64&test=container_host_podman_rootless_e2e
+
 [podman_rootless_e2e_x86_64_logo]: https://openqa.opensuse.org/tests/latest/badge?distri=opensuse&flavor=DVD&version=Tumbleweed&arch=x86_64&test=container_host_podman_rootless_e2e
 [podman_rootless_e2e_x86_64]: https://openqa.opensuse.org/tests/latest?distri=opensuse&flavor=DVD&version=Tumbleweed&arch=x86_64&test=container_host_podman_rootless_e2e
+
+[podman_rootless_e2e_crun_aarch64_logo]: https://openqa.opensuse.org/tests/latest/badge?distri=opensuse&flavor=DVD&version=Tumbleweed&arch=aarch64&test=container_host_podman_rootless_e2e_crun
+[podman_rootless_e2e_crun_aarch64]: https://openqa.opensuse.org/tests/latest?distri=opensuse&flavor=DVD&version=Tumbleweed&arch=aarch64&test=container_host_podman_rootless_e2e_crun
 
 [podman_rootless_e2e_crun_x86_64_logo]: https://openqa.opensuse.org/tests/latest/badge?distri=opensuse&flavor=DVD&version=Tumbleweed&arch=x86_64&test=container_host_podman_rootless_e2e_crun
 [podman_rootless_e2e_crun_x86_64]: https://openqa.opensuse.org/tests/latest?distri=opensuse&flavor=DVD&version=Tumbleweed&arch=x86_64&test=container_host_podman_rootless_e2e_crun
