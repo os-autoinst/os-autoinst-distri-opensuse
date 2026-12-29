@@ -1,0 +1,28 @@
+#!/bin/bash
+# METADATA_START
+# ---
+# test: gc installed tests
+# desc: >
+#   Runs the gc-tests subpackage runner, which executes the upstream gc
+#   test programs against the installed libgc, libcord and libgccpp
+#   shared libraries.
+# steps:
+#   - run /usr/libexec/gc-tests/run
+#   - translate its PASS/FAIL/skip lines into TAP
+# requires: gc-tests must be installed
+# author: Zoltan Balogh <zbalogh@suse.com>
+# maintainer: Zoltan Balogh <zbalogh@suse.com>
+# expected: all tests pass
+# platform: Tumbleweed
+# tags: console gc boehm garbage-collector
+# ---
+# METADATA_END
+
+set -u
+cd "$(dirname "$0")" || exit 1
+source ../lib/helper.sh
+
+TEST_FILES=()
+handle_args "$0" "$@"
+
+run_installed_tests testGc /usr/libexec/gc-tests/run
