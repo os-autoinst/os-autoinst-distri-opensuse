@@ -41,6 +41,8 @@ our @EXPORT = qw(
   reboot_on_changes
   record_kernel_audit_messages
   trup_apply
+  prepare_esp_partition
+  restore_esp_partition
 );
 
 # Download files needed for transactional update tests
@@ -402,6 +404,10 @@ reboot to take effect. This subroutine should be used together with enter_trup_s
 
 sub exit_trup_shell_and_reboot {
     exit_trup_shell;
+    # Run sdbootutil command after leaving transactional-update shell and before
+    # reboot to ensure everything really takes effect on systemd-boot system.
+    assert_script_run("sdbootutil --default-snapshot update-all-entries && sdbootutil --default-snapshot set-default-snapshot")
+      if (is_systemd_boot);
     reboot_on_changes();
 }
 
@@ -457,6 +463,52 @@ sub trup_apply {
 
     record_info("Apply pending changes", "Applying pending changes without reboot into new snapshot");
     trup_call('apply', timeout => $args{timeout});
+}
+
+=head2 prepare_esp_partition
+
+  prepare_esp_partition()
+
+Find out esp partition to be mounted, especially in transactional-update shell
+in chroot environment on systemd-boot system, which does not mount esp partition
+automatically. Leave a failure message if no esp partition found for subsequent
+further handling depends on the actual situation.
+=cut
+
+sub prepare_esp_partition {
+    return if (!is_systemd_boot);
+    my $esp_path = '';
+    foreach my $esp_device (split(/\n/, script_output("blkid -c /dev/null -t TYPE=vfat -o device"))) {
+        if (script_output("blkid -p -o export $esp_device | grep -Eic '^(PART_ENTRY_TYPE=c12a7328|TYPE=vfat\$)'", type_command => 1, proceed_on_failure => 1) == 2) {
+            $esp_path = script_output("findmnt --evaluate --fstab --noheadings --output TARGET --source $esp_device");
+            if ($esp_path and script_run("ls -lah $esp_path") == 0) {
+                assert_script_run("mount $esp_path");
+                last;
+            }
+        }
+    }
+    record_info('No found esp partition', 'Empty esp_path', result => 'fail') if (!$esp_path);
+    return $esp_path;
+}
+
+=head2 restore_esp_partition
+
+  restore_esp_partition(esp_path => 'mounted esp partition path')
+
+Umount esp partition, for example, before leaving transactional-update shell on
+systemd-boot system (typically being paired with prepare_esp_partition to use),
+to ensure everything is restored and in a clean and intact state. The only one
+argument is esp_path which is the mounted esp partition.
+=cut
+
+sub restore_esp_partition {
+    my (%args) = @_;
+    $args{esp_path} //= '';
+
+    return if (!$args{esp_path} or !is_systemd_boot);
+    # Umount esp partition before leaving transactional-update shell to ensure
+    # everything is restored and in a clean and intact state.
+    assert_script_run("umount $args{esp_path} || umount -f -l $args{esp_path}") if (script_run("mountpoint -q $args{esp_path}") == 0);
 }
 
 1;
