@@ -106,7 +106,12 @@ sub set_bootscript {
 
     if (get_var('SUT_NETDEVICE') and !is_tumbleweed) {
         my $interface = get_var('SUT_NETDEVICE');
-        $install .= "?device=$interface ifcfg=$interface=dhcp4 ";
+        if (is_disk_image) {
+            $install .= " ifcfg=$interface=dhcp4 ";
+            inspect_existing_issue(issue => 'bsc#1258858 Transactional image checksum test failed');
+        } else {
+            $install .= "?device=$interface ifcfg=$interface=dhcp4 ";
+        }
     }
 
     my $cmdline_extra = set_bootscript_cmdline_extra();
