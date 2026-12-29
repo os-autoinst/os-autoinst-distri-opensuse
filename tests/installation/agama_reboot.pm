@@ -49,7 +49,7 @@ sub verify_agama_auto_install_done_cmdline {
             record_info("agama install phase done", $agama_config);
             # Tell later modules (e.g. virt_autotest/login_console) whether GRUB waits at the boot menu
             my $config = eval { decode_json($agama_config) };
-            set_var('AGAMA_STOP_ON_BOOT_MENU', (ref $config eq 'HASH' && $config->{bootloader}{stopOnBootMenu}) ? 1 : 0);
+            set_var('AGAMA_STOP_ON_BOOT_MENU', (ref $config eq 'HASH' && ref $config->{bootloader} eq 'HASH' && $config->{bootloader}{stopOnBootMenu}) ? 1 : 0);
             return;
         }
         sleep 20;
