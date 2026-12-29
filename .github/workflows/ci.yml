@@ -1,12 +1,13 @@
 name: ci
 # yamllint disable-line rule:truthy
 on: [push, pull_request]
-permissions:
-  contents: read
+permissions: {}
 jobs:
   static:
     runs-on: ubuntu-latest
     name: "CI: Running ${{ matrix.test }} tests with perl v${{ matrix.perl-version }}"
+    permissions:
+      contents: read
     strategy:
       fail-fast: false
       max-parallel: 6
