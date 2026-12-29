@@ -1,0 +1,28 @@
+#!/bin/bash
+# METADATA_START
+# ---
+# test: oqs-provider installed tests
+# desc: >
+#   Runs the oqs-provider-tests subpackage runner, which executes the
+#   upstream oqs-provider command line tests against the installed
+#   oqsprovider OpenSSL module and the openssl-3 command line.
+# steps:
+#   - run /usr/libexec/oqs-provider-tests/run
+#   - translate its PASS/FAIL/skip lines into TAP
+# requires: oqs-provider-tests must be installed
+# author: Zoltan Balogh <zbalogh@suse.com>
+# maintainer: Zoltan Balogh <zbalogh@suse.com>
+# expected: all tests pass
+# platform: Tumbleweed
+# tags: console oqs-provider openssl post-quantum
+# ---
+# METADATA_END
+
+set -u
+cd "$(dirname "$0")" || exit 1
+source ../lib/helper.sh
+
+TEST_FILES=()
+handle_args "$0" "$@"
+
+run_installed_tests testOqsProvider /usr/libexec/oqs-provider-tests/run
