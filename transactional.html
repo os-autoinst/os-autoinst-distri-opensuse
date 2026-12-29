@@ -20,6 +20,8 @@
       <li><a href="#exit_trup_shell_and_reboot">exit_trup_shell_and_reboot</a></li>
       <li><a href="#reboot_on_changes">reboot_on_changes</a></li>
       <li><a href="#trup_apply">trup_apply</a></li>
+      <li><a href="#prepare_esp_partition">prepare_esp_partition</a></li>
+      <li><a href="#restore_esp_partition">restore_esp_partition</a></li>
     </ul>
   </li>
 </ul><h1>lib/transactional.pm</h1>
@@ -69,6 +71,18 @@
 
 </dd>
 </dl>
+
+<h2 id="prepare_esp_partition">prepare_esp_partition</h2>
+
+<pre><code>prepare_esp_partition()</code></pre>
+
+<p>Find out esp partition to be mounted, especially in transactional-update shell in chroot environment on systemd-boot system, which does not mount esp partition automatically. Leave a failure message if no esp partition found for subsequent further handling depends on the actual situation.</p>
+
+<h2 id="restore_esp_partition">restore_esp_partition</h2>
+
+<pre><code>restore_esp_partition(esp_path =&gt; &#39;mounted esp partition path&#39;)</code></pre>
+
+<p>Umount esp partition, for example, before leaving transactional-update shell on systemd-boot system (typically being paired with prepare_esp_partition to use), to ensure everything is restored and in a clean and intact state. The only one argument is esp_path which is the mounted esp partition.</p>
 
 
 </body>
