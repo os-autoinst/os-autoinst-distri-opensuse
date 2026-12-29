@@ -132,7 +132,7 @@ sub update_password {
 }
 
 sub randomize_hostname {
-    my $hostname = "openqa-" . random_string(length => 8);
+    my $hostname = "openqa-" . random_string(8);
     assert_script_run("hostnamectl set-hostname '$hostname'");
 }
 
