@@ -325,7 +325,7 @@ sub skip_by_supported_key_mgmt {
 
 sub get_wpa_supplicant_version {
     my $v = script_output(q(rpm -qa 'wpa_supplicant' --qf '%{VERSION}\n'));
-    die("Unable to get wpa_suplicant version '$v'") unless $v =~ /^\d+\.\d+$/;
+    die("Unable to get wpa_supplicant version '$v'") unless $v =~ /^\d+(\.\d+)+$/;
     return $v;
 }
 
