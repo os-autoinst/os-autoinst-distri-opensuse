@@ -63,15 +63,15 @@ sub get_utt_packages {
     assert_script_run "tar xzvf $tarball";
 }
 
-# After automated rollback initialization passes by GRUB twice.
-# Here it is handled the first time GRUB is displayed
-sub handle_first_grub {
+sub handle_first_bootloader {
     enter_cmd "reboot";
     if (is_s390x || is_pvm) {
         reconnect_mgmt_console(timeout => 500, grub_expected_twice => 1);
     }
     else {
-        assert_screen 'grub2', 200;
+        assert_screen([qw(grub2 systemd-boot)], 200);
+        # Wait a bit for the boot menu page to finish loading
+        wait_still_screen 2;
         assert_screen_change { send_key('ret') };
         # Run ppc64le VMs on x86_64 setups is slow since no kvm support,
         # Wait one more minute to make sure system leaves grub
@@ -118,7 +118,7 @@ sub process_reboot {
     my $prev_console = current_console();
     select_console 'root-console', await_console => 0 unless ($prev_console eq 'root-console');
 
-    handle_first_grub if ($args{automated_rollback});
+    handle_first_bootloader if ($args{automated_rollback});
 
     if (!is_s390x && (is_microos || is_sle_micro('<6.0'))) {
         microos_reboot($args{trigger}, $args{expected_grub});
@@ -146,7 +146,7 @@ sub process_reboot {
                 reset_consoles;
                 select_console('sol', await_console => 0);
             }
-            assert_screen [qw(systemd-boot grub2)], 300;
+            assert_screen([qw(grub2 systemd-boot)], 300);
             wait_screen_change { send_key 'ret' };
             assert_screen 'linux-login', 400;
         }
