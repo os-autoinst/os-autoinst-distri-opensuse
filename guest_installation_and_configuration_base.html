@@ -21,6 +21,7 @@
       <li><a href="#revise_guest_version_and_build">revise_guest_version_and_build</a></li>
       <li><a href="#print_guest_params">print_guest_params</a></li>
       <li><a href="#is_guest_ppc64le">is_guest_ppc64le</a></li>
+      <li><a href="#is_guest_uefi">is_guest_uefi</a></li>
       <li><a href="#prepare_common_environment">prepare_common_environment</a></li>
       <li><a href="#prepare_ssh_key">prepare_ssh_key</a></li>
       <li><a href="#prepare_non_transactional_environment">prepare_non_transactional_environment</a></li>
@@ -158,6 +159,12 @@
 <pre><code>is_guest_ppc64le($self)</code></pre>
 
 <p>Check whether guest architecture is ppc64le.</p>
+
+<h2 id="is_guest_uefi">is_guest_uefi</h2>
+
+<pre><code>is_guest_uefi($self)</code></pre>
+
+<p>Check whether guest in uefi boot mode by checking all its relevant arguments in guest_xpath_options, guest_boot_options, guest_platform_options, guest_osinfo_options and guest_security_options in precedence order, because --xml takes the highest precedence, --boot is the next, --arch, --osinfo and --launchSecurity are the lowest and share the same precedence.</p>
 
 <h2 id="prepare_common_environment">prepare_common_environment</h2>
 
