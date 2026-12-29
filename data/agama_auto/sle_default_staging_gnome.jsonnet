@@ -34,9 +34,9 @@ local remove_headless_boot_param = is_headless_installation && version == '16.0'
     packages: [],
     patterns:
       if is_immutable then {
-        add: ['gnome', 'immutable_base', 'selinux']
+        add: ['gnome', 'immutable_base']
       } else {
-        add: ['gnome', 'selinux']
+        add: ['gnome']
       },
     extraRepositories:
       if repo != '' then
