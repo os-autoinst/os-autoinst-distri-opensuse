@@ -15,6 +15,7 @@ In addition to the [BATS](bats/) tests we currently have tests for:
 | [moby](docker_engine.pm) | https://github.com/moby/moby/tree/master/integration |
 | [podman-py](python_podman.pm) | https://github.com/containers/podman-py/tree/main/podman/tests |
 | [podman](podman_e2e.pm) | https://github.com/containers/podman/tree/main/test/e2e |
+| [syft](syft.pm) | https://github.com/anchore/syft/tree/main/test/cli |
 
 Library code is found in [lib/containers/bats.pm](../../../lib/containers/bats.pm)
 
