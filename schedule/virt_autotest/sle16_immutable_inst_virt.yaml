@@ -1,0 +1,40 @@
+name:           sle16_immutable_inst_virt
+description:    >
+    Maintainer: Wayne Chen <wchen@suse.com>, qe-virt@suse.de
+    SLE 16 ISO immutable installation with virtualization patterns and tests with qemu/kvm.
+schedule:
+    - '{{boot_install}}'
+    - transactional/host_config
+    - console/suseconnect_scc
+    - '{{MU_updates}}'
+    - microos/services_enabled
+    - transactional/disable_timers
+    - qemu/info
+    - qemu/qemu
+    - '{{qemu_kvm}}'
+    - console/journal_check
+    - console/coredump_collect
+    - shutdown/shutdown
+conditional_schedule:
+    MU_updates:
+        FLAVOR:
+            VIRT-Online-Immutable-Updates-Staging:
+                - transactional/install_updates
+            Online-Increments:
+                - transactional/install_updates
+    boot_install:
+        AGAMA:
+            0:
+                - installation/bootloader_uefi
+                - microos/selfinstall
+            1:
+                - yam/agama/boot_agama
+                - yam/agama/agama_auto
+                - installation/grub_test
+                - installation/first_boot
+    qemu_kvm:
+        ARCH:
+            x86_64:
+                - qemu/kvm
+            aarch64:
+                - qemu/kvm
