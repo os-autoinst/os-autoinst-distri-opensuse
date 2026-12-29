@@ -1,4 +1,4 @@
-#SUSE"s openQA tests
+# SUSE's openQA tests
 #
 # Copyright 2019-2020 SUSE LLC
 # SPDX-License-Identifier: FSFAP
@@ -127,7 +127,7 @@ sub run {
     zypper_call 'lu -t patch';
 
     #List applicable patches for all CVE issues, or issues whose number matches the given string:
-    zypper_call 'lp --cve=--cve=CVE-2019-1010319';
+    zypper_call 'lp --cve=CVE-2019-1010319';
 
     #List applicable patches for all Bugzilla issues, or issues whose number matches the given string:
     zypper_call 'lp -b=1129403';
@@ -181,8 +181,8 @@ sub run {
     #Disable rpm file caching for remote repositories
     zypper_call 'mr -Kt';
 
-    #Disable rpm file caching for remote repositories
-    zypper_call 'mr -Kt';
+    #Enable rpm file caching for remote repositories
+    zypper_call 'mr -kt';
 
     #Enter zypper shell and run the lr command | echo lr
     assert_script_run('echo lr |zypper shell');
@@ -191,8 +191,8 @@ sub run {
         # We want to check for packages that can be case sensitive, Mesa is a great candidate that
         # is present in the base image of all of the products
         # See https://jira.suse.com/browse/SLE-16271
-        zypper_call('search --provides --match-exact Mesa');
-        zypper_call('search --provides --match-exact mesa', exit_code => 104);
+        zypper_call('search --provides --match-exact --case-sensitive Mesa');
+        zypper_call('search --provides --match-exact --case-sensitive mesa', exitcode => [104]);
     }
 }
 
