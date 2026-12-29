@@ -1,0 +1,42 @@
+From a3fd543dd5b74fed5cdbc8d9d3dd0fabbebe8f4e Mon Sep 17 00:00:00 2001
+From: Ricardo Branco <rbranco@suse.de>
+Date: Tue, 29 Dec 2026 22:32:18 +0100
+Subject: [PATCH] test(cli): label docker bind mounts for SELinux
+
+The cyclonedx-cli and SPDX tools-java validators bind-mount a temporary
+file or directory into a container. On a Docker daemon with SELinux
+enabled, the container cannot read the mount without a label, so the
+validator reports the file as missing.
+
+Add the :z option to both mounts. Docker ignores it when SELinux is off.
+---
+ test/cli/spdx_tooling_validation_test.go | 2 +-
+ test/cli/utils_test.go                   | 2 +-
+ 2 files changed, 2 insertions(+), 2 deletions(-)
+
+diff --git a/test/cli/spdx_tooling_validation_test.go b/test/cli/spdx_tooling_validation_test.go
+index 4eaa3ba897..f1cf2523ee 100644
+--- a/test/cli/spdx_tooling_validation_test.go
++++ b/test/cli/spdx_tooling_validation_test.go
+@@ -90,7 +90,7 @@ func TestSpdxValidationTooling(t *testing.T) {
+ 
+ 				// validate against spdx java tooling
+ 				validateCmd := exec.Command("docker", "run", "--rm", "-i", "--platform", "linux/amd64",
+-					"-v", dir+":/data", test.validator, "Verify", "/data/"+sbomFile)
++					"-v", dir+":/data:z", test.validator, "Verify", "/data/"+sbomFile)
+ 
+ 				stdout, stderr, err := runCommand(validateCmd, map[string]string{})
+ 				if err != nil {
+diff --git a/test/cli/utils_test.go b/test/cli/utils_test.go
+index ad223c728a..188ef8d701 100644
+--- a/test/cli/utils_test.go
++++ b/test/cli/utils_test.go
+@@ -90,7 +90,7 @@ func runCycloneDXInDocker(t testing.TB, env map[string]string, image string, f *
+ 		allArgs = append(allArgs, "--platform=linux/amd64")
+ 	}
+ 
+-	allArgs = append(allArgs, "-v", fmt.Sprintf("%s:/sbom", f.Name()))
++	allArgs = append(allArgs, "-v", fmt.Sprintf("%s:/sbom:z", f.Name()))
+ 
+ 	allArgs = append(allArgs, image)
+ 	allArgs = append(allArgs, args...)
