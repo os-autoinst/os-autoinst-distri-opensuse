@@ -36,26 +36,8 @@ sub run {
     disable_and_stop_service($self->firewall) if check_unit_file($self->firewall);
     disable_and_stop_service('apparmor', ignore_failure => 1);
 
-    # Configure the internal network an  try it
+    # Configure the static internal network
     setup_static_mm_network($is_server ? '10.0.2.101/24' : '10.0.2.102/24');
-    if (is_transactional) {
-        # Right after the static network setup the resolver is not reliable yet and
-        # package installation will fail with "Could not resolve host".
-        # https://bugzilla.suse.com/show_bug.cgi?id=1297376
-        my $host = 'updates.suse.com';
-        my $required_successes = 3;
-        my $consecutive_successes = 0;
-        my $deadline = time + 120;
-        while ($consecutive_successes < $required_successes && time < $deadline) {
-            my $ret = script_run("timeout -k 5 10 getent ahosts $host >/dev/null", timeout => 25);
-            $consecutive_successes = (defined $ret && $ret == 0) ? $consecutive_successes + 1 : 0;
-            sleep 2;
-        }
-        if ($consecutive_successes < $required_successes) {
-            record_info('network', script_output('cat /etc/resolv.conf; ip route show', proceed_on_failure => 1));
-            die "Name resolution of $host is not stable after the static network setup";
-        }
-    }
 
     # Set the hostname to identify both minions
     set_hostname $hostname;
@@ -67,6 +49,25 @@ sub run {
 
     barrier_wait 'MM_SETUP_DONE';
     ping_size_check('server') unless $is_server;
+    if (is_transactional) {
+        # The resolver is not reliable right away even after all network
+        # configuration is done and package installation will fail with
+        # "Could not resolve host".
+        # https://bugzilla.suse.com/show_bug.cgi?id=1297376
+        my $host = 'updates.suse.com';
+        my $required_successes = 5;
+        my $consecutive_successes = 0;
+        my $deadline = time + 180;
+        while ($consecutive_successes < $required_successes && time < $deadline) {
+            my $ret = script_run("timeout -k 5 10 getent ahosts $host >/dev/null", timeout => 25);
+            $consecutive_successes = (defined $ret && $ret == 0) ? $consecutive_successes + 1 : 0;
+            sleep 2;
+        }
+        if ($consecutive_successes < $required_successes) {
+            record_info('network', script_output('cat /etc/resolv.conf; ip route show', proceed_on_failure => 1));
+            die "Name resolution of $host is not stable after the network setup";
+        }
+    }
     barrier_wait 'MM_SETUP_PING_CHECK_DONE';
 }
 
