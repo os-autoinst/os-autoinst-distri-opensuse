@@ -620,4 +620,71 @@ subtest '[apply_no_cleanup_tag]' => sub {
     set_var('SDAF_NO_CLEANUP_TAG', undef);
 };
 
+subtest '[collect_instance_view_info]' => sub {
+    my $ms_sdaf = Test::MockModule->new('sles4sap::sap_deployment_automation_framework::deployment', no_auto => 1);
+    my @az_vm_list_calls;
+    my @instance_view_calls;
+    my ($record_title, $record_msg);
+
+    $ms_sdaf->redefine(find_deployment_id => sub { return '112233'; });
+    $ms_sdaf->redefine(get_sdaf_resource_group => sub {
+            my (%args) = @_;
+            return 'workload-rg' if $args{resource_group_type} eq 'workload_zone';
+            return 'sapsystem-rg' if $args{resource_group_type} eq 'sap_system';
+            return '';
+    });
+    $ms_sdaf->redefine(get_deployer_vm_name => sub {
+            return 'deployer-vm';
+    });
+    $ms_sdaf->redefine(az_vm_list => sub {
+            my (%args) = @_;
+            push @az_vm_list_calls, \%args;
+            return ['iscsi-vm'] if $args{resource_group} eq 'workload-rg';
+            return ['sut-vm1', 'sut-vm2'] if $args{resource_group} eq 'sapsystem-rg';
+            return undef;
+    });
+    $ms_sdaf->redefine(az_vm_instance_view_get => sub {
+            my (%args) = @_;
+            push @instance_view_calls, \%args;
+            if ($args{query} eq 'instanceView.statuses') {
+                return (
+                    {code => 'ProvisioningState/succeeded', displayStatus => 'Provisioning succeeded'},
+                    {code => 'PowerState/running', displayStatus => 'VM running'},
+                );
+            }
+            return (
+                {code => 'ProvisioningState/succeeded', displayStatus => 'Ready'},
+            );
+    });
+    $ms_sdaf->redefine(record_info => sub {
+            ($record_title, $record_msg) = @_;
+            note(join(' ', 'RECORD_INFO -->', $_[0], ':', $_[1]));
+    });
+
+    set_var('SDAF_DEPLOYER_RESOURCE_GROUP', 'OpenQA-SDAF-DEPLOYER-RG');
+
+    collect_instance_view_info();
+
+    undef_variables();
+    set_var('SDAF_DEPLOYER_RESOURCE_GROUP', undef);
+
+    # Verify az_vm_list is skipped for DEPLOYER RG
+    is scalar(@az_vm_list_calls), 2, 'az_vm_list called only for workload and sap_system RGs';
+    is $az_vm_list_calls[0]{resource_group}, 'workload-rg', 'First az_vm_list call targets workload-rg';
+    is $az_vm_list_calls[0]{query}, '[?tags.deployment_id].name', 'az_vm_list uses expected JMESPath query';
+    is $az_vm_list_calls[1]{resource_group}, 'sapsystem-rg', 'Second az_vm_list call targets sapsystem-rg';
+
+    # 4 VMs * 2 queries = 8 calls
+    is scalar(@instance_view_calls), 8, 'az_vm_instance_view_get called twice per VM';
+
+    # Verify record_info title and formatted output
+    is $record_title, 'VM status', 'record_info title is "VM status"';
+    like $record_msg, qr/# VM: deployer-vm \(RG: OpenQA-SDAF-DEPLOYER-RG\)/, 'Output contains deployer VM';
+    like $record_msg, qr/# VM: iscsi-vm \(RG: workload-rg\)/, 'Output contains workload/iSCSI VM';
+    like $record_msg, qr/# VM: sut-vm1 \(RG: sapsystem-rg\)/, 'Output contains first SUT VM';
+    like $record_msg, qr/# VM: sut-vm2 \(RG: sapsystem-rg\)/, 'Output contains second SUT VM';
+    like $record_msg, qr/# query: instanceView\.statuses\nProvisioningState\/succeeded: Provisioning succeeded\nPowerState\/running: VM running/, 'instanceView.statuses formatted properly';
+    like $record_msg, qr/# query: instanceView\.vmAgent\.statuses\nProvisioningState\/succeeded: Ready/, 'instanceView.vmAgent.statuses formatted properly';
+};
+
 done_testing;

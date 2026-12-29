@@ -45,6 +45,7 @@ our @EXPORT = qw(
   az_img_from_vhd_create
   az_vm_create
   az_vm_list
+  az_vm_instance_view_get
   az_vm_openport
   az_vm_wait_cloudinit
   az_vm_wait_running
@@ -1143,7 +1144,8 @@ sub az_vm_list(%args) {
 
     my $res = az_vm_instance_view_get(
         resource_group => 'openqa-rg',
-        name => 'openqa-vm')
+        name => 'openqa-vm'
+        [, query => 'instanceView.statuses']);
 
 Get some details of a specific VM
 
@@ -1186,17 +1188,20 @@ Return value of this function is an arrray like
 
 =item B<name> - name of an existing virtual machine
 
+=item B<query> - optional, default is 'instanceView.statuses', valid jmespath https://jmespath.org/
+
 =back
 =cut
 
 sub az_vm_instance_view_get(%args) {
     foreach (qw(resource_group name)) {
         croak("Argument < $_ > missing") unless $args{$_}; }
+    $args{query} //= 'instanceView.statuses';
     my $az_cmd = join(' ',
         'az vm get-instance-view',
         '--name', $args{name},
         '--resource-group', $args{resource_group},
-        '--query "instanceView.statuses"',
+        '--query', $args{query},
         '-o json');
     my $data = decode_json(script_output($az_cmd));
 
