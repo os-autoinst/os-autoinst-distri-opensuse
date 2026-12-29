@@ -31,6 +31,26 @@ The tests rely on some variables:
 | `OCI_RUNTIME` | OCI runtime to use: `runc` or `crun` |
 | `ROOTLESS` | Enable rootless tests |
 
+## Adding new upstream container tests
+
+- Use an existing module built on the bats library as a template.
+- Find the tests in the project's official GitHub repository.
+- Review the environment variables the tests use, including those in their helper
+  functions, to determine whether you need to set paths to the installed binaries
+  or apply other tuning.
+- Wrap the commands that set up & run the tests in `run_command`, so each one leaves a
+  reproducer in the logs. Use `script_run` & `assert_script_run` for everything else.
+- Build the environment string from an `%env` hash and keep its keys in alphabetical order.
+- Keep package lists in alphabetical order.
+- Some tests may need to run as rootless and others as root.
+- If anything must be compiled, build only the tests and their helpers, never the
+  project under test, which must come from the installed packages.
+- Ask the maintainer to provision a VM with both rootless and root access for
+  testing. NEVER run test commands on a developer's laptop.
+- Pass an empty `xfails` list to `patch_junit`. Once you have run the tests, add the
+  failures you want to ignore to that list.
+- No clanker-speak allowed.  Self-documenting code is better.
+
 ## openQA jobs
 
 We also run these tests on:
