@@ -32,9 +32,10 @@ sub run {
 
     # let's now check some sub commands of pkcon and re-install package coreutils
     foreach (@command) {
-        script_run "pkcon $_";
+        assert_script_run "pkcon $_";
     }
-    script_run("pkcon install $pkgname --allow-reinstall --allow-downgrade -y", 300);
+    assert_script_run("pkcon install $pkgname --allow-reinstall --allow-downgrade -y", 300);
+    assert_script_run("rpm -q $pkgname");
 
     # restore previous state for packagekit service
     quit_packagekit;
