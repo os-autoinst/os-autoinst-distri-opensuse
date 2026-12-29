@@ -11,6 +11,42 @@ use testapi;
 
 use elemental3;
 
+# Test collect_k8s_logs function
+subtest '[collect_k8s_logs]' => sub {
+    my $elemental3 = Test::MockModule->new('elemental3', no_auto => 1);
+    my (@runs, @uploads, @records);
+    $elemental3->redefine(record_info => sub { push @records, [@_] });
+    $elemental3->redefine(upload_logs => sub { push @uploads, $_[0] });
+    $elemental3->redefine(script_output => sub { $_[0] =~ /^cat / ? "pods\nnodes" : 'output' });
+
+    # No serial login: the error is propagated and nothing is collected
+    $elemental3->redefine(select_serial_terminal => sub { die "no login\n" });
+    $elemental3->redefine(script_run => sub { push @runs, $_[0]; 0 });
+    throws_ok { collect_k8s_logs() } qr/no login/, 'dies without serial login';
+    is(scalar(@runs), 0, 'no command executed');
+    is(scalar(@uploads), 0, 'nothing uploaded');
+
+    # Serial login and API server answers: only the pods file is not empty
+    $elemental3->redefine(select_serial_terminal => sub { 1 });
+    $elemental3->redefine(script_run => sub {
+            push @runs, $_[0];
+            return 0 if ($_[0] =~ /-s \/tmp\/k8s_get_pods/);
+            return ($_[0] =~ /^\[\[ -s/) ? 1 : 0;
+    });
+    (@runs, @uploads, @records) = ();
+    is(collect_k8s_logs(), 1, 'returns 1 with serial login');
+    ok((any { $_->[0] eq 'K8s pods' } @records), 'pods status recorded');
+    ok((any { /journalctl -q -xeu rke2-server\.service/ } @runs), 'journal collected');
+    ok((any { /kubectl get nodes -A/ } @runs), 'each resource listed');
+    is_deeply(\@uploads, ['/tmp/k8s_get_pods.log'], 'only non-empty files uploaded');
+
+    # API server does not answer: no resource is listed
+    $elemental3->redefine(script_run => sub { push @runs, $_[0]; $_[0] =~ /api-resources/ ? 1 : 0 });
+    (@runs, @uploads, @records) = ();
+    collect_k8s_logs();
+    ok(!(any { /kubectl get \S+ -A/ } @runs), 'no resource listed without API server');
+};
+
 # Test elemental3_cmd function
 subtest '[elemental3_cmd]' => sub {
     my $elemental3 = Test::MockModule->new('elemental3', no_auto => 1);
@@ -312,6 +348,33 @@ subtest '[wait_script_output]' => sub {
     # Test missing cmd
     throws_ok { wait_script_output() } qr/Missing required argument <cmd>!/, 'croaks on missing cmd';
     throws_ok { wait_script_output(cmd => '') } qr/Missing required argument <cmd>!/, 'croaks on empty cmd';
+};
+
+# Test wait_serial_or_emergency function
+subtest '[wait_serial_or_emergency]' => sub {
+    my $elemental3 = Test::MockModule->new('elemental3', no_auto => 1);
+    my %params = (regexp => qr/login:/, what => 'the login prompt', deadline => time + 60);
+    my @serial;
+    $elemental3->redefine(wait_serial => sub { shift @serial });
+    $elemental3->redefine(check_screen => sub { 0 });
+
+    # Check with missing arguments
+    throws_ok { wait_serial_or_emergency() } qr/Missing required argument!/, 'croaks on missing arguments';
+    throws_ok { wait_serial_or_emergency(regexp => qr/login:/, what => 'x') } qr/Missing required argument!/, 'croaks on missing deadline';
+
+    # Pattern found after some tries
+    @serial = (undef, undef, 'login:');
+    lives_ok { wait_serial_or_emergency(%params) } 'returns when the pattern is found';
+    is(scalar(@serial), 0, 'serial output read until the pattern is found');
+
+    # Emergency mode on the screen
+    @serial = ();
+    $elemental3->redefine(check_screen => sub { 1 });
+    throws_ok { wait_serial_or_emergency(%params) } qr/Emergency mode detected while waiting for the login prompt/, 'dies on emergency mode';
+
+    # Deadline reached
+    $elemental3->redefine(check_screen => sub { 0 });
+    throws_ok { wait_serial_or_emergency(%params, deadline => time - 1) } qr/Timeout waiting for the login prompt/, 'dies on timeout';
 };
 
 done_testing;

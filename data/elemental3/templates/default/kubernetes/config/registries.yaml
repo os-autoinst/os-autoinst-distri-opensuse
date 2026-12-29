@@ -1,4 +1,4 @@
 configs:
   "*":
     tls:
-      insecure_skip_verify: true
+      ca_file: /etc/pki/trust/anchors/internal-suse-ca.crt.pem

@@ -166,31 +166,7 @@ sub post_fail_hook {
     my ($self) = @_;
 
     record_info(__PACKAGE__ . ':' . 'post_fail_hook');
-
-    # No GUI, easier and quicker to use the serial console
-    select_serial_terminal();
-
-    # Useful to debug K8s starting issues
-    foreach my $svc ('k8s-config-installer', 'k8s-resource-installer', 'k3s', 'rke2-server', 'rke2-agent') {
-        my $log_file = "/tmp/${svc}_log";
-        script_run("journalctl -xeu $svc.service >$log_file");
-        # Upload only if the file is not empty
-        upload_logs($log_file, failok => 1) unless (script_run("[[ -s $log_file ]]"));
-    }
-
-    # Log all resources for debugging
-    # NOTE: only if kubectl is available and the API server answers, otherwise
-    #       the error message would be parsed as a list of resources
-    my $res_file = '/tmp/k8s_api_resources';
-    my @resources;
-    @resources = split(/\n/, script_output("cat $res_file"))
-      if (script_run("kubectl api-resources --verbs=list -o name >$res_file 2>/dev/null") == 0);
-    foreach my $res (@resources) {
-        my $log_file = "/tmp/k8s_get_${res}.log";
-        script_run("kubectl get $res -A --ignore-not-found >$log_file 2>&1");
-        # Upload only if the file is not empty
-        upload_logs($log_file, failok => 1) unless (script_run("[[ -s $log_file ]]"));
-    }
+    collect_k8s_logs();
 
     # Execute the common part
     $self->SUPER::post_fail_hook;
