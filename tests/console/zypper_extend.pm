@@ -93,7 +93,11 @@ sub run {
         my $string = (is_leap) ? 'Leap_' : '';
         $repo_version = "openSUSE_$string" . get_var('VERSION');
     } elsif (is_sle) {
-        $repo_version = "openSUSE_Leap_15.6";
+        # Packman does not build funny-manpages for SLE, so a Leap repository is
+        # used instead. Only the unsupported Leap 15.6 repository still ships an
+        # xz payload, which the rpm of SLE 12 and early SLE 15 accepts; the
+        # current Leap 16.0 packages use zstd and need rpm >= 4.14.2.
+        $repo_version = is_sle('<15-SP3') ? 'openSUSE_Leap_15.6' : 'openSUSE_Leap_16.0';
     } else {
         die "Unknown distribution";
     }
