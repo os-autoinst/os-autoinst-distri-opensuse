@@ -123,8 +123,9 @@ sub run {
     zypper_call 'verify';
 
     #Identify processes and services using deleted files
-    # *zypper ps* depends on lsof package, older JeOS images do not have it pre-installed
-    zypper_call 'in lsof' if is_jeos && (is_sle("<15-SP2") || is_leap("<15.2"));
+    # *zypper ps* depends on the lsof package and fails with "Please install
+    # package 'lsof' first" when it is missing, which can still happen on JeOS
+    zypper_call 'in lsof' if is_jeos;
     zypper_call 'ps';
 
     #List all applicable patches:
