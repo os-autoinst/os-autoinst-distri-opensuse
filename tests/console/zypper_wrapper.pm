@@ -55,6 +55,17 @@ sub run {
     die "$pkg will be seen in apply action" unless (script_run("rpm -q $pkg") == 0);
     zypper_call "rm $pkg";
     die "$pkg will not be seen in apply action" if (script_run("rpm -q $pkg") == 0);
+
+    # The apply action already activated the removal, so trigger the reboot
+    # directly to verify it survives. With bsc#1297676 the removal snapshot
+    # gets no boot entry, so the old snapshot with the package still installed
+    # is booted instead.
+    process_reboot(trigger => 1);
+    if (script_run("rpm -q $pkg") == 0) {
+        record_soft_failure "bsc#1297676: $pkg is still installed after reboot in apply action";
+        upload_logs('/var/log/transactional-update.log', failok => 1);
+        upload_logs('/var/log/snapper.log', failok => 1);
+    }
 }
 
 1;
