@@ -20,6 +20,8 @@ use virt_autotest::utils qw(is_xen_host is_kvm_host is_registered_sles get_expec
 # "15-SP7" and "15.7" both give (15, 7).
 sub parse_os_version {
     my ($version) = @_;
+    # UPGRADE_PRODUCT looks like sles-15-sp7
+    $version =~ s/^sles-//i;
     my ($release) = $version =~ /^(\d+)/;
     my ($service_pack) = $version =~ /(?:-sp|\.)(\d+)$/i;
     return ($release // '', $service_pack // 0);
@@ -35,7 +37,8 @@ sub check_lpar_host_version {
     return unless $expected_release;
 
     my (undef, $output) = lpar_cmd('cat /etc/os-release', {timeout => 60});
-    my ($host_version) = $output =~ /^VERSION="?([^"\r\n]+)"?/m;
+    # VERSION_ID has no milestone suffix: 15.7, 16.1, 16.2 (VERSION is "16.2 003-Alpha3")
+    my ($host_version) = $output =~ /^VERSION_ID="?([^"\r\n]+)"?/m;
     die "Failed to get the LPAR host version, going to terminate following test!" unless $host_version;
     my ($host_release, $host_service_pack) = parse_os_version($host_version);
     record_info('Host version check', "LPAR host $host_version is compared with the expected version '$expected_version'");
