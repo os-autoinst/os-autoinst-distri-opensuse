@@ -164,13 +164,10 @@ sub run {
     zypper_call '--gpg-auto-import-keys refresh -fdb';
 
     #Autorefresh on repository on/off
-    my $refresh = is_sle('=12-sp1') ? '-r' : '-f';
-    zypper_call "mr $refresh 1";
-    my $autorefresh = is_sle('=12-sp1') ? 'Auto-refresh' : 'Autorefresh';
-    validate_script_output('zypper lr 1', sub { m/$autorefresh\s+:\sOn/ });
-    my $no_refresh = is_sle('=12-sp1') ? '-R' : '-F';
-    zypper_call "mr $no_refresh 1";
-    validate_script_output('zypper lr 1', sub { m/$autorefresh\s+:\sOff/ });
+    zypper_call 'mr -f 1';
+    validate_script_output('zypper lr 1', sub { m/Autorefresh\s+:\sOn/ });
+    zypper_call 'mr -F 1';
+    validate_script_output('zypper lr 1', sub { m/Autorefresh\s+:\sOff/ });
 
     #Disable rpm file caching for all the repositories.
     zypper_call 'mr -Ka';
