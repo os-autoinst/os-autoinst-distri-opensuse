@@ -91,7 +91,7 @@ sub override_known_failures {
     }
     else {
         $self->{result} = 'fail';
-        $self->record_resultfile('known', "$targs->{failinfo}", %args) if defined($targs->{failinfo});
+        $self->record_resultfile('known', "$targs->{failinfo}", result => 'fail') if defined($targs->{failinfo});
         $self->record_resultfile('bugzilla', "$targs->{bugzilla}", %args) if defined($targs->{bugzilla});
     }
 }
