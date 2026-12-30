@@ -12,11 +12,11 @@
 #             3) Wrong user/password is not able to access the grub
 #
 # Maintainer: QE Security <none@suse.de>
-# Tags: poo#81721, poo#95548, poo#97175, poo#101238, tc#1768659
+# Tags: poo#81721, poo#95548, poo#97175, poo#101238, poo#212039, tc#1768659
 
 use Mojo::Base qw(opensusebasetest consoletest);
 use testapi;
-use version_utils 'is_sle';
+use version_utils qw(is_sle is_bootloader_grub2 get_bootloader);
 use utils 'zypper_call';
 
 my $sup_user = 'admin';
@@ -82,6 +82,13 @@ sub grub_auth_oper {
 }
 
 sub run {
+    # The test needs GRUB2 with grub.cfg. systemd-boot and grub2-bls ignore
+    # custom.cfg and grub2-mkconfig, for example SLE 16.2 on UEFI.
+    unless (is_bootloader_grub2) {
+        record_info('Not applicable', 'GRUB2 menu entry authorization needs GRUB2, the SUT boots with ' . get_bootloader() . ', see poo#212039');
+        return;
+    }
+
     select_console("root-console");
 
     # Install runtime dependencies
