@@ -51,15 +51,16 @@ sub run {
     assert_script_run('perf stat -a -d -p 1 sleep 2');
     # test 2
     # Counting with perf stat
-    assert_script_run('perf stat dd if=/dev/zero of=demo bs=4k count=10000');
+    # perf stat exits 0 also when it counts nothing: check for a count
+    validate_script_output('perf stat dd if=/dev/zero of=demo bs=4k count=10000 2>&1', qr/\d[\d,.]*\s+msec task-clock/);
     assert_script_run('perf record dd if=/dev/zero of=demo bs=4k count=10000');
-    script_run('timeout 5 perf report -i perf.data');
+    validate_script_output('perf report -i perf.data --stdio', qr/^# Samples: [1-9]/m);
     assert_script_run('perf trace ls');
     # test 3
     # Static Tracing (record command)
-    assert_script_run('perf stat -e cs dd if=/dev/zero of=demo bs=4k count=10000');
+    validate_script_output('perf stat -e cs dd if=/dev/zero of=demo bs=4k count=10000 2>&1', qr/\d[\d,.]*\s+cs\b/);
     assert_script_run('perf record -e cs dd if=/dev/zero of=demo bs=4k count=10000');
-    script_run('timeout 5 perf report -i perf.data');
+    validate_script_output('perf report -i perf.data --stdio', qr/^# Samples: [1-9]/m);
     # test4
     # Dynamic Tracing (probe command)
     if (script_run('timeout 10 perf probe --add tcp_sendmsg') != 0) {
