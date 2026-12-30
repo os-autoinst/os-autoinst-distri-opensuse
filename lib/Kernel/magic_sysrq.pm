@@ -21,6 +21,7 @@ our @EXPORT = qw(
   sysrq_check_kconfig
   sysrq_display_help
   sysrq_show_memory
+  sysrq_sync_reboot
 );
 
 =head2 sysrq_display_help
@@ -121,6 +122,35 @@ sub sysrq_dump_curr_tasks {
     return 1;
 }
 
+=head2 sysrq_sync_reboot
+
+ sysrq_sync_reboot([command => 1]);
+
+Sends C<alt-sysrq-s> to sync all file systems and then C<alt-sysrq-b> to
+reboot immediately. Use it when the SUT does not respond to commands. The
+sync is asynchronous, thus the function waits some seconds before the reboot.
+
+The function does not wait for the boot. The current console must be one that
+sends keys to the SUT, and C<kernel.sysrq> must allow both functions.
+
+With C<< command => 1 >>, the function types a command that writes to
+F</proc/sysrq-trigger> instead. Use it on backends that cannot send the keys,
+e.g. s390x, if the console works but a normal reboot can hang.
+
+=cut
+
+sub sysrq_sync_reboot {
+    my (%args) = @_;
+
+    if ($args{command}) {
+        type_string("echo s > /proc/sysrq-trigger; sleep 5; echo b > /proc/sysrq-trigger\n");
+        return;
+    }
+    send_key 'alt-sysrq-s';
+    sleep 5;
+    send_key 'alt-sysrq-b';
+}
+
 =head2 sysrq_check_kconfig
 
  sysrq_check_kconfig();
@@ -164,6 +194,8 @@ The module exports the following subroutines by default:
 =item * C<sysrq_display_help>
 
 =item * C<sysrq_show_memory>
+
+=item * C<sysrq_sync_reboot>
 
 =back
 
