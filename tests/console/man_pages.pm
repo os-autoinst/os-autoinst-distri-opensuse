@@ -20,6 +20,9 @@ sub run {
     assert_script_run 'man --version';
     assert_script_run 'man man > man_man.txt';
     assert_script_run 'grep -q "Manual pager utils" man_man.txt';
+    # signal(7) is one of the pages man-pages ships
+    assert_script_run 'man 7 signal > man_signal.txt';
+    assert_script_run 'grep -q "overview of signals" man_signal.txt';
 }
 
 1;
