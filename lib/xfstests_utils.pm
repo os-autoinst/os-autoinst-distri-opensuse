@@ -314,7 +314,7 @@ xfs_info $SCRATCH_FOLDER >> $LOG_DIR/$category/$num.xfsinfo
 END_CMD
     }
     elsif ($fstype eq 'btrfs') {
-        $cmd = "find /sys/fs/$fstype/*/allocation/ -type f -exec tail -n +1 {} + >> $LOG_DIR/$category/$num.fs_stat";
+        $cmd = "find /sys/fs/$fstype/*/allocation/ -type f -exec tail -n +1 {} + >> $LOG_DIR/$category/$num.fs_stat\n";
     }
     elsif ($fstype eq 'ext4') {
         $cmd = <<END_CMD;
