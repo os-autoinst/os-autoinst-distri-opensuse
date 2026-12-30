@@ -14,6 +14,10 @@ conditional_schedule:
         VERSION:
             Tumbleweed:
                 - console/oqa_agnostic/taglib
+    openconnect:
+        VERSION:
+            Tumbleweed:
+                - console/oqa_agnostic/openconnect
     gc:
         VERSION:
             Tumbleweed:
@@ -72,6 +76,7 @@ schedule:
     - console/year_2038_detection
     - console/man_pages
     - console/orphaned_packages_check
+    - '{{openconnect}}'
     - '{{taglib}}'
     - '{{gc}}'
     - '{{libexif}}'
