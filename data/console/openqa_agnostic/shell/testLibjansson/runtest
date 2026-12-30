@@ -1,0 +1,89 @@
+#!/bin/bash
+# METADATA_START
+# ---
+# test: libjansson installed tests
+# desc: >
+#   Runs the libjansson-tests subpackage runner, which executes the
+#   upstream jansson API tests and the valid, invalid and invalid-unicode
+#   JSON test data against the installed libjansson library.
+# steps:
+#   - run /usr/libexec/libjansson-tests/run
+#   - expand its summary pass count into TAP cases
+# requires: libjansson-tests must be installed
+# author: Zoltan Balogh <zbalogh@suse.com>
+# maintainer: Zoltan Balogh <zbalogh@suse.com>
+# expected: all tests pass
+# platform: Tumbleweed
+# tags: console libjansson json library
+# ---
+# METADATA_END
+
+set -u
+cd "$(dirname "$0")" || exit 1
+source ../lib/helper.sh
+
+TEST_FILES=()
+handle_args "$0" "$@"
+
+# The installed runner names no passing case; it prints only the skipped cases,
+# the failures and a summary, for example:
+#   skip real-exponent-no-dtoa (only runs when dtoa is disabled)
+#   SUMMARY: pass=123 fail=0 skip=1
+# The shared helper counts PASS, FAIL and skip lines and compares them with the
+# summary, so the wrapper expands the summary's pass count into one case per
+# pass. Skips and failures keep their real names, and a run whose lines do not
+# reconcile with its summary fails. The raw output is streamed into the log, so
+# a failure keeps its diagnostics and a timeout keeps what was printed.
+adapter=$(mktemp) || exit 1
+trap 'rm -f "$adapter"' EXIT
+cat > "$adapter" <<'ADAPTER'
+#!/bin/bash
+set -u
+runner=/usr/libexec/libjansson-tests/run
+
+raw=$(mktemp) || exit 1
+trap 'rm -f "$raw"' EXIT
+"$runner" 2>&1 | tee "$raw" | sed -u 's/^/# libjansson runner: /'
+rc=${PIPESTATUS[0]}
+
+summary=$(grep -E '^SUMMARY: pass=[0-9]+ fail=[0-9]+ skip=[0-9]+$' "$raw" | tail -n 1)
+if [ -z "$summary" ]; then
+    exit "$rc"
+fi
+
+field() { printf '%s\n' "$summary" | sed -n "s/.*$1=\([0-9][0-9]*\).*/\1/p"; }
+rp=$(field pass); rf=$(field fail); rs=$(field skip)
+
+fail=0 skip=0
+while IFS= read -r line; do
+    case "$line" in
+        'skip '*|'FAIL '*)
+            echo "$line"
+            case "$line" in
+                'skip '*) skip=$((skip + 1)) ;;
+                'FAIL '*) fail=$((fail + 1)) ;;
+            esac
+            ;;
+    esac
+done < "$raw"
+
+# The runner names no passing case, so give each reported pass a case name.
+i=1
+while [ "$i" -le "$rp" ]; do
+    echo "PASS libjansson suite case $i/$rp"
+    i=$((i + 1))
+done
+
+# Reject output whose named skips and failures cannot be reconciled with the
+# summary; the extra FAIL keeps the module red after the counts are rewritten.
+if [ "$rf" -ne "$fail" ] || [ "$rs" -ne "$skip" ]; then
+    echo "FAIL libjansson-runner (summary pass=$rp fail=$rf skip=$rs, counted fail=$fail skip=$skip)"
+    fail=$((fail + 1))
+fi
+
+printf 'SUMMARY: pass=%d fail=%d skip=%d\n' "$rp" "$fail" "$skip"
+exit "$rc"
+ADAPTER
+chmod +x "$adapter"
+
+run_installed_tests testLibjansson "$adapter"
