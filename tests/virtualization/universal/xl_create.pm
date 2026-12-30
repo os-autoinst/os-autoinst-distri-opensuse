@@ -60,9 +60,11 @@ sub run {
 
 sub post_fail_hook {
     my ($self) = @_;
-    collect_virt_system_logs();
+    # Upload the xl create logs and run the inherited hook before the system log
+    # collection, which can hang (supportconfig timed out in a verification run).
     upload_logs($_, failok => 1) foreach (split(/\s+/, script_output('ls /tmp/xl_create_*.log 2>/dev/null', proceed_on_failure => 1)));
     $self->SUPER::post_fail_hook;
+    collect_virt_system_logs();
 }
 
 sub test_flags {
