@@ -10,8 +10,8 @@
 use Mojo::Base 'opensusebasetest';
 use testapi;
 use serial_terminal 'select_serial_terminal';
-use utils qw(zypper_call is_efi_boot);
-use version_utils qw(is_leap is_opensuse is_sle is_jeos is_vmware);
+use utils qw(zypper_call is_efi_boot find_esp_mount_point);
+use version_utils qw(is_leap is_opensuse is_sle is_jeos is_vmware is_bootloader_sdboot);
 use Utils::Architectures;
 use jeos qw(reboot_image set_grub_gfxmode);
 use registration qw(add_suseconnect_product remove_suseconnect_product);
@@ -21,25 +21,34 @@ use constant {
     GRUB_DEFAULT => '/etc/default/grub',
     GRUB_CFG => '/boot/grub2/grub.cfg',
     SYSCONFIG_BOOTLADER => '/etc/sysconfig/bootloader',
-    MOCK_CRT => '/boot/efi/EFI/mock.der',
-    ESP_MOUNT => '/boot/efi'
+    GRUB_ESP_MOUNT => '/boot/efi'
 };
 
 my @errors;
+# run() sets these, because systemd-boot mounts the ESP at /boot
+my ($esp_mount, $mock_crt);
 
 sub get_expected_efi_settings {
-    my $loader = '';
+    my $efi_arch = '';
     if (is_x86_64) {
-        $loader = 'grubx64.efi';
+        $efi_arch = 'x64';
     } elsif (is_aarch64) {
-        $loader = 'grubaa64.efi';
+        $efi_arch = 'aa64';
     } else {
         die 'Unsupported ARCH';
     }
 
-    my $settings = {};
+    my $settings = {mount => $esp_mount};
+    if (is_bootloader_sdboot) {
+        # sdbootutil installs to /EFI/systemd and uses the first word of NAME
+        # from os-release in the label of the boot entry
+        $settings->{label} = (is_opensuse ? 'openSUSE' : 'SLES') . ' Boot Manager (systemd-boot)';
+        $settings->{exec} = '/EFI/systemd/' . (get_var('DISABLE_SECUREBOOT', 0) ? "systemd-boot$efi_arch.efi" : 'shim.efi');
+        return $settings;
+    }
+
+    my $loader = "grub$efi_arch.efi";
     $settings->{label} = is_opensuse() ? lc(get_var('DISTRI')) : 'sles';
-    $settings->{mount} = ESP_MOUNT;
     if (!get_var('DISABLE_SECUREBOOT', 0)) {
         $settings->{exec} = '/EFI/' . $settings->{label} . '/shim.efi';
         $settings->{label} .= '-secureboot';
@@ -137,21 +146,21 @@ sub check_mok {
     }
 
     # In 3rd test object with SecureBoot, tests creates, imports and enrolles a mock certificate that should be removed
-    unless (script_run "test -f ${\MOCK_CRT}") {
+    unless (script_run "test -f $mock_crt") {
         record_info 'MOK delete', 'Removing MOCK certificate';
         assert_script_run 'mokutil --list-enrolled | grep -E "CN=MOCK"';
-        if (script_output("mokutil --delete ${\MOCK_CRT} --root-pw") =~ /SKIP:\s+${\MOCK_CRT}\s+is\s+not\s+in\s+MokList/) {
+        if (script_output("mokutil --delete $mock_crt --root-pw") =~ /SKIP:\s+\Q$mock_crt\E\s+is\s+not\s+in\s+MokList/) {
             push @errors, 'CN=MOCK certificate has not been found in MokList';
         }
-        assert_script_run "rm ${\MOCK_CRT}";
+        assert_script_run "rm $mock_crt";
         assert_script_run 'mokutil --list-delete';
     }
 }
 
 sub get_esp_info {
     # return a ESP filesystem and absolute partition path
-    my ($esp_fs, $esp_fp) = split /\s+/, script_output("df --output=fstype,source --local ${\ESP_MOUNT} | sed -e /^Type/d");
-    ($esp_fs && $esp_fp) or die "No mounted ESP partition in ${\ESP_MOUNT} was not found!\n";
+    my ($esp_fs, $esp_fp) = split /\s+/, script_output("df --output=fstype,source --local $esp_mount | sed -e /^Type/d");
+    ($esp_fs && $esp_fp) or die "No mounted ESP partition in $esp_mount was not found!\n";
 
     my ($drive, $esp_part_no, $parted);
     if ($esp_fp =~ m/(^\/.*)(\d+$)/) {
@@ -166,7 +175,7 @@ sub get_esp_info {
     }
 
     assert_script_run "parted --script $drive align-check optimal $esp_part_no";
-    return {drive => $drive, partition => "$esp_fp", fs => $esp_fs, mount => ${\ESP_MOUNT}};
+    return {drive => $drive, partition => "$esp_fp", fs => $esp_fs, mount => $esp_mount};
 }
 
 sub verification {
@@ -197,8 +206,13 @@ sub download_kernel_source {
 sub enable_verbosity {
     my ($self, $exp_data) = @_;
     assert_script_run 'mokutil --set-verbosity true';
-    $self->verification('After shim-install', $exp_data, sub {
+    $self->verification(is_bootloader_sdboot ? 'After sdbootutil install' : 'After shim-install', $exp_data, sub {
             assert_script_run('rpm -q shim');
+            if (is_bootloader_sdboot) {
+                # sdbootutil installs shim and systemd-boot to the ESP
+                assert_script_run('sdbootutil install');
+                return;
+            }
             assert_script_run('shim-install --config-file=' . GRUB_CFG);
             assert_script_run('grub2-mkconfig -o ' . GRUB_CFG);
         }
@@ -216,10 +230,10 @@ sub sign_kernel_module {
     my ($self, $exp_data) = @_;
     $self->verification('Import key to MOK and sign kernel module', $exp_data, sub {
             if (supports_code_signing) {
-                assert_script_run qq(openssl req -new -x509 -newkey rsa:2048 -sha256 -keyout key.asc -out ${\MOCK_CRT} -outform der -nodes -days 444 -addext "extendedKeyUsage=codeSigning" -subj "/CN=MOCK/");
+                assert_script_run qq(openssl req -new -x509 -newkey rsa:2048 -sha256 -keyout key.asc -out $mock_crt -outform der -nodes -days 444 -addext "extendedKeyUsage=codeSigning" -subj "/CN=MOCK/");
             } else {
                 assert_script_run 'openssl req -new -x509 -newkey rsa:2048 -sha256 -keyout key.asc -out cert.pem -nodes -days 666 -subj "/CN=MOCK/"';
-                assert_script_run "openssl x509 -in cert.pem -outform der -out ${\MOCK_CRT}";
+                assert_script_run "openssl x509 -in cert.pem -outform der -out $mock_crt";
             }
 
             if (supports_code_signing) {
@@ -232,14 +246,14 @@ sub sign_kernel_module {
                 assert_script_run "make";
                 # check module not signed, output must be empty
                 validate_script_output "modinfo hello.ko|grep signer:", sub { !$_ }, proceed_on_failure => 1;
-                assert_script_run "/usr/src/linux/scripts/sign-file sha256 key.asc ${\MOCK_CRT} hello.ko";
+                assert_script_run "/usr/src/linux/scripts/sign-file sha256 key.asc $mock_crt hello.ko";
                 # ensure module is signed now
                 validate_script_output "modinfo hello.ko|grep signer:", qr/MOCK/;
                 # try to insert module before enrolling the key, should give a fail message
                 validate_script_output "insmod hello.ko", qr/Key was rejected by service/, proceed_on_failure => 1;
             }
             # enroll key into UEFI
-            assert_script_run "mokutil --import ${\MOCK_CRT} --root-pw";
+            assert_script_run "mokutil --import $mock_crt --root-pw";
             assert_script_run 'mokutil --list-new';
             set_var('_EXPECT_EFI_MOK_MANAGER', 1);
         },
@@ -256,6 +270,12 @@ sub sign_kernel_module {
 }
 sub disable_secureboot {
     my ($self, $exp_data, $esp_details) = @_;
+    if (is_bootloader_sdboot) {
+        # sdbootutil keeps shim while shim.efi is on the ESP, so systemd-boot
+        # has no equivalent of a GRUB installation without shim
+        record_info('Skip', 'No installation without shim for systemd-boot');
+        return;
+    }
     $self->verification('After grub2-install', $exp_data, sub {
             assert_script_run('sed -ie s/SECURE_BOOT=.*/SECURE_BOOT=no/ ' . SYSCONFIG_BOOTLADER);
             assert_script_run "grub2-install --efi-directory=$esp_details->{mount} $esp_details->{drive}";
@@ -282,6 +302,8 @@ sub run {
     my $self = shift;
     select_serial_terminal;
     is_efi_boot or die "Image did not boot in UEFI mode!\n";
+    $esp_mount = is_bootloader_sdboot ? find_esp_mount_point : GRUB_ESP_MOUNT;
+    $mock_crt = "$esp_mount/EFI/mock.der";
 
     my $pkgs = 'efivar mokutil';
     $pkgs .= ' dosfstools' if (is_leap('<15.2') || is_sle('<15-sp2'));
@@ -309,6 +331,8 @@ sub run {
 
     ## default efi boot, no restart, but set gfxmode before reboot
     $self->verification(undef, $booted_from_removable ? undef : $exp_data, sub {
+            # systemd-boot has no GRUB configuration
+            return if is_bootloader_sdboot;
             set_grub_gfxmode;
             assert_script_run('grub2-script-check --verbose ' . GRUB_CFG);
         }
@@ -333,8 +357,10 @@ sub post_fail_hook {
     set_var('_EXPECT_EFI_MOK_MANAGER', 0);
     select_console('log-console');
 
-    upload_logs(GRUB_DEFAULT, log_name => 'etc_default_grub.txt');
-    upload_logs(GRUB_CFG, log_name => 'grub.cfg');
+    unless (is_bootloader_sdboot) {
+        upload_logs(GRUB_DEFAULT, log_name => 'etc_default_grub.txt');
+        upload_logs(GRUB_CFG, log_name => 'grub.cfg');
+    }
     upload_logs(SYSCONFIG_BOOTLADER, log_name => 'etc_sysconfig_bootloader.txt');
     upload_logs('/etc/fstab', log_name => 'fstab.txt');
 }
