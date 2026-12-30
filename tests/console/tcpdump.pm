@@ -33,6 +33,8 @@ sub run {
     # Wait for tcpdump to exit and flush its summary
     script_retry("! kill -0 \$(cat $pid_file) 2>/dev/null", delay => 1, retry => 5);
     record_info("TEST LOG", script_output("cat $tcpdump_log_file"));
+    # tcpdump prints its summary however many packets it captured
+    validate_script_output("cat $tcpdump_log_file", sub { m/ICMP echo request/ });
     validate_script_output("cat $tcpdump_log_file", sub { m/0 packets dropped by kernel/ });
 }
 sub test_flags {
