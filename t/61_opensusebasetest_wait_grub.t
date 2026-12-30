@@ -188,33 +188,55 @@ $mock->unmock('wait_boot_past_bootloader');
 
 my @boot_console_cases = (
     {
-        desc => 'defaulted DESKTOP accepts a text console',
+        desc => 'defaulted DESKTOP with opt-in accepts a text console',
         defaulted => 1,
         hdd => 1,
+        opt_in => 1,
         nologin => 0,
         login_tag => 1,
         logins => 0,
     },
     {
-        desc => 'caller-provided DESKTOP keeps waiting for the desktop',
+        desc => 'caller-provided DESKTOP with opt-in keeps waiting for the desktop',
         defaulted => 0,
         hdd => 1,
+        opt_in => 1,
         nologin => 0,
         login_tag => 0,
         logins => 0,
     },
     {
-        desc => 'defaulted DESKTOP accepts a text console instead of the display manager',
+        desc => 'defaulted DESKTOP without opt-in keeps waiting for the desktop',
         defaulted => 1,
         hdd => 1,
+        opt_in => 0,
+        nologin => 0,
+        login_tag => 0,
+        logins => 0,
+    },
+    {
+        desc => 'defaulted DESKTOP with opt-in accepts a text console instead of the display manager',
+        defaulted => 1,
+        hdd => 1,
+        opt_in => 1,
         nologin => 1,
         login_tag => 1,
         logins => 0,
     },
     {
-        desc => 'defaulted DESKTOP without an image still waits for the display manager',
+        desc => 'defaulted DESKTOP without opt-in waits for the display manager',
+        defaulted => 1,
+        hdd => 1,
+        opt_in => 0,
+        nologin => 1,
+        login_tag => 0,
+        logins => 1,
+    },
+    {
+        desc => 'defaulted DESKTOP with opt-in but without an image waits for the display manager',
         defaulted => 1,
         hdd => 0,
+        opt_in => 1,
         nologin => 1,
         login_tag => 0,
         logins => 1,
@@ -239,6 +261,7 @@ for my $case (@boot_console_cases) {
         );
         set_var('HDD_1', $case->{hdd} ? 'image.qcow2' : undef);
         set_var('DESKTOP_DEFAULTED', $case->{defaulted} ? 1 : undef);
+        set_var('DESKTOP_ALLOW_TEXT_CONSOLE', $case->{opt_in} ? 1 : undef);
         set_var('NOAUTOLOGIN', $case->{nologin} ? 1 : undef);
         my $basetest = prepare('kde', undef);
         $basetest->wait_boot_past_bootloader(ready_time => 1);
@@ -247,6 +270,7 @@ for my $case (@boot_console_cases) {
         is($login_calls, $case->{logins}, 'the expected number of logins was attempted');
         set_var('HDD_1', undef);
         set_var('DESKTOP_DEFAULTED', undef);
+        set_var('DESKTOP_ALLOW_TEXT_CONSOLE', undef);
         set_var('NOAUTOLOGIN', undef);
     };
 }

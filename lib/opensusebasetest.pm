@@ -635,7 +635,7 @@ sub handle_displaymanager_login {
     my ($self, %args) = @_;
     my @tags = qw(displaymanager emergency-shell emergency-mode gdm-crash);
     # a defaulted DESKTOP may be a text console instead of a display manager
-    push @tags, 'linux-login' if get_var('DESKTOP_DEFAULTED') && get_var('HDD_1');
+    push @tags, 'linux-login' if get_var('DESKTOP_DEFAULTED') && get_var('HDD_1') && get_var('DESKTOP_ALLOW_TEXT_CONSOLE');
     assert_screen \@tags, $args{ready_time};
     if (match_has_tag('linux-login')) {
         record_info('text console', 'booted to a text console instead of the display manager');
@@ -857,7 +857,7 @@ sub wait_boot_past_bootloader {
 
     my @tags = qw(generic-desktop emergency-shell emergency-mode);
     # main.pm defaults DESKTOP, so a pre-installed image may still sit at a text console
-    push(@tags, 'linux-login') if get_var('DESKTOP_DEFAULTED') && get_var('HDD_1');
+    push(@tags, 'linux-login') if get_var('DESKTOP_DEFAULTED') && get_var('HDD_1') && get_var('DESKTOP_ALLOW_TEXT_CONSOLE');
     push(@tags, 'opensuse-welcome') if opensuse_welcome_applicable;
     push(@tags, 'gnome-activities') if check_var('DESKTOP', 'gnome');
     push(@tags, 'root-console') if is_ppc64le && check_var('VERSION', '15-SP7') && check_var('TEST', 'qam-minimal-full');
