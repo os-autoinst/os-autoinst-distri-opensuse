@@ -1,0 +1,71 @@
+#!/bin/bash
+# Run the gimp-plugin-resynthesizer-tests runner and translate its output
+# into the per-case contract of helper.sh.
+#
+# The runner prints aggregate counts rather than one line per case (and,
+# on failure, a FAIL line plus a log tail), for example:
+#   gimp exit 0
+#   SUMMARY: pass=37 fail=0 skip=0
+# The suite's own PASSED/FAILED lines stay in a log that the runner deletes.
+# Each count therefore becomes one contract line, so the helper's totals
+# reconcile and a failing or incomplete suite still turns the module red.
+# Every other line is kept as a TAP comment; the runner's own summary and
+# failure lines are prefixed with 'runner' so they stay comments.
+set -u
+
+# The suite drives GIMP with a Scheme batch command. An image that also
+# ships gimp-plugin-python3 offers two batch interpreters, and GIMP then
+# refuses to choose:
+#   No batch interpreter specified.
+#   Available interpreters are:
+#   - plug-in-script-fu-eval (Script-fu (scheme))
+#   - python-fu-eval (Python 3)
+# Name the script-fu interpreter so the suite runs on those images too.
+export GIMP_BATCH_INTERPRETER=plug-in-script-fu-eval
+
+rc=0
+summary=
+runner_fail=
+
+while IFS= read -r line; do
+    case $line in
+        "@@RC "*) rc=${line#@@RC } ;;
+        "SUMMARY: "*)
+            summary=$line
+            # Prefix the runner's own line so it stays a TAP comment; the raw
+            # summary is re-emitted at the end for the helper to reconcile.
+            printf 'runner %s\n' "$line"
+            ;;
+        "FAIL "*)
+            runner_fail=$line
+            printf 'runner %s\n' "$line"
+            ;;
+        *) printf '%s\n' "$line" ;;
+    esac
+done < <(
+    /usr/libexec/gimp-plugin-resynthesizer-tests/run "$@" 2>&1
+    echo "@@RC $?"
+)
+
+# A missing summary is left to helper.sh, which reports it and the empty run.
+if [ -n "$summary" ]; then
+    count() {
+        local n
+        n=$(sed -n "s/.* $1=\([0-9]\{1,\}\).*/\1/p" <<<"$summary")
+        echo "${n:-0}"
+    }
+    pass=$(count pass)
+    fail=$(count fail)
+    skip=$(count skip)
+
+    for ((i = 1; i <= pass; i++)); do printf 'PASS testResynth case %d\n' "$i"; done
+    if [ "$fail" -eq 1 ] && [ -n "$runner_fail" ]; then
+        printf '%s\n' "$runner_fail"
+    else
+        for ((i = 1; i <= fail; i++)); do printf 'FAIL testResynth failure %d\n' "$i"; done
+    fi
+    for ((i = 1; i <= skip; i++)); do printf 'skip testResynth case %d\n' "$i"; done
+    printf '%s\n' "$summary"
+fi
+
+exit "$rc"
