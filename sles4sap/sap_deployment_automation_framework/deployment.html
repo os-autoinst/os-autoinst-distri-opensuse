@@ -38,6 +38,7 @@
       <li><a href="#get_sdaf_resource_group">get_sdaf_resource_group</a>
         <ul>
           <li><a href="#collect_guestregister_logs">collect_guestregister_logs</a></li>
+          <li><a href="#collect_instance_view_info">collect_instance_view_info</a></li>
           <li><a href="#sdaf_upload_logs">sdaf_upload_logs</a></li>
         </ul>
       </li>
@@ -453,6 +454,9 @@ tee - writes output also into the log file</code></pre>
 <li><p><b>resource_group_type</b>: Type of resource group. Supported values: workload_zone, sap_system</p>
 
 </li>
+<li><p><b>failok</b> - Ignore error messages and return result. Default: False</p>
+
+</li>
 </ul>
 
 <h3 id="collect_guestregister_logs">collect_guestregister_logs</h3>
@@ -460,6 +464,12 @@ tee - writes output also into the log file</code></pre>
 <pre><code>collect_guestregister_logs()
 
 Collect and upload SDAF logs related to registercloudguest service.</code></pre>
+
+<h3 id="collect_instance_view_info">collect_instance_view_info</h3>
+
+<pre><code>collect_instance_view_info()
+
+Collect VM instanceView statuses and vmAgent info</code></pre>
 
 <h3 id="sdaf_upload_logs">sdaf_upload_logs</h3>
 

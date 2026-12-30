@@ -869,7 +869,8 @@
 
 <pre><code>my $res = az_vm_instance_view_get(
     resource_group =&gt; &#39;openqa-rg&#39;,
-    name =&gt; &#39;openqa-vm&#39;)</code></pre>
+    name =&gt; &#39;openqa-vm&#39;
+    [, query =&gt; &#39;instanceView.statuses&#39;]);</code></pre>
 
 <p>Get some details of a specific VM</p>
 
@@ -888,6 +889,10 @@
 
 </dd>
 <dt id="name---name-of-an-existing-virtual-machine"><b>name</b> - name of an existing virtual machine</dt>
+<dd>
+
+</dd>
+<dt id="query---optional-default-is-instanceView.statuses-valid-jmespath-https:-jmespath.org"><b>query</b> - optional, default is &#39;instanceView.statuses&#39;, valid jmespath https://jmespath.org/</dt>
 <dd>
 
 </dd>
