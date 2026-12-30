@@ -1,0 +1,66 @@
+#!/bin/bash
+# METADATA_START
+# ---
+# test: libsearpc installed tests
+# desc: >
+#   Runs the libsearpc-tests subpackage runner, which executes the
+#   upstream libsearpc clar suite against the installed libsearpc library.
+# steps:
+#   - run /usr/libexec/libsearpc-tests/run
+#   - add a PASS line for each case the runner does not report
+#   - translate the PASS/FAIL/skip lines into TAP
+# requires: libsearpc-tests must be installed
+# author: Zoltan Balogh <zbalogh@suse.com>
+# maintainer: Zoltan Balogh <zbalogh@suse.com>
+# expected: all tests pass
+# platform: Tumbleweed
+# tags: console libsearpc clar rpc
+# ---
+# METADATA_END
+
+set -u
+cd "$(dirname "$0")" || exit 1
+source ../lib/helper.sh
+
+TEST_FILES=()
+handle_args "$0" "$@"
+
+# clar prints a status string, not one line per case, so the package runner
+# prints a FAIL or skip line only for a case that did not pass and one SUMMARY
+# line for all of them:
+#   SUMMARY: pass=11 fail=0 skip=0
+# tests.list names the cases in order, so a case without a FAIL or skip line
+# passed. Add the missing PASS lines, then let the shared helper turn the
+# stream into TAP. A runner that ends before its SUMMARY adds no PASS line, so
+# a crash stays red.
+adapter=$(mktemp ./libsearpc-adapter.XXXXXX) || exit 1
+trap 'rm -f "$adapter"' EXIT
+cat > "$adapter" <<'ADAPTER'
+#!/bin/bash
+set -o pipefail
+/usr/libexec/libsearpc-tests/run 2>&1 | awk -v listfile=/usr/libexec/libsearpc-tests/tests.list '
+    BEGIN { while ((getline name < listfile) > 0) if (name != "") names[++count] = name; close(listfile) }
+    /^PASS / { print; reported[substr($0, 6)] = 1; fflush(); next }
+    /^FAIL / {
+        print; fflush()
+        name = substr($0, 6); sub(/ \(.*\)$/, "", name)
+        reported[name] = 1; next
+    }
+    /^skip / {
+        print; fflush()
+        name = substr($0, 6); sub(/ \(.*\)$/, "", name)
+        reported[name] = 1; next
+    }
+    /^SUMMARY:/ { print; fflush(); summary = 1; next }
+    { print; fflush() }
+    END {
+        if (!summary) exit
+        for (i = 1; i <= count; i++)
+            if (!(names[i] in reported)) printf "PASS %s\n", names[i]
+    }
+'
+exit "${PIPESTATUS[0]}"
+ADAPTER
+chmod 0755 "$adapter"
+
+run_installed_tests testLibsearpc "$adapter"
