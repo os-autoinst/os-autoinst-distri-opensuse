@@ -188,11 +188,11 @@ sub tb_check_email {
     wait_still_screen 2, 3;
     assert_and_click "thunderbird_select-inbox";
     wait_still_screen 2, 3;
-    send_key "ctrl-shift-k";
+    assert_and_click "thunderbird_quick-filter";
     wait_still_screen 2, 3;
     type_string "$mail_search";
     wait_still_screen 2, 3;
-    send_key_until_needlematch "thunderbird_sent-message-received", 'shift-f5', 5, 30;
+    send_key_until_needlematch "thunderbird_sent-message-received", 'shift-f5', 10, 30;
 }
 
 =head2 tb_delete_email
