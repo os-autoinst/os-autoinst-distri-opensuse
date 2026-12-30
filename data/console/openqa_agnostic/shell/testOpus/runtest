@@ -1,0 +1,27 @@
+#!/bin/bash
+# METADATA_START
+# ---
+# test: opus installed tests
+# desc: >
+#   Runs the opus-tests subpackage runner, which executes the upstream
+#   opus test programs against the installed shared library.
+# steps:
+#   - run /usr/libexec/opus-tests/run
+#   - translate its PASS/FAIL/skip lines into TAP
+# requires: opus-tests must be installed
+# author: Zoltan Balogh <zbalogh@suse.com>
+# maintainer: Zoltan Balogh <zbalogh@suse.com>
+# expected: all tests pass
+# platform: Tumbleweed
+# tags: console opus audio codec
+# ---
+# METADATA_END
+
+set -u
+cd "$(dirname "$0")" || exit 1
+source ../lib/helper.sh
+
+TEST_FILES=()
+handle_args "$0" "$@"
+
+run_installed_tests testOpus /usr/libexec/opus-tests/run
