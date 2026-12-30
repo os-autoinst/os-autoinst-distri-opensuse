@@ -36,6 +36,17 @@ sub enable_ansible_modules {
 
 sub run {
     select_serial_terminal;
+
+    # galaxy.ansible.com is down for maintenance and answers HTTP 503.
+    # ansible-galaxy then aborts before installing the role. Report a soft
+    # failure and let the next module run (poo#212306)
+    my $galaxy_status = script_output('curl -s -o /dev/null -w "%{http_code}" --max-time 30 https://galaxy.ansible.com',
+        timeout => 60, proceed_on_failure => 1);
+    if ($galaxy_status eq '503') {
+        record_soft_failure('poo#212306: galaxy.ansible.com returns HTTP 503, the ansible test cannot install its role');
+        return;
+    }
+
     enable_ansible_modules();
 
     # ansible-test and python3-yamllint are not shipped on SLE (bsc#1210875)
