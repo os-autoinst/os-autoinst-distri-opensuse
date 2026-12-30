@@ -256,6 +256,9 @@ sub post_fail_hook {
     disconnect_target_from_serial if check_serial_redirection();
     az_login();
 
+    # Collect VM instanceView statuses and vmAgent info
+    collect_instance_view_info();
+
     # Upload logs before cleanup
     if (get_required_var('TEST') !~ /_deploy_/ || $upload_SUT_logs) {
         # Upload logs appearing in deployer VM

@@ -23,7 +23,10 @@ use utils qw(write_sut_file file_content_replace define_secret_variable);
 use Mojo::JSON qw(decode_json);
 use publiccloud::utils qw(get_credentials);
 use sles4sap::azure_cli;
-use sles4sap::sap_deployment_automation_framework::deployment_connector qw(find_deployment_id);
+use sles4sap::sap_deployment_automation_framework::deployment_connector qw(
+  find_deployment_id
+  get_deployer_vm_name
+);
 use sles4sap::sap_deployment_automation_framework::naming_conventions qw(
   homedir
   deployment_dir
@@ -55,6 +58,7 @@ our @EXPORT = qw(
   validate_components
   get_fencing_mechanism
   sdaf_upload_logs
+  collect_instance_view_info
   collect_guestregister_logs
   get_sdaf_resource_group
   apply_no_cleanup_tag
@@ -1054,6 +1058,8 @@ B<Value conversion:>
 =item * B<resource_group_type>: Type of resource group.
     Supported values: workload_zone, sap_system
 
+=item * B<failok> - Ignore error messages and return result. Default: False
+
 =back
 
 =cut
@@ -1066,7 +1072,7 @@ sub get_sdaf_resource_group {
     # Get group name
     my $groups = az_group_name_get(
         query => "[?contains(name, '$args{resource_group_type}') && contains(name, '$args{deployment_id}')].name");
-    die "Zero or more than one resource groups found:\n" . join("\n", @$groups) unless (@$groups == 1);
+    die "Zero or more than one resource groups found:\n" . join("\n", @$groups) if (@$groups != 1 && !$args{failok});
     return $groups->[0];
 }
 
@@ -1093,6 +1099,55 @@ sub collect_guestregister_logs {
         push(@output, "\n#####################\n");
     }
     record_info('REGISTER OUT', join("\n", @output));
+}
+
+=head3 collect_instance_view_info
+
+    collect_instance_view_info()
+
+    Collect VM instanceView statuses and vmAgent info
+
+=cut
+
+sub collect_instance_view_info {
+    my $deployment_id = find_deployment_id();
+    my $deployer_rg = get_required_var('SDAF_DEPLOYER_RESOURCE_GROUP');
+    my $workload_rg = get_sdaf_resource_group(deployment_id => $deployment_id, resource_group_type => 'workload_zone', failok => 1);
+    my $sapsystem_rg = get_sdaf_resource_group(deployment_id => $deployment_id, resource_group_type => 'sap_system', failok => 1);
+
+    # Collect information about VM instanceView statuses and vmAgent info:
+    #   deployer VM
+    #   iSCSI VMs - with SBD fencing
+    #   SUT VMs
+    my @vm_list;
+    my @vm_status_info;
+    for my $rg ($deployer_rg, $workload_rg, $sapsystem_rg) {
+        next unless $rg;
+        # Get VM list
+        if ($rg =~ 'DEPLOYER') {
+            @vm_list = (get_deployer_vm_name(deployment_id => $deployment_id));
+        }
+        else {
+            @vm_list = @{az_vm_list(resource_group => $rg,
+                    query => "[?tags.deployment_id].name") // []};
+        }
+        for my $vm (@vm_list) {
+            my @vm_block = ("# VM: $vm (RG: $rg)");
+            # Query VM ('instanceView.statuses' is helpful when VM is not created properly)
+            for my $query ('instanceView.statuses', 'instanceView.vmAgent.statuses') {
+                my @statuses = az_vm_instance_view_get(
+                    resource_group => $rg,
+                    name => $vm,
+                    query => $query
+                );
+                push @vm_block,
+                  "# query: $query",
+                  map { "$_->{code}: $_->{displayStatus}" } @statuses;
+            }
+            push @vm_status_info, join("\n", @vm_block);
+        }
+    }
+    record_info("VM status", join("\n\n", @vm_status_info));
 }
 
 =head3 sdaf_upload_logs
