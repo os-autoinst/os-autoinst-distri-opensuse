@@ -20,14 +20,14 @@ sub run {
     select_console('root-console');
     my $pkg = get_var("UPDATE_PACKAGE");
 
-    # Verify the MU pkg is from TEST repository and up-to-date wherever it is installed:
+    # Verify the MU pkg build is offered by a TEST repository and up-to-date wherever it is installed:
     # some packages live only on the host (e.g. qemu, snphost), others only on guests (e.g. snpguest).
     # Earlier modules (patch_and_reboot, patch_guests, sev_snp_prepare_packages) are expected to have installed it.
     if ($pkg) {
         my $validated = 0;
         if (script_run("rpm -q $pkg") == 0) {
-            validate_script_output("zypper if $pkg", sub { m/(?=.*TEST_\d+)(?=.*up-to-date)/s });
-            record_info("Package Validated on host", "$pkg validated on host: from TEST repository and up-to-date");
+            validate_mu_package($pkg);
+            record_info("Package Validated on host", "$pkg validated on host: installed build is offered by a TEST repository and up-to-date");
             $validated++;
         }
 
@@ -36,8 +36,8 @@ sub run {
             # and host-only packages (e.g. snphost) are not installed on guests at all
             my $pkg_on_guest = is_guest_of_host_version($guest) && script_run("ssh root\@$guest rpm -q $pkg") == 0;
             next unless $pkg_on_guest;
-            validate_script_output("ssh root\@$guest zypper if $pkg", sub { m/(?=.*TEST_\d+)(?=.*up-to-date)/s });
-            record_info("Package Validated on $guest", "$pkg validated on $guest: from TEST repository and up-to-date");
+            validate_mu_package($pkg, target => $guest);
+            record_info("Package Validated on $guest", "$pkg validated on $guest: installed build is offered by a TEST repository and up-to-date");
             $validated++;
         }
         die "$pkg is not installed on the host nor on any compatible guest" unless $validated;
