@@ -29,10 +29,6 @@ local agama_product_mode = if transactional == '1' then 'immutable' else 'standa
           {
             filesystem: { path: '/' },
             size: '120 GiB'
-          },
-          {
-            filesystem: { path: 'swap' },
-            size: '4 GiB'
           }
         ]
       }
