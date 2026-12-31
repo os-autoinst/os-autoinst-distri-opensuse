@@ -274,7 +274,7 @@ sub run {
     my $result_export = {
         test_fqn => $self->test_name(),
         environment => \%env,
-        status => $self->result(),
+        status => $self->result() =~ /^(ok|na)$/ ? 'pass' : 'fail',
         test => $test_result
     };
 
