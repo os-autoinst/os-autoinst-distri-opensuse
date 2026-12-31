@@ -733,9 +733,7 @@ subtest '[az_vm_list]' => sub {
 subtest '[az_vm_wait_running] running at first try' => sub {
     my $azcli = Test::MockModule->new('sles4sap::azure_cli', no_auto => 1);
     my @calls;
-    $azcli->redefine(script_output => sub {
-            push @calls, $_[0];
-            return <<'END_REPLY';
+    my $reply = <<'END_REPLY';
 [
   {
     "code": "ProvisioningState/succeeded",
@@ -753,7 +751,16 @@ subtest '[az_vm_wait_running] running at first try' => sub {
   }
 ]
 END_REPLY
+
+    $azcli->noop('assert_script_run');
+    $azcli->redefine(script_run => sub { push @calls, $_[0]; return 0; });
+    $azcli->redefine(script_output => sub {
+            return 'error.log' if $_[0] =~ /mktemp.*_az\.err/;
+            return 'out.json' if $_[0] =~ /mktemp.*_az\.json/;
+            return $reply if $_[0] eq 'cat out.json';
+            return '' if $_[0] eq 'cat error.log';
     });
+
     $azcli->redefine(record_info => sub { note(join(' ', 'RECORD_INFO -->', @_)); });
 
     my $wt = az_vm_wait_running(resource_group => 'Arlecchino',
@@ -819,9 +826,19 @@ END_REPLY
 END_REPLY
       ;
 
-    $azcli->redefine(script_output => sub {
+    $azcli->noop('assert_script_run');
+    $azcli->redefine(script_run => sub {
             push @calls, $_[0];
-            return pop @outputs; });
+            return 0;
+    });
+    $azcli->redefine(script_output => sub {
+            my ($cmd) = @_;
+            return 'error.log' if $cmd =~ /mktemp.*_az\.err/;
+            return 'out.json' if $cmd =~ /mktemp.*_az\.json/;
+            return pop @outputs if $cmd eq 'cat out.json';
+            return '' if $cmd eq 'cat error.log';
+            die "Unexpected script_output command: $cmd";
+    });
     $azcli->redefine(record_info => sub { note(join(' ', 'RECORD_INFO -->', @_)); });
 
     my $wt = az_vm_wait_running(resource_group => 'Arlecchino',
@@ -836,10 +853,7 @@ END_REPLY
 subtest '[az_vm_wait_running] never running default timeout' => sub {
     my $azcli = Test::MockModule->new('sles4sap::azure_cli', no_auto => 1);
     my @calls;
-    my $is_first = 1;
-    $azcli->redefine(script_output => sub {
-            push @calls, $_[0];
-            return <<'END_REPLY';
+    my $json = <<'END_REPLY';
 [
   {
     "code": "ProvisioningState/succeeded",
@@ -857,6 +871,19 @@ subtest '[az_vm_wait_running] never running default timeout' => sub {
   }
 ]
 END_REPLY
+
+    $azcli->noop('assert_script_run');
+    $azcli->redefine(script_run => sub {
+            push @calls, $_[0];
+            return 0;
+    });
+    $azcli->redefine(script_output => sub {
+            my ($cmd) = @_;
+            return 'error.log' if $cmd =~ /mktemp.*_az\.err/;
+            return 'out.json' if $cmd =~ /mktemp.*_az\.json/;
+            return $json if $cmd eq 'cat out.json';
+            return '' if $cmd eq 'cat error.log';
+            die "Unexpected script_output command: $cmd";
     });
     $azcli->redefine(record_info => sub { note(join(' ', 'RECORD_INFO -->', @_)); });
 
@@ -874,10 +901,7 @@ END_REPLY
 subtest '[az_vm_wait_running] never running long timeout' => sub {
     my $azcli = Test::MockModule->new('sles4sap::azure_cli', no_auto => 1);
     my @calls;
-    my $is_first = 1;
-    $azcli->redefine(script_output => sub {
-            push @calls, $_[0];
-            return <<'END_REPLY';
+    my $json = <<'END_REPLY';
 [
   {
     "code": "ProvisioningState/succeeded",
@@ -895,6 +919,19 @@ subtest '[az_vm_wait_running] never running long timeout' => sub {
   }
 ]
 END_REPLY
+
+    $azcli->noop('assert_script_run');
+    $azcli->redefine(script_run => sub {
+            push @calls, $_[0];
+            return 0;
+    });
+    $azcli->redefine(script_output => sub {
+            my ($cmd) = @_;
+            return 'error.log' if $cmd =~ /mktemp.*_az\.err/;
+            return 'out.json' if $cmd =~ /mktemp.*_az\.json/;
+            return $json if $cmd eq 'cat out.json';
+            return '' if $cmd eq 'cat error.log';
+            die "Unexpected script_output command: $cmd";
     });
     $azcli->redefine(record_info => sub { note(join(' ', 'RECORD_INFO -->', @_)); });
 
@@ -913,10 +950,7 @@ END_REPLY
 subtest '[az_vm_wait_running] never running short' => sub {
     my $azcli = Test::MockModule->new('sles4sap::azure_cli', no_auto => 1);
     my @calls;
-    my $is_first = 1;
-    $azcli->redefine(script_output => sub {
-            push @calls, $_[0];
-            return <<'END_REPLY';
+    my $json = <<'END_REPLY';
 [
   {
     "code": "ProvisioningState/succeeded",
@@ -934,6 +968,19 @@ subtest '[az_vm_wait_running] never running short' => sub {
   }
 ]
 END_REPLY
+
+    $azcli->noop('assert_script_run');
+    $azcli->redefine(script_run => sub {
+            push @calls, $_[0];
+            return 0;
+    });
+    $azcli->redefine(script_output => sub {
+            my ($cmd) = @_;
+            return 'error.log' if $cmd =~ /mktemp.*_az\.err/;
+            return 'out.json' if $cmd =~ /mktemp.*_az\.json/;
+            return $json if $cmd eq 'cat out.json';
+            return '' if $cmd eq 'cat error.log';
+            die "Unexpected script_output command: $cmd";
     });
     $azcli->redefine(record_info => sub { note(join(' ', 'RECORD_INFO -->', @_)); });
 

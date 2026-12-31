@@ -1197,13 +1197,13 @@ sub az_vm_instance_view_get(%args) {
     foreach (qw(resource_group name)) {
         croak("Argument < $_ > missing") unless $args{$_}; }
     $args{query} //= 'instanceView.statuses';
-    my $az_cmd = join(' ',
-        'az vm get-instance-view',
-        '--name', $args{name},
-        '--resource-group', $args{resource_group},
-        '--query', $args{query},
-        '-o json');
-    my $data = decode_json(script_output($az_cmd));
+
+    my $az_out = az(
+        az_args => "vm get-instance-view --name $args{name} --resource-group $args{resource_group}",
+        query => $args{query},
+    );
+    my $data = $az_out->{output};
+    return () unless ref($data) eq 'ARRAY';
 
     # Filter only few relevant keys
     my @rets = map {
