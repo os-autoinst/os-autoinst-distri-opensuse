@@ -704,7 +704,7 @@ sub patch_sources {
         $github_org = "moby";
     } elsif ($package =~ /containerd/) {
         $github_org = "containerd";
-    } elsif ($package =~ /syft/) {
+    } elsif ($package =~ /syft|grype/) {
         $github_org = "anchore";
     }
 
