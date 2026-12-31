@@ -22,9 +22,10 @@ sub xl_create_guest {
     # throw before the diagnostics below are recorded.
     my $limit = 80 * get_var('TIMEOUT_SCALE', 1);
     my $ret = script_run("timeout $limit xl -vvv create $guest.xml.cfg > $log 2>&1", timeout => 90);
-    return if $ret == 0;
+    return if defined $ret && $ret == 0;
 
-    $ret = "124 (timed out after ${limit}s)" if $ret == 124;
+    $ret = "124 (timed out after ${limit}s)" if defined $ret && $ret == 124;
+    $ret //= 'undef (script_run returned no exit code)';
     record_info("xl create $guest", script_output("tail -n 50 $log", proceed_on_failure => 1), result => 'fail');
     record_info('xl info', script_output("xl info | grep -E 'xen_version|total_memory|free_memory'", proceed_on_failure => 1), result => 'fail');
     record_info('xl list', script_output('xl list', proceed_on_failure => 1), result => 'fail');
