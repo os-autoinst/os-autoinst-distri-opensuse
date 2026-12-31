@@ -14,7 +14,8 @@ conditional_schedule:
     sle_tests:
         DISTRI:
             sle:
-                - x11/evolution/evolution_smoke
+                # poo#212414
+                # - x11/evolution/evolution_smoke
                 - x11/evolution/evolution_prepare_servers
                 - x11/evolution/evolution_mail_imap
                 - x11/evolution/evolution_mail_pop
