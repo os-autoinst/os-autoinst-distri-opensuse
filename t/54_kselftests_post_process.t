@@ -10,7 +10,7 @@ use testapi;
 use Kselftests::utils;
 use Kselftests::parser;
 
-# Known issues: test_memcg_reclaim and test_memcg_swap_max_peak
+# Known issues: test_memcg_reclaim and test_memcg_swap_max_peak, kept_failing and test_kept (keep_fail)
 package FakeWhitelist {
     sub new { bless {}, shift }
 
@@ -20,6 +20,8 @@ package FakeWhitelist {
         my $parent = @keys > 1 ? $keys[0] : undef;
         return {} if $name =~ /^(test_memcg_reclaim|test_memcg_swap_max_peak)$/;
         return {} if $name eq 'scoped_by_parent' && defined($parent) && $parent eq 'test_memcontrol';
+        return {keep_fail => 1, message => 'bsc#1'} if $name eq 'kept_failing';
+        return {keep_fail => 1, message => 'bsc#2'} if $name eq 'test_kept' && @keys == 1;
         return undef;
     }
 }
@@ -129,6 +131,26 @@ subtest 'subtest lookup is scoped to its parent test' => sub {
     my ($ktap, $s, $h) = run_single(memcontrol_log(1, ['# not ok 1 scoped_by_parent'], 'not ok 1 selftests: cgroup: test_memcontrol # exit=1'));
     is $s, 1, 'the subtest is matched only because the parent test name was passed through';
     is $h, 0, 'no hard failures';
+};
+
+subtest 'keep_fail keeps a known subtest failure' => sub {
+    my ($ktap, $s, $h) = run_single(memcontrol_log(1, ['# not ok 1 kept_failing'], 'not ok 1 selftests: cgroup: test_memcontrol # exit=1'));
+    is $s, 0, 'no softfails';
+    is $h, 1, 'the known failure is kept';
+    ok((grep { $_ eq 'Known Issue' } @infos), 'known issue recorded');
+    ok !(grep { /# TODO Known Issue$/ } @$ktap), 'no TODO directive';
+};
+
+subtest 'test-level keep_fail wins over known subtests' => sub {
+    my $top = 'not ok 1 selftests: cgroup: test_kept # exit=1';
+    %summary = ('$HOME/summary.tap' => "TAP version 13\n1..1\n# selftests: cgroup: test_kept\n$top\n");
+    write_log('test_kept', "TAP version 13\n1..1\n# selftests: cgroup: test_kept\n# TAP version 13\n# 1..1\n# not ok 1 test_memcg_reclaim\n$top\n");
+    my ($ktap, $s, $h) = post_process(collection => 'cgroup', tests => ['cgroup:test_kept']);
+    chdir $cwd;
+    is $s, 1, 'the subtest is a known issue';
+    is $h, 1, 'the test is kept failed';
+    is $ktap->[-1], $top, 'top-level failure kept';
+    ok !(grep { /selftests:.*# TODO Known Issue$/ } @$ktap), 'no top-level TODO';
 };
 
 subtest 'net default parser' => sub {

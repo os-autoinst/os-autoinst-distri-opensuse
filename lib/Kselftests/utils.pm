@@ -221,6 +221,7 @@ C<collection> the selftest collection to parse (e.g. `bpf`, `livepatch`, `cgroup
 C<test> the subtest name to parse
 C<test_index> the current index of the test
 C<ktap> the initial KTAP header array
+C<keep_fail> do not propagate a TODO directive to the top level, the whole test is a kept failure
 
 Returns the KTAP output, the number of soft and hardfails
 
@@ -280,6 +281,9 @@ sub post_process_single
             my $wl_entry = $whitelist->find_whitelist_entry($env, $args{collection}, $sanitized_test_name, $subtest_name);
             if (defined($wl_entry) && exists($wl_entry->{skip}) && $wl_entry->{skip}) {
                 $test_ln = "# ok $subtest_idx $subtest_name # SKIP";
+            } elsif (defined($wl_entry) && $wl_entry->{keep_fail}) {
+                record_info("Known Issue", "'$args{test}:$subtest_name' is known, keeping the failure\n" . ($wl_entry->{message} // ''), result => 'fail');
+                $hardfails++;
             } elsif (defined($wl_entry)) {
                 record_info("Known Issue", "'$args{test}:$subtest_name' marked as softfail");
                 $test_ln = "# ok $subtest_idx $subtest_name # TODO Known Issue";
@@ -300,7 +304,7 @@ sub post_process_single
         $hardfails++;
     }
 
-    if ($softfails > 0 && $hardfails == 0) {
+    if ($softfails > 0 && $hardfails == 0 && !$args{keep_fail}) {
         record_info("Known Issue", "All failed subtests in $args{test} are known issues; propagating TODO directive to the top-level");
         push(@ktap, "ok $args{test_index} selftests: $args{collection}: $sanitized_test_name # TODO Known Issue");
     }
@@ -348,6 +352,7 @@ sub post_process
 
         # Check test result in the summary
         my $top_hardfail = 0;
+        my $top_keep_fail = 0;
         my $summary_ln;
         while ($summary_ln_idx < @summary) {
             $summary_ln = $summary[$summary_ln_idx];
@@ -357,6 +362,10 @@ sub post_process
                 my $test_failed = $summary_ln =~ /^not ok/ ? 1 : 0;
                 if ($test_failed && defined($wl_entry) && exists($wl_entry->{skip}) && $wl_entry->{skip}) {
                     $summary_ln = "ok $test_index selftests: $args{collection}: $test_name # SKIP";
+                } elsif ($test_failed && defined($wl_entry) && $wl_entry->{keep_fail}) {
+                    record_info("Known Issue", "$test is known, keeping the failure\n" . ($wl_entry->{message} // ''), result => 'fail');
+                    $top_hardfail = 1;
+                    $top_keep_fail = 1;
                 } elsif ($test_failed && defined($wl_entry)) {
                     record_info("Known Issue", "$test marked as softfail");
                     $summary_ln = "ok $test_index selftests: $args{collection}: $test_name # TODO Known Issue";
@@ -380,13 +389,15 @@ sub post_process
             test => $test,
             test_index => $test_index,
             ktap => [],
+            keep_fail => $top_keep_fail,
         );
         push(@full_ktap, @{$ktap});
         $softfails += $s;
         $hardfails += $h;
-        $hardfails++ if $top_hardfail && !($s > 0 && $h == 0);
+        my $all_known = $s > 0 && $h == 0 && !$top_keep_fail;
+        $hardfails++ if $top_hardfail && !$all_known;
         # post_process_single() already added a TODO top-level result
-        next if $s > 0 && $h == 0;
+        next if $all_known;
         push(@full_ktap, $summary_ln);
     }
 
