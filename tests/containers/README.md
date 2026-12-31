@@ -74,6 +74,7 @@ openSUSE Tumbleweed:
 | docker distribution | [![docker_distribution_aarch64_logo]][docker_distribution_aarch64] |  | [![docker_distribution_x86_64_logo]][docker_distribution_x86_64] |
 | docker rootless | [![docker_rootless_aarch64_logo]][docker_rootless_aarch64] | [![docker_rootless_ppc64le_logo]][docker_rootless_ppc64le] | [![docker_rootless_x86_64_logo]][docker_rootless_x86_64] |
 | netavark | [![netavark_aarch64_logo]][netavark_aarch64] | [![netavark_ppc64le_logo]][netavark_ppc64le] | [![netavark_x86_64_logo]][netavark_x86_64] |
+| oras | [![oras_aarch64_logo]][oras_aarch64] |  | [![oras_x86_64_logo]][oras_x86_64] |
 | podman | [![podman_aarch64_logo]][podman_aarch64] | [![podman_ppc64le_logo]][podman_ppc64le] | [![podman_x86_64_logo]][podman_x86_64] |
 | podman + crun | [![podman_crun_aarch64_logo]][podman_crun_aarch64] | [![podman_crun_ppc64le_logo]][podman_crun_ppc64le] | [![podman_crun_x86_64_logo]][podman_crun_x86_64] |
 | podman e2e | [![podman_e2e_aarch64_logo]][podman_e2e_aarch64] |  | [![podman_e2e_x86_64_logo]][podman_e2e_x86_64] |
@@ -82,6 +83,7 @@ openSUSE Tumbleweed:
 | podman rootless e2e + crun | [![podman_rootless_e2e_crun_aarch64_logo]][podman_rootless_e2e_crun_aarch64] |  | [![podman_rootless_e2e_crun_x86_64_logo]][podman_rootless_e2e_crun_x86_64] |
 | runc | [![runc_aarch64_logo]][runc_aarch64] | [![runc_ppc64le_logo]][runc_ppc64le] | [![runc_x86_64_logo]][runc_x86_64] |
 | skopeo | [![skopeo_aarch64_logo]][skopeo_aarch64] | [![skopeo_ppc64le_logo]][skopeo_ppc64le] | [![skopeo_x86_64_logo]][skopeo_x86_64] |
+| syft |  |  | [![syft_x86_64_logo]][syft_x86_64] |
 | umoci |  |  | [![umoci_x86_64_logo]][umoci_x86_64] |
 
 [aardvark_aarch64_logo]: https://openqa.opensuse.org/tests/latest/badge?distri=opensuse&flavor=DVD&version=Tumbleweed&arch=aarch64&test=container_host_aardvark_testsuite
@@ -165,6 +167,12 @@ openSUSE Tumbleweed:
 [netavark_x86_64_logo]: https://openqa.opensuse.org/tests/latest/badge?distri=opensuse&flavor=DVD&version=Tumbleweed&arch=x86_64&test=container_host_netavark_testsuite
 [netavark_x86_64]: https://openqa.opensuse.org/tests/latest?distri=opensuse&flavor=DVD&version=Tumbleweed&arch=x86_64&test=container_host_netavark_testsuite
 
+[oras_aarch64_logo]: https://openqa.opensuse.org/tests/latest/badge?distri=opensuse&flavor=DVD&version=Tumbleweed&arch=aarch64&test=container_host_oras_testsuite
+[oras_aarch64]: https://openqa.opensuse.org/tests/latest?distri=opensuse&flavor=DVD&version=Tumbleweed&arch=aarch64&test=container_host_oras_testsuite
+
+[oras_x86_64_logo]: https://openqa.opensuse.org/tests/latest/badge?distri=opensuse&flavor=DVD&version=Tumbleweed&arch=x86_64&test=container_host_oras_testsuite
+[oras_x86_64]: https://openqa.opensuse.org/tests/latest?distri=opensuse&flavor=DVD&version=Tumbleweed&arch=x86_64&test=container_host_oras_testsuite
+
 [podman_aarch64_logo]: https://openqa.opensuse.org/tests/latest/badge?distri=opensuse&flavor=DVD&version=Tumbleweed&arch=aarch64&test=container_host_podman_testsuite
 [podman_aarch64]: https://openqa.opensuse.org/tests/latest?distri=opensuse&flavor=DVD&version=Tumbleweed&arch=aarch64&test=container_host_podman_testsuite
 
@@ -224,6 +232,9 @@ openSUSE Tumbleweed:
 
 [skopeo_x86_64_logo]: https://openqa.opensuse.org/tests/latest/badge?distri=opensuse&flavor=DVD&version=Tumbleweed&arch=x86_64&test=container_host_skopeo_testsuite
 [skopeo_x86_64]: https://openqa.opensuse.org/tests/latest?distri=opensuse&flavor=DVD&version=Tumbleweed&arch=x86_64&test=container_host_skopeo_testsuite
+
+[syft_x86_64_logo]: https://openqa.opensuse.org/tests/latest/badge?distri=opensuse&flavor=DVD&version=Tumbleweed&arch=x86_64&test=container_host_syft_testsuite
+[syft_x86_64]: https://openqa.opensuse.org/tests/latest?distri=opensuse&flavor=DVD&version=Tumbleweed&arch=x86_64&test=container_host_syft_testsuite
 
 [umoci_x86_64_logo]: https://openqa.opensuse.org/tests/latest/badge?distri=opensuse&flavor=DVD&version=Tumbleweed&arch=x86_64&test=container_host_umoci_testsuite
 [umoci_x86_64]: https://openqa.opensuse.org/tests/latest?distri=opensuse&flavor=DVD&version=Tumbleweed&arch=x86_64&test=container_host_umoci_testsuite
