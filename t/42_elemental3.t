@@ -4,12 +4,46 @@ use Test::Exception;
 use Test::MockModule;
 use Test::More;
 use Test::Warnings;
-use Mojo::Message::Response;
-use Mojo::Transaction::HTTP;
 use List::Util qw(any);
 use testapi;
 
 use elemental3;
+
+# Test collect_k8s_logs function
+subtest '[collect_k8s_logs]' => sub {
+    my $elemental3 = Test::MockModule->new('elemental3', no_auto => 1);
+    my (@runs, @uploads, @records);
+    $elemental3->redefine(record_info => sub { push @records, [@_] });
+    $elemental3->redefine(upload_logs => sub { push @uploads, $_[0] });
+    $elemental3->redefine(script_output => sub { $_[0] =~ /^cat / ? "pods\nnodes" : 'output' });
+
+    # No serial login: nothing is collected
+    $elemental3->redefine(select_serial_terminal => sub { die "no login\n" });
+    $elemental3->redefine(script_run => sub { push @runs, $_[0]; 0 });
+    is(collect_k8s_logs(), 0, 'returns 0 without serial login');
+    ok((any { $_->[0] eq 'Post Fail' && "@$_" =~ /softfail/ } @records), 'softfail recorded');
+    is(scalar(@runs), 0, 'no command executed');
+
+    # Serial login and API server answers: only the pods file is not empty
+    $elemental3->redefine(select_serial_terminal => sub { 1 });
+    $elemental3->redefine(script_run => sub {
+            push @runs, $_[0];
+            return 0 if ($_[0] =~ /-s \/tmp\/k8s_get_pods/);
+            return ($_[0] =~ /^\[\[ -s/) ? 1 : 0;
+    });
+    (@runs, @uploads, @records) = ();
+    is(collect_k8s_logs(), 1, 'returns 1 with serial login');
+    ok((any { $_->[0] eq 'K8s pods' } @records), 'pods status recorded');
+    ok((any { /journalctl -q -xeu rke2-server\.service/ } @runs), 'journal collected');
+    ok((any { /kubectl get nodes -A/ } @runs), 'each resource listed');
+    is_deeply(\@uploads, ['/tmp/k8s_get_pods.log'], 'only non-empty files uploaded');
+
+    # API server does not answer: no resource is listed
+    $elemental3->redefine(script_run => sub { push @runs, $_[0]; $_[0] =~ /api-resources/ ? 1 : 0 });
+    (@runs, @uploads, @records) = ();
+    collect_k8s_logs();
+    ok(!(any { /kubectl get \S+ -A/ } @runs), 'no resource listed without API server');
+};
 
 # Test elemental3_cmd function
 subtest '[elemental3_cmd]' => sub {
@@ -93,59 +127,6 @@ subtest '[elemental3ctl_cmd]' => sub {
     ok(!(any { /--volume \/testoverlay/ } @calls), 'overlay_dir not mounted when not specified');
 };
 
-# Test get_artifact_uri function
-subtest '[get_artifact_uri]' => sub {
-    my $elemental3 = Test::MockModule->new('elemental3', no_auto => 1);
-
-    my %params = (
-        url => 'https://dist.suse.de/ibs/Devel:/UnifiedCore:/Main:/ToTest',
-        arch => 'aarch64',
-        regex => '.my-manifest-\([0-9]*\)-\(.*\)',
-        prefix => '\.aarch64-.*\.tar\.registry\.txt$'
-    );
-
-    # Check with no arguments
-    dies_ok { get_artifact_uri() } 'Croak if no argument is provided';
-
-    # Mock get_values to avoid testing it again here
-    $elemental3->redefine('get_values' => sub {
-            return ('.my-manifest-(123)-(abc).aarch64-1.0.tar.registry.txt', '123', 'abc');
-    });
-
-    # Mock Mojo::UserAgent to simulate HTTP GET request
-    my $ua_mock = Test::MockModule->new('Mojo::UserAgent');
-    $ua_mock->redefine('get' => sub {
-            my $res = Mojo::Message::Response->new;
-            $res->code(200)->message('OK')->body("some text\npull my-registry.com/my/image:123-abc\nmore text");
-            my $tx = Mojo::Transaction::HTTP->new;
-            $tx->res($res);
-            return $tx;
-    });
-
-    my $uri = get_artifact_uri(%params);
-    is($uri, 'my-registry.com/my/image:123-abc', 'get_artifact_uri returns correct URI');
-
-    # Test failed web request
-    $ua_mock->redefine('get', sub {
-            my $res = Mojo::Message::Response->new;
-            $res->code(404)->message('Not Found');
-            my $tx = Mojo::Transaction::HTTP->new;
-            $tx->res($res);
-            return $tx;
-    });
-    throws_ok { get_artifact_uri(%params) } qr/Cannot get '$params{url}\/.*': Not Found/, 'croaks on failed web request';
-
-    # Test no match
-    $ua_mock->redefine('get', sub {
-            my $res = Mojo::Message::Response->new;
-            $res->code(200)->message('OK')->body('<a href="no-match.txt">no match</a>');
-            my $tx = Mojo::Transaction::HTTP->new;
-            $tx->res($res);
-            return $tx;
-    });
-    throws_ok { get_artifact_uri(%params) } qr/Could not find any URI matching the regex/, 'croaks on no match';
-};
-
 # Test get_sysext function
 subtest '[get_sysext]' => sub {
     my $elemental3 = Test::MockModule->new('elemental3', no_auto => 1);
@@ -165,56 +146,18 @@ subtest '[get_sysext]' => sub {
     ok((any { /my-os-image/ } @calls), 'container image passed to elemental3ctl_cmd');
 };
 
-# Test get_values function
-subtest '[get_values]' => sub {
-    my $elemental3 = Test::MockModule->new('elemental3', no_auto => 1);
+# Test split_image_ref function
+subtest '[split_image_ref]' => sub {
+    dies_ok { split_image_ref() } 'Croak if no argument is provided';
+    dies_ok { split_image_ref('') } 'Croak if argument is empty';
 
-    my %params = (
-        url => 'https://dist.suse.de/ibs/Devel:/UnifiedCore:/Main:/ToTest',
-        regex => '.*my-manifest-([0-9]*)-(.*)\.aarch64-.*\.tar\.registry\.txt$'
-    );
-
-    # Check with no arguments
-    dies_ok { get_values() } 'Croak if no argument is provided';
-
-    # Mock Mojo::UserAgent to simulate HTTP GET request
-    my $ua_mock = Test::MockModule->new('Mojo::UserAgent');
-    $ua_mock->redefine('get' => sub {
-            my $res = Mojo::Message::Response->new;
-            my $html_body = q{
-                <a href="some-other-file.txt">some-other-file.txt</a>
-                <a href="base-my-manifest-123-abc.aarch64-1.0.tar.registry.txt">base-my-manifest-123-abc.aarch64-1.0.tar.registry.txt</a>
-            };
-            $res->code(200)->message('OK')->body($html_body);
-            my $tx = Mojo::Transaction::HTTP->new;
-            $tx->res($res);
-            return $tx;
-    });
-
-    my ($fn, $version, $build) = get_values(%params);
-    is($fn, 'base-my-manifest-123-abc.aarch64-1.0.tar.registry.txt', 'get_values returns correct filename');
-    is($version, '123', 'get_values returns correct version');
-    is($build, 'abc', 'get_values returns correct build');
-
-    # Test failed web request
-    $ua_mock->redefine('get', sub {
-            my $res = Mojo::Message::Response->new;
-            $res->code(404)->message('Not Found');
-            my $tx = Mojo::Transaction::HTTP->new;
-            $tx->res($res);
-            return $tx;
-    });
-    throws_ok { get_values(%params) } qr/Cannot get '$params{url}\/': Not Found/, 'croaks on failed web request';
-
-    # Test no match
-    $ua_mock->redefine('get', sub {
-            my $res = Mojo::Message::Response->new;
-            $res->code(200)->message('OK')->body('<a href="no-match.txt">no match</a>');
-            my $tx = Mojo::Transaction::HTTP->new;
-            $tx->res($res);
-            return $tx;
-    });
-    throws_ok { get_values(%params) } qr/Could not find any file matching the regex/, 'croaks on no match';
+    is_deeply([split_image_ref('registry.example.com/my/image:1.2-3')],
+        ['registry.example.com/my/image', '1.2-3'], 'name and tag');
+    is_deeply([split_image_ref('registry.example.com:5000/my/image:1.2-3')],
+        ['registry.example.com:5000/my/image', '1.2-3'], 'registry port kept in name');
+    is_deeply([split_image_ref('registry.example.com:5000/my/image')],
+        ['registry.example.com:5000/my/image', ''], 'no tag with registry port');
+    is_deeply([split_image_ref('my/image')], ['my/image', ''], 'no tag');
 };
 
 # Test kubectl_cmd function
@@ -312,6 +255,33 @@ subtest '[wait_script_output]' => sub {
     # Test missing cmd
     throws_ok { wait_script_output() } qr/Missing required argument <cmd>!/, 'croaks on missing cmd';
     throws_ok { wait_script_output(cmd => '') } qr/Missing required argument <cmd>!/, 'croaks on empty cmd';
+};
+
+# Test wait_serial_or_emergency function
+subtest '[wait_serial_or_emergency]' => sub {
+    my $elemental3 = Test::MockModule->new('elemental3', no_auto => 1);
+    my %params = (regexp => qr/login:/, what => 'the login prompt', deadline => time + 60);
+    my @serial;
+    $elemental3->redefine(wait_serial => sub { shift @serial });
+    $elemental3->redefine(check_screen => sub { 0 });
+
+    # Check with missing arguments
+    throws_ok { wait_serial_or_emergency() } qr/Missing required argument!/, 'croaks on missing arguments';
+    throws_ok { wait_serial_or_emergency(regexp => qr/login:/, what => 'x') } qr/Missing required argument!/, 'croaks on missing deadline';
+
+    # Pattern found after some tries
+    @serial = (undef, undef, 'login:');
+    lives_ok { wait_serial_or_emergency(%params) } 'returns when the pattern is found';
+    is(scalar(@serial), 0, 'serial output read until the pattern is found');
+
+    # Emergency mode on the screen
+    @serial = ();
+    $elemental3->redefine(check_screen => sub { 1 });
+    throws_ok { wait_serial_or_emergency(%params) } qr/Emergency mode detected while waiting for the login prompt/, 'dies on emergency mode';
+
+    # Deadline reached
+    $elemental3->redefine(check_screen => sub { 0 });
+    throws_ok { wait_serial_or_emergency(%params, deadline => time - 1) } qr/Timeout waiting for the login prompt/, 'dies on timeout';
 };
 
 done_testing;

@@ -30,6 +30,13 @@ storage:
             # BEGIN_STATIC_HOSTS
 %STATIC_HOSTS%
             # END_STATIC_HOSTS
+    # Internal SUSE CA, used by containerd to access the internal registries
+    # (see 'ca_file' in kubernetes/config/registries.yaml)
+    - path: /etc/pki/trust/anchors/internal-suse-ca.crt.pem
+      overwrite: true
+      mode: 0644
+      contents:
+        source: data:;base64,%INTERNAL_CA%
     - path: /etc/ssh/sshd_config.d/root_access.conf
       overwrite: true
       mode: 0600

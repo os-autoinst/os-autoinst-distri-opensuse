@@ -6,25 +6,12 @@
 
 use Mojo::Base 'opensusebasetest';
 use testapi;
+use elemental3 qw(wait_serial_or_emergency);
 use lockapi;
 use mm_network qw(configure_hostname setup_static_mm_network);
 use power_action_utils qw(power_action);
 use serial_terminal qw(select_serial_terminal);
 use utils qw(script_retry validate_script_output_retry);
-
-# Wait for a pattern on the serial0 output (kernel console ttyS0), and stop
-# if emergency mode shows on the screen. This reads serial0 only while the
-# current console is not a serial terminal (for example 'sut').
-# The serial buffer is cleared at module start and a failed wait does not move
-# the read offset, so output printed before the call is still found.
-sub wait_serial_or_emergency {
-    my ($regexp, $what, $deadline) = @_;
-    while (1) {
-        return if wait_serial($regexp, timeout => 10, quiet => 1);
-        die "Emergency mode detected while waiting for $what" if check_screen([qw(emergency-mode emergency-shell)], 1);
-        die "Timeout waiting for $what" if time > $deadline;
-    }
-}
 
 # Wait until the installed OS is running. The installer root password is not
 # TEST_PASSWORD, so a serial login on the installer fails with 'Login incorrect'.
@@ -35,8 +22,12 @@ sub wait_serial_or_emergency {
 #       of systemd-shutdown as the sign that the installer reboots.
 sub wait_os_installed {
     my $deadline = time + bmwqemu::scale_timeout(900);
-    wait_serial_or_emergency(qr/systemd-shutdown\[\d+\]:|reboot: Restarting system/, 'the installer to reboot', $deadline);
-    wait_serial_or_emergency(qr/login:/, 'the installed OS login prompt', $deadline);
+    wait_serial_or_emergency(
+        regexp => qr/systemd-shutdown\[\d+\]:|reboot: Restarting system/,
+        what => 'the installer to reboot',
+        deadline => $deadline
+    );
+    wait_serial_or_emergency(regexp => qr/login:/, what => 'the installed OS login prompt', deadline => $deadline);
 
     select_serial_terminal();
     script_retry(
@@ -84,17 +75,22 @@ sub run {
         return;
     } elsif (check_var('TESTED_CMD', 'install')) {
         # 'install' command directly installed the OS image previously without
-        # the installer step
-        $self->wait_boot(bootloader_time => bmwqemu::scale_timeout(300), textmode => 1, nologin => 1);
-        wait_still_screen;
+        # the installer step.
+        # Do not wait for the GRUB screen: it can be missed (e.g. if the worker
+        # stalls when GRUB is shown), the login prompt on the serial console is
+        # enough. Stop if the OS boots in emergency mode.
+        wait_serial_or_emergency(
+            regexp => qr/login:/,
+            what => 'the installed OS login prompt',
+            deadline => time + bmwqemu::scale_timeout(600)
+        );
     } else {
-        # Wait for OS installer boot
-        assert_screen('grub-unifiedcore_installer', timeout => 120);
-        wait_still_screen();
-
-        # OS installation is done automatically as well as the reboot after installation.
-        # The installer and the installed OS show the same login screen, so the screen
-        # cannot tell them apart: wait for the installed OS tag instead
+        # The installer boots, installs the OS and reboots automatically.
+        # Do not wait for the installer boot menu: it is shown only a few
+        # seconds and can be missed (e.g. if the worker stalls when it is
+        # shown). The installer and the installed OS show the same login
+        # screen, so the screen cannot tell them apart: follow the serial
+        # console and wait for the installed OS tag instead
         wait_os_installed();
     }
 

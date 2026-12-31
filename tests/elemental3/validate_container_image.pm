@@ -29,23 +29,16 @@ sub extract_fileslist {
 }
 
 sub run {
-    my $arch = get_required_var('ARCH');
     my $tested_container = get_required_var('TESTED_CONTAINER');
     my $k8s = get_var('K8S', 'null');
     my $runtime = get_required_var('CONTAINER_RUNTIMES');
-    my $totest_path = get_required_var('TOTEST_PATH');
+    my $uri = get_required_var('CONTAINER_IMAGE_TO_TEST');
 
     # No GUI, easier and quicker to use the serial console
     select_serial_terminal();
 
     if ($tested_container =~ /elemental/) {
         # Basic tests of Elemental container image
-        my $uri = get_artifact_uri(
-            url => $totest_path,
-            arch => $arch,
-            regex => ".*elemental-\([0-9]\\..*\)-\(.*\)"
-        );
-
         # Check container image with a simple command
         my $cmd = "$runtime run --rm $uri version";
         assert_script_run($cmd);
@@ -54,37 +47,18 @@ sub run {
         record_info('Elemental Version', script_output($cmd));
     } elsif ($tested_container =~ /$k8s/) {
         # Basic tests of K8s container image
-        my $k8s_version_prefix = get_required_var('K8S_VERSION_PREFIX');
-        my $uri = get_artifact_uri(
-            url => $totest_path,
-            arch => $arch,
-            regex => ".*${k8s}-tar-\(${k8s_version_prefix}.*\)-\(.*\)"
-        );
-
         # Extract files list
         my @files = extract_fileslist(name => $k8s, runtime => $runtime, uri => $uri);
 
         die("Missing installer!") unless (join(' ', @files) =~ m/install\.sh/);
     } elsif ($tested_container =~ /lcm/) {
         # Basic tests of Lifecycle Manager container image
-        my $uri = get_artifact_uri(
-            url => $totest_path,
-            arch => $arch,
-            regex => ".*elemental-lifecycle-manager-\(.*\)-\(.*\)"
-        );
-
         # Extract files list
         my @files = extract_fileslist(name => 'lcm', runtime => $runtime, uri => $uri);
 
         die("Missing raw image!") unless (join(' ', @files) =~ m/elemental-lifecycle-manager/);
     } elsif ($tested_container =~ /longhorn/) {
         # Basic tests of Longhorn container image
-        my $uri = get_artifact_uri(
-            url => $totest_path,
-            arch => $arch,
-            regex => ".*longhorn-\(.*\)-\(.*\)"
-        );
-
         # Extract files list
         my @files = extract_fileslist(name => 'longhorn', runtime => $runtime, uri => $uri);
 
