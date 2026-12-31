@@ -1,0 +1,28 @@
+#!/bin/bash
+# METADATA_START
+# ---
+# test: protobuf-c installed tests
+# desc: >
+#   Runs the protobuf-c-tests subpackage runner, which executes the
+#   upstream protobuf-c test programs. Nine of them link the installed
+#   libprotobuf-c shared library; two are compile-time header checks.
+# steps:
+#   - run /usr/libexec/protobuf-c-tests/run
+#   - translate its PASS/FAIL/skip lines into TAP
+# requires: protobuf-c-tests must be installed
+# author: Zoltan Balogh <zbalogh@suse.com>
+# maintainer: Zoltan Balogh <zbalogh@suse.com>
+# expected: all tests pass
+# platform: Tumbleweed
+# tags: console protobuf-c protobuf serialization
+# ---
+# METADATA_END
+
+set -u
+cd "$(dirname "$0")" || exit 1
+source ../lib/helper.sh
+
+TEST_FILES=()
+handle_args "$0" "$@"
+
+run_installed_tests testProtobufC /usr/libexec/protobuf-c-tests/run

@@ -1,6 +1,11 @@
 name:           textmode_extra_tests_development
 description:    >
     Extra CLI tests for software development related things
+conditional_schedule:
+    protobuf_c:
+        VERSION:
+            Tumbleweed:
+                - console/oqa_agnostic/protobuf_c
 schedule:
     - installation/bootloader_start
     - boot/boot_to_desktop
@@ -15,5 +20,6 @@ schedule:
     - console/git
     - console/libgit2
     - console/sqlite3
+    - '{{protobuf_c}}'
     - console/apache2_php_fpm
     - console/nginx
