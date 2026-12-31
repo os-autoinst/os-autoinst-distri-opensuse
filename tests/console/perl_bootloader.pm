@@ -53,15 +53,7 @@ sub run {
             assert_script_run 'test -z ${EFIDIR} || fdectl tpm-activate --uefi-boot-dir ${EFIDIR}';
         }
 
-        if ($is_bls) {
-            # process_reboot does not handle systemd-boot/grub2-bls menus
-            power_action('reboot', textmode => 1);
-            $self->wait_boot(bootloader_time => get_var('BOOTLOADER_TIMEOUT', 300));
-            select_serial_terminal;
-        }
-        else {
-            check_reboot_changes;
-        }
+        check_reboot_changes;
         assert_script_run 'pbl --show';
 
     }
