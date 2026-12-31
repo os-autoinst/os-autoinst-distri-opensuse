@@ -698,6 +698,8 @@ sub patch_sources {
         $github_org = "distribution";
     } elsif ($package =~ /buildx|cli|compose|docker/) {
         $github_org = "docker";
+    } elsif ($package =~ /oras/) {
+        $github_org = "oras-project";
     } elsif ($package =~ /moby/) {
         $github_org = "moby";
     } elsif ($package =~ /containerd/) {
