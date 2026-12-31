@@ -82,5 +82,13 @@ subtest 'permissive AVCs are ignored' => sub {
     }
 };
 
+subtest 'save and upload the journal of a systemd unit' => sub {
+    my @saved;
+    $log->redefine(save_and_upload_log => sub { push @saved, [@_] });
+    lives_ok { save_and_upload_systemd_unit_log('rke2-server.service') } 'the helper works as a plain function';
+    is_deeply \@saved, [['journalctl --no-pager -u rke2-server.service -o short-precise', 'journal_rke2-server.service.txt']], 'save the journal of the unit';
+    $log->noop('save_and_upload_log');
+};
+
 chdir $orig;
 done_testing;
