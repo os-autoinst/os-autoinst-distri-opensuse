@@ -38,9 +38,11 @@ my %test_data_lang = (
 );
 
 sub switch_user {
-    # In aarch64 the user change takes some time, causing the next command to get
-    # lost
-    enter_cmd("su - $testapi::username", wait_still_screen => 10);
+    become_user($testapi::username);
+    # become_user sends su without waiting; let slow aarch64 logins settle, then
+    # re-arm the hook so the next script_run installs it in the ready shell
+    wait_still_screen 10;
+    $testapi::distri->invalidate_serial_marker_hook();
     validate_script_output('whoami', sub { m/$testapi::username/ });
 }
 
