@@ -43,6 +43,10 @@ sub init {
           . '"managementEndpointUrl": "https://management.core.windows.net/" ' . $/
           . '}');
     if (is_sle(">=16")) {
+        # The az-cli flake runs in a sandbox with a temporary root filesystem and a clean environment.
+        # Only /home and /var persist between commands, so the login state in ~/.azure would be lost.
+        # The sandbox always sets HOME=/root, so bind a directory from /var to /root/.azure.
+        assert_script_run(q(mkdir -p /var/lib/azure-cli && sed -i '/"--bind \/var \/var"/a\      - "--bind /var/lib/azure-cli /root/.azure"' /usr/share/flakes/az.yaml));
         my $debug = "az-cli-debug.txt";
         script_run("PILOT_DEBUG=1 bash -c 'time -p az --help' &> $debug");
         record_info("az cli time", script_output("tail -n 3 $debug", proceed_on_failure => 1));
