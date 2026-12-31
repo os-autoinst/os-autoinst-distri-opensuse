@@ -38,8 +38,28 @@ sub reboot_guest {
     }
 }
 
+sub patch_immutable_guest {
+    my ($guest) = keys %virt_autotest::common::guests;
+    my $pkg = get_required_var('UPDATE_PACKAGE');
+    ssh_add_test_repositories($guest);
+    my $is_installed = script_run("ssh root\@$guest 'rpm -q $pkg'") == 0;
+    my $from_test_repo = script_run("ssh root\@$guest 'zypper if $pkg | grep -qE \"Repository.*TEST_[0-9]+\"'") == 0;
+
+    my $boot_id = script_output("ssh root\@$guest cat /proc/sys/kernel/random/boot_id");
+    assert_script_run("ssh root\@$guest transactional-update -n up", timeout => 1800);
+    unless ($is_installed && $from_test_repo) {
+        record_info("Install Package on $guest", "Installing $pkg from TEST repository on $guest");
+        assert_script_run("ssh root\@$guest transactional-update -n --continue pkg install $pkg", timeout => 1800);
+    }
+    reboot_virtual_machine(address => $guest);
+    script_retry("ssh root\@$guest true", delay => 5, retry => 24);
+    validate_script_output("ssh root\@$guest cat /proc/sys/kernel/random/boot_id", sub { $_ ne $boot_id });
+    virt_autotest::utils::verify_immutable_mu(guest => $guest, package => $pkg);
+}
+
 sub run {
     my ($self) = @_;
+    return patch_immutable_guest() if check_var('VIRT_IMMUTABLE_MU', 1);
     select_console('root-console');
     my @guests = keys %virt_autotest::common::guests;
     set_var('MAINT_TEST_REPO', get_var('INCIDENT_REPO'));

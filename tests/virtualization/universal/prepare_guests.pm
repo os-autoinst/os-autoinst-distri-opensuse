@@ -50,6 +50,9 @@ sub create_agama_profile {
     # Set Agama product ID for SLES16
     my $agama_product_id = get_var('AGAMA_PRODUCT_ID', 'SLES');
     $profile =~ s/\{\{AGAMA_PRODUCT_ID\}\}/$agama_product_id/g;
+    my $immutable = check_var('VIRT_IMMUTABLE_MU', 1);
+    my $agama_product_mode = $immutable ? 'immutable' : '';
+    $profile =~ s/\{\{AGAMA_PRODUCT_MODE\}\}/$agama_product_mode/g;
 
     # Handle SCC registration for SLES16
     if (my $scc_code = get_var("SCC_REGCODE")) {
@@ -62,8 +65,8 @@ sub create_agama_profile {
     $profile =~ s/\{\{SUT_IP\}\}/$sut_ip/g;
     $profile =~ s/\{\{GUEST\}\}/$vm_name/g;
 
-    # Handle repositories - only staging mode supported
-    my $incident_repo = get_var('INCIDENT_REPO', '');
+    # Immutable guests start from GM; patch_guests adds the staging repositories.
+    my $incident_repo = $immutable ? '' : get_var('INCIDENT_REPO', '');
     $profile =~ s/\{\{INCIDENT_REPO\}\}/$incident_repo/g;
     record_info("Staging Repos", "Using INCIDENT_REPO: $incident_repo") if $incident_repo;
 

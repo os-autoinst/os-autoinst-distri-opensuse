@@ -125,6 +125,11 @@ sub run {
         start_guests();
         ensure_online $_, skip_ssh => 1, ping_delay => 15 foreach (@guests);
     }
+    if (check_var('VIRT_IMMUTABLE_MU', 1)) {
+        die "Expected one configured KVM guest, got " . scalar(@guests) unless @guests == 1;
+        script_retry("ssh root\@$guests[0] true", delay => 5, retry => 24);
+        virt_autotest::utils::verify_immutable_mu(guest => $guests[0]);
+    }
     assert_script_run('virsh list --all');
     wait_still_screen 1;
 }
