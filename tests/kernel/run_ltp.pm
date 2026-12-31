@@ -43,19 +43,26 @@ sub commit_result {
 
 sub parse_result_line {
     my ($fh, $line, $res, $results) = @_;
-    my %patterns = (
-        fail => qr'T?FAIL',
-        pass => qr'T?PASS',
-        brok => qr'T?BROK',
-        conf => qr'T?CONF',
-        warn => qr'T?WARN'
-    );
 
-    while (my ($res, $regex) = each %patterns) {
-        next if $line !~ $regex;
-        $results->{$res}++;
+    if ($res =~ qr'T?FAIL') {
+        $results->{fail}++;
         say $fh $line;
-        return;
+    }
+    elsif ($res =~ qr'T?PASS') {
+        $results->{pass}++;
+        say $fh $line;
+    }
+    elsif ($res =~ qr'T?BROK') {
+        $results->{brok}++;
+        say $fh $line;
+    }
+    elsif ($res =~ qr'T?CONF') {
+        $results->{conf}++;
+        say $fh $line;
+    }
+    elsif ($res =~ qr'T?WARN') {
+        $results->{warn}++;
+        say $fh $line;
     }
 }
 
@@ -167,7 +174,7 @@ sub parse_test_log {
     my ($self, $exit_code, $test_log, $duration) = @_;
     my $suite = $self->{test_info}->runfile;
     my $test = $self->{test_info}->test;
-    my $is_posix = $suite =~ m/\<openposix\>/i;
+    my $is_posix = $suite =~ m/^\s*openposix\s*$/i;
     my ($details, $fh) = $self->start_result($test->{name}, $test->{name});
     my $results;
 
@@ -209,6 +216,8 @@ sub parse_test_log {
         $export_details->{result} = 'FAIL';
     }
     elsif ($results->{pass}) {
+        # The exit code of a passed test can be 32, if a part of it was TCONF
+        $self->{result} = 'ok';
         $export_details->{result} = 'PASS';
     }
     elsif ($results->{conf}) {
