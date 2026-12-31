@@ -1,0 +1,28 @@
+#!/bin/bash
+# METADATA_START
+# ---
+# test: libexif installed tests
+# desc: >
+#   Runs the libexif-tests subpackage runner, which executes the upstream
+#   libexif test programs and shell wrappers against the installed shared
+#   library and the shipped EXIF test images.
+# steps:
+#   - run /usr/libexec/libexif-tests/run
+#   - translate its PASS/FAIL/skip lines into TAP
+# requires: libexif-tests must be installed
+# author: Zoltan Balogh <zbalogh@suse.com>
+# maintainer: Zoltan Balogh <zbalogh@suse.com>
+# expected: all tests pass
+# platform: Tumbleweed
+# tags: console libexif exif image metadata
+# ---
+# METADATA_END
+
+set -u
+cd "$(dirname "$0")" || exit 1
+source ../lib/helper.sh
+
+TEST_FILES=()
+handle_args "$0" "$@"
+
+run_installed_tests testLibexif /usr/libexec/libexif-tests/run
