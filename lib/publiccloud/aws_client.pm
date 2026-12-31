@@ -45,6 +45,16 @@ sub init {
         assert_script_run('mkdir -p ~/.aws');
         # CAVEAT: Use the bash environment variables to prevent credential leaks.
         assert_script_run('printf "[default]\naws_access_key_id=$AWS_ACCESS_KEY_ID\naws_secret_access_key=$AWS_SECRET_ACCESS_KEY\nregion=$AWS_DEFAULT_REGION\n" > ~/.aws/credentials');
+        # WORKAROUND for bwrap bsc#1298026
+        # bwrap binds only /home and /var
+        # environment is cleaned, therefore no AWS_* vars will make it to the sandbox
+        assert_script_run('printf "[default]\nregion=$AWS_DEFAULT_REGION\n" > ~/.aws/config');
+        assert_script_run('mkdir -m 700 -p /usr/share/bwrap/aws-cli/root/.aws/');
+        assert_script_run('cp -a ~/.aws/. /usr/share/bwrap/aws-cli/root/.aws/');
+        assert_script_run('chmod 600 /usr/share/bwrap/aws-cli/root/.aws/*');
+        assert_script_run('mkdir -p /usr/share/bwrap/aws-cli/root/.ssh');
+        assert_script_run('cp ~/.ssh/id_ed25519.pub /usr/share/bwrap/aws-cli/root/.ssh/');
+
         my $debug = "aws-cli-debug.txt";
         script_run("PILOT_DEBUG=1 bash -c 'time -p aws --help' &> $debug");
         record_info("aws cli time", script_output("tail -n 3 $debug", proceed_on_failure => 1));

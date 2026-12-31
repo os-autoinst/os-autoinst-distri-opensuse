@@ -68,9 +68,8 @@ sub run {
     $bucket_name = $s3->generate_unique_bucket_name();
 
     # Create test data file
-    # On SLE 16 the CLI is a flake container that only mounts /root
-    # so the files must be saved to /root
-    my $test_file = '/root/hello-suse.txt';
+    # On SLE 16 the CLI is a flake container that only mounts /home and /var
+    my $test_file = '/var/hello-suse.txt';
     my $test_file_key = 'hello-suse.txt';    # Key as in S3 Object Key
     assert_script_run("echo geeko123 > $test_file");
 
