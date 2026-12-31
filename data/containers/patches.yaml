@@ -256,4 +256,8 @@ skopeo:
     min: "1.22.0"
     max: "1.23.0"
 
+syft:
+  # https://github.com/anchore/syft/pull/5830 - test(cli): label docker bind mounts for SELinux
+  5830:
+
 umoci:
