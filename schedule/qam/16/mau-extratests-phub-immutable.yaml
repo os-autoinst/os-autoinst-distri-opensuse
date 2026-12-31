@@ -14,5 +14,6 @@ schedule:
   - console/zziplib
   # - console/nginx_php_fpm poo#209094
   - console/libvorbis
+  - console/syncthing
   - console/coredump_collect
 ...

@@ -13,11 +13,16 @@ schedule:
     - '{{libaom}}'
     - '{{libvorbis}}'
     - console/zziplib
+    - '{{syncthing}}'
     - network/cifs
     - '{{wpa_supplicant}}'
     - console/coredump_collect  # For coredumps during the suite. Please put near end.
     - console/zypper_log_packages  # Records packages installed in the suite. Please put at end.
 conditional_schedule:
+    syncthing:
+        PHUB_READY:
+            '1':
+                - console/syncthing
     libaom:
         ARCH:
             x86_64:
