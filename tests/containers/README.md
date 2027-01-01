@@ -12,6 +12,7 @@ In addition to the [BATS](bats/) tests we currently have tests for:
 | [docker-compose](docker_compose.pm) | https://github.com/docker/compose/tree/main/pkg/e2e |
 | [docker-distribution](docker_distribution.pm) | https://github.com/distribution/distribution/tree/main/tests/conformance |
 | [docker-py](python_docker.pm) | https://github.com/docker/docker-py/tree/main/tests |
+| [grype](grype.pm) | https://github.com/anchore/grype/tree/main/test/cli |
 | [moby](docker_engine.pm) | https://github.com/moby/moby/tree/master/integration |
 | [oras](oras.pm) | https://github.com/oras-project/oras/tree/main/test/e2e |
 | [podman-py](python_podman.pm) | https://github.com/containers/podman-py/tree/main/podman/tests |

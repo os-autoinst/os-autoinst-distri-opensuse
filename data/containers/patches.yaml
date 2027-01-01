@@ -106,6 +106,10 @@ docker-py:
   3431:
     min: "7.2.0"
 
+grype:
+  # https://github.com/anchore/grype/pull/4112 - test(cli): label docker bind mounts for SELinux
+  4112:
+
 moby:
   # https://github.com/moby/moby/pull/51794 - integration: Support iputils ping
   # https://github.com/moby/moby/pull/51970 - Skip some tests as rootless when SELinux is enabled

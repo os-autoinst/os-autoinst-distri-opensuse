@@ -1,0 +1,33 @@
+From 0d36688cb86786cba98d76d85dcf1e8afae74c0e Mon Sep 17 00:00:00 2001
+From: Ricardo Branco <rbranco@suse.de>
+Date: Thu, 31 Dec 2026 20:45:47 +0100
+Subject: [PATCH] test(cli): label docker bind mounts for SELinux
+
+TestSubprocessStdin bind-mounts the grype binary, an SBOM and a DB
+directory into a container. On a Docker daemon with SELinux enabled,
+the container cannot access the mounts without a label, so the
+subprocess fails with a permission denied error.
+
+Add the :z option to all three mounts. Docker ignores it when SELinux
+is off.
+---
+ test/cli/subprocess_test.go | 6 +++---
+ 1 file changed, 3 insertions(+), 3 deletions(-)
+
+diff --git a/test/cli/subprocess_test.go b/test/cli/subprocess_test.go
+index 9019647bb2b..415faa7b7c0 100644
+--- a/test/cli/subprocess_test.go
++++ b/test/cli/subprocess_test.go
+@@ -29,9 +29,9 @@ func TestSubprocessStdin(t *testing.T) {
+ 
+ 	commonArgs := []string{
+ 		"--rm",
+-		"-v", fmt.Sprintf("%s:%s:ro", binDir, "/app/bin"),
+-		"-v", fmt.Sprintf("%s:%s:ro", sbom, "/sbom.json"),
+-		"-v", fmt.Sprintf("%s:%s", dbDir, "/db"),
++		"-v", fmt.Sprintf("%s:%s:ro,z", binDir, "/app/bin"),
++		"-v", fmt.Sprintf("%s:%s:ro,z", sbom, "/sbom.json"),
++		"-v", fmt.Sprintf("%s:%s:z", dbDir, "/db"),
+ 		// note: these must be passed with -e to reach grype inside the container
+ 		"-e", "GRYPE_CHECK_FOR_APP_UPDATE=false",
+ 		"-e", "GRYPE_DB_CACHE_DIR=/db",
