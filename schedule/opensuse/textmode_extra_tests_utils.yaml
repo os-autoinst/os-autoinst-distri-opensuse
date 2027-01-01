@@ -22,6 +22,10 @@ conditional_schedule:
         VERSION:
             Tumbleweed:
                 - console/oqa_agnostic/libexif
+    opus:
+        VERSION:
+            Tumbleweed:
+                - console/oqa_agnostic/opus
     oqs_provider:
         VERSION:
             Tumbleweed:
@@ -73,6 +77,7 @@ schedule:
     - console/man_pages
     - console/orphaned_packages_check
     - '{{taglib}}'
+    - '{{opus}}'
     - '{{gc}}'
     - '{{libexif}}'
     - console/zypper_info
