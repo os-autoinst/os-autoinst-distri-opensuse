@@ -8,20 +8,23 @@
 # More documentation is at the bottom
 
 use 5.018;
-use base 'Kernel::basetest';
+use Mojo::Base 'Kernel::basetest';
 use testapi qw(is_serial_terminal :DEFAULT);
 use serial_terminal 'select_serial_terminal';
-use power_action_utils 'power_action';
 use utils;
-use version_utils 'is_sle';
-use Time::HiRes qw(clock_gettime CLOCK_MONOTONIC);
-use Utils::Backends qw(is_backend_s390x is_pvm);
+use Config;
 use serial_terminal;
 use Mojo::File 'path';
 use Mojo::JSON;
-use LTP::utils 'prepare_ltp_env';
+use LTP::utils qw(get_ltp_net_role prepare_ltp_env setup_ltp_lhost);
 use LTP::WhiteList;
 require bmwqemu;
+
+# All run_ltp modules of the job share the package, see setup_ltp_lhost
+my $lhost_ready;
+
+# The shell reports a process killed by signal N as exit code 128 + N.
+use constant SHELL_SIGNAL_OFFSET => 128;
 
 sub start_result {
     my ($self, $file_name, $title) = @_;
@@ -64,6 +67,18 @@ sub parse_result_line {
         $results->{warn}++;
         say $fh $line;
     }
+}
+
+sub killed_by_signal {
+    my ($exit_code) = @_;
+    return if $exit_code <= SHELL_SIGNAL_OFFSET;
+
+    my $signal_number = $exit_code - SHELL_SIGNAL_OFFSET;
+    return if $signal_number >= $Config{sig_count};
+    my @signal_names = split(' ', $Config{sig_name});
+    my $signal_name = $signal_names[$signal_number];
+
+    return $signal_name ? "SIG$signal_name" : "signal $signal_number";
 }
 
 sub parse_ltp_log {
@@ -120,6 +135,10 @@ sub parse_ltp_log {
         elsif ($exit_code == 1) {
             say $fh 'Failed.';
             $results->{fail}++;
+        }
+        elsif (my $signal = killed_by_signal($exit_code)) {
+            say $fh "Test process was killed by $signal.";
+            $results->{brok}++;
         }
         else {
             say $fh "Test process returned unknown non-zero value ($exit_code).";
@@ -244,6 +263,7 @@ sub write_extra_test_result {
     my ($self, $details) = @_;
     my $dir = bmwqemu::result_dir();
     my $filename = $self->test_name() =~ s/:/_/gr;
+    $filename .= '_retry' . ($self->{ltp_attempt} - 1) if ($self->{ltp_attempt} // 1) > 1;
     my $result = 'failed';
     $result = 'passed' if ($details->{result} eq 'PASS');
     $result = 'skipped' if ($details->{result} eq 'CONF');
@@ -294,21 +314,83 @@ sub setup_test {
     my ($self) = @_;
 
     die 'Need LTP_COMMAND_FILE to know which tests to run' unless $self->{test_info}->runfile;
-    $self->{test_timeout} = get_var('LTP_TIMEOUT', 900);
+    $self->{test_timeout} = get_var('LTP_TIMEOUT') || 900;
+
+    if (get_ltp_net_role() eq 'lhost' && !$lhost_ready) {
+        setup_ltp_lhost;
+        $lhost_ready = 1;
+    }
+}
+
+sub strace_log {
+    my ($self) = @_;
+
+    return "/tmp/" . $self->{test_info}->test->{name} . ".strace.txt";
+}
+
+sub execute_test {
+    my ($self) = @_;
+    my $command = $self->{test_info}->test->{command};
+
+    $command = 'strace -o ' . $self->strace_log . " -f $command" if check_var_array('KERNEL_DEBUG', 'strace');
+    # LTP writes the results to stderr
+    $command = "($command) 2>&1" unless is_serial_terminal;
+    return cmd_run($command, timeout => $self->{test_timeout});
 }
 
 sub cleanup_test {
     my ($self) = @_;
 
-    $self->do_reboot if (get_var('LTP_REBOOT_AFTER_TEST') && !$self->{test_info}->test->{last} && $self->{test_env}->{retval} != 32);
+    upload_logs($self->strace_log) if check_var_array('KERNEL_DEBUG', 'strace');
+}
+
+sub run {
+    my ($self, $tinfo) = @_;
+    my $result_before = $self->{result};
+    my $attempt = 1;
+    my ($result_export, $entry, $runfile, $test);
+
+    while (1) {
+        $self->{ltp_attempt} = $attempt;
+        $self->SUPER::run($tinfo);
+        return if $self->{test_timed_out};
+
+        ($runfile, $test) = ($tinfo->runfile, $tinfo->test);
+        $result_export = $tinfo->test_result_export->{results}->[-1];
+        # The known issues can match the log. Use a copy, the log is already in
+        # the result export.
+        $self->{test_env} = {%{$self->{test_env}}, log => $result_export->{test}->{log}};
+        last unless ($self->{result} // '') eq 'fail';
+
+        $entry = LTP::WhiteList->new()->find_retry_entry($self->{test_env}, $runfile, $test->{name});
+        last unless $entry && $attempt <= $entry->{retry};
+
+        record_info("Retry $attempt/$entry->{retry}", join("\n", "LTP:$runfile:$test->{name} failed, run it again", $entry->{message} // ()));
+        $self->{result} = $result_before;
+        $attempt++;
+    }
+
+    if ($attempt > 1) {
+        if ($result_export->{test}->{result} eq 'PASS') {
+            my $msg = "LTP:$runfile:$test->{name} did not pass in first go: it passed on run $attempt, after " . ($attempt - 1) . " failed run(s)";
+            $self->record_soft_failure_result(join("\n", $msg, $entry->{message} // ()));
+        }
+        else {
+            # Only a clean pass makes up for a failure, TCONF does not.
+            $self->{result} = 'fail';
+        }
+    }
+
+    # reboot unless TCONF or last test
+    $self->do_reboot if (get_var('LTP_REBOOT_AFTER_TEST') && !$test->{last} && $self->{test_env}->{retval} != 32);
 }
 
 1;
 
 =head1 Description
 
-This module executes a single LTP test case. This module is dynamically
-scheduled by boot_ltp at runtime.
+This module executes a single LTP test case specified by LTP::TestInfo which
+is passed to run. This module is dynamically scheduled by boot_ltp at runtime.
 
 LTP test cases are usually a binary executable or a shell script. Each line of
 the runtest file contains the name of the test case and a string which is
@@ -317,6 +399,14 @@ executed by the shell.
 The output of each test case is parsed for lines containing CONF and FAIL.
 If these terms are found in the output then a neutral or fail result will be
 reported, otherwise a pass.
+
+A failed test case is run again, if its entry in the LTP_KNOWN_ISSUES file has
+C<retry: N>, where N is the number of extra runs. To retry only a known failure,
+the entry should have C<retval> (regex for the exit code, for example C<^1$>)
+and C<log> (regex for the output). If a run passes, the module is a soft failure
+and the failed runs stay visible as steps. If all runs fail, the module fails.
+Kernel errors on the serial console are checked once, after the last run, so a
+kernel error from a failed run still fails the module.
 
 =head1 Configuration
 
@@ -358,9 +448,46 @@ The time in seconds which each test command has to run.
 Comma separated list of environment variables to be set for tests.
 E.g.: key=value,key2="value with spaces",key3='another value with spaces'
 
+=head2 KERNEL_DEBUG and DUMP_MEMORY_ON_TIMEOUT
+
+See L<Kernel::basetest>. This module has one more debug feature for
+C<KERNEL_DEBUG>:
+- C<strace>: Run tests with strace and upload log of each test.
+
+=head2 LTP_MIN_UPTIME
+
+Minimum uptime in seconds before LTP tests start. It applies only to the
+native openQA runner, not to tests run by kirk.
+
 =head2 LTP_REBOOT_AFTER_TEST
 
 Reboot SUT after each test (unless last test or TCONF). It prolongs testing
 significantly, but for some tests may be necessary, e.g. ltp_ima_reboot.
+
+=head2 ROLE
+
+Set C<ROLE> to C<lhost> or C<rhost> to run LTP network tests, which use
+C<tst_net.sh>, on two hosts instead of in a network namespace. The lhost
+runs the tests from C<LTP_COMMAND_FILE>. The rhost is the remote host
+(C<RHOST>): it runs no tests and sets no C<LTP_COMMAND_FILE>. The rhost job
+must be the parallel parent of the lhost job (C<PARALLEL_WITH> in the lhost
+job).
+
+The schedule includes the C<multimachine_topology> of the hosts in
+C<test_data>, with the roles C<lhost> and C<rhost>, and the barrier
+C<LTP_NET_RHOST_READY> in C<multimachine_barriers>. See
+F<schedule/kernel/agama_ltp_net_2hosts_baremetal.yaml> and
+F<docs/KERNEL_BAREMETAL_MULTIMACHINE.md>. The first interface of a node is
+the management link: the tests use ssh to C<RHOST> on it. The second
+interface is the test link. If a node has only one interface, it is also
+the test link.
+
+C<install_ltp> prepares the rhost: it adds the LTP tools to C<PATH> for
+ssh commands and waits until the lhost job is done. Before the first test,
+C<run_ltp> copies the ssh key of the lhost to the rhost. On the lhost, the
+tests get these C<tst_net.sh> variables from the topology: C<RHOST>,
+C<LHOST_IFACES>, C<RHOST_IFACES>, C<IPV4_LHOST>, C<IPV4_RHOST>, and also
+C<IPV6_LHOST> and C<IPV6_RHOST> if both test interfaces have an C<ipv6>
+address. C<LTP_ENV> can override them.
 
 =cut

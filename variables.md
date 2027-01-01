@@ -140,7 +140,7 @@ K3S_ENABLE_COREDNS | boolean | | During K3s installation, should CoreDNS be inst
 K3S_ENABLE_TRAEFIK | boolean | | During K3s installation, should Traefik be installed.
 K3S_ENABLE_HELM_CONTROLLER | boolean | | During K3s installation, should Helm Controller be installed.
 KERNEL_FLAVOR | string | kernel-default | Set specific kernel flavor for test scenarios
-KERNEL_DEBUG | string | | Comma separated list of debug features for tests run by Kernel::basetest: crashdump, oprofile, tasktrace, tcpdump. See the documentation in lib/Kernel/basetest.pm.
+KERNEL_DEBUG | string | | Comma separated list of debug features for tests run by Kernel::basetest: crashdump, oprofile, supportconfig, tasktrace, tcpdump, and strace for LTP. See the documentation in lib/Kernel/basetest.pm.
 KIRK_RS_REPO | string | https://download.opensuse.org/repositories/devel:/openSUSE:/QA:/QAC/<host version>/ | OBS repository providing the kirk-rs package used by publiccloud LTP.
 KUBECTL_CLUSTER | string | | Defines the cluster used to test `kubectl`. Currently only `k3s` is supported.
 KUBECTL_VERSION | string | v1.22.12 | Defines the kubectl version.
