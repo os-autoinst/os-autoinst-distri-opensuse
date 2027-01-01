@@ -1,4 +1,4 @@
-#SUSE"s openQA tests
+# SUSE's openQA tests
 #
 # Copyright 2019-2020 SUSE LLC
 # SPDX-License-Identifier: FSFAP
@@ -93,7 +93,11 @@ sub run {
         my $string = (is_leap) ? 'Leap_' : '';
         $repo_version = "openSUSE_$string" . get_var('VERSION');
     } elsif (is_sle) {
-        $repo_version = "openSUSE_Leap_15.6";
+        # Packman does not build funny-manpages for SLE, so a Leap repository is
+        # used instead. Only the unsupported Leap 15.6 repository still ships an
+        # xz payload, which the rpm of SLE 12 and early SLE 15 accepts; the
+        # current Leap 16.0 packages use zstd and need rpm >= 4.14.2.
+        $repo_version = is_sle('<15-SP3') ? 'openSUSE_Leap_15.6' : 'openSUSE_Leap_16.0';
     } else {
         die "Unknown distribution";
     }
@@ -119,15 +123,16 @@ sub run {
     zypper_call 'verify';
 
     #Identify processes and services using deleted files
-    # *zypper ps* depends on lsof package, older JeOS images do not have it pre-installed
-    zypper_call 'in lsof' if is_jeos && (is_sle("<15-SP2") || is_leap("<15.2"));
+    # *zypper ps* depends on the lsof package and fails with "Please install
+    # package 'lsof' first" when it is missing, which can still happen on JeOS
+    zypper_call 'in lsof' if is_jeos;
     zypper_call 'ps';
 
     #List all applicable patches:
     zypper_call 'lu -t patch';
 
     #List applicable patches for all CVE issues, or issues whose number matches the given string:
-    zypper_call 'lp --cve=--cve=CVE-2019-1010319';
+    zypper_call 'lp --cve=CVE-2019-1010319';
 
     #List applicable patches for all Bugzilla issues, or issues whose number matches the given string:
     zypper_call 'lp -b=1129403';
@@ -164,13 +169,10 @@ sub run {
     zypper_call '--gpg-auto-import-keys refresh -fdb';
 
     #Autorefresh on repository on/off
-    my $refresh = is_sle('=12-sp1') ? '-r' : '-f';
-    zypper_call "mr $refresh 1";
-    my $autorefresh = is_sle('=12-sp1') ? 'Auto-refresh' : 'Autorefresh';
-    validate_script_output('zypper lr 1', sub { m/$autorefresh\s+:\sOn/ });
-    my $no_refresh = is_sle('=12-sp1') ? '-R' : '-F';
-    zypper_call "mr $no_refresh 1";
-    validate_script_output('zypper lr 1', sub { m/$autorefresh\s+:\sOff/ });
+    zypper_call 'mr -f 1';
+    validate_script_output('zypper lr 1', sub { m/Autorefresh\s+:\sOn/ });
+    zypper_call 'mr -F 1';
+    validate_script_output('zypper lr 1', sub { m/Autorefresh\s+:\sOff/ });
 
     #Disable rpm file caching for all the repositories.
     zypper_call 'mr -Ka';
@@ -181,8 +183,8 @@ sub run {
     #Disable rpm file caching for remote repositories
     zypper_call 'mr -Kt';
 
-    #Disable rpm file caching for remote repositories
-    zypper_call 'mr -Kt';
+    #Enable rpm file caching for remote repositories
+    zypper_call 'mr -kt';
 
     #Enter zypper shell and run the lr command | echo lr
     assert_script_run('echo lr |zypper shell');
@@ -191,8 +193,8 @@ sub run {
         # We want to check for packages that can be case sensitive, Mesa is a great candidate that
         # is present in the base image of all of the products
         # See https://jira.suse.com/browse/SLE-16271
-        zypper_call('search --provides --match-exact Mesa');
-        zypper_call('search --provides --match-exact mesa', exit_code => 104);
+        zypper_call('search --provides --match-exact --case-sensitive Mesa');
+        zypper_call('search --provides --match-exact --case-sensitive mesa', exitcode => [104]);
     }
 }
 
