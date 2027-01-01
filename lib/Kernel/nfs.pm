@@ -9,7 +9,7 @@ use strict;
 use warnings;
 use testapi;
 use package_utils;
-use utils 'systemctl';
+use utils qw(systemctl write_sut_file);
 use List::Util 'uniq';
 use File::Basename qw(basename dirname);
 use Kernel::krb5 qw(setup_krb5_conf setup_krb5_kdc add_host_principals);
@@ -19,6 +19,10 @@ use Kernel::utils qw(start_trace_events save_trace);
 
 our @EXPORT = qw(
   create_export
+  configure_nfs_server
+  set_default_nfs_version
+  restart_nfs_server
+  wait_nfs_grace_period
   get_export_paths
   setup_pnfs_client
   verify_pnfs_block_layout
@@ -39,21 +43,110 @@ Utils and helpers for nfs testing
 
 =head2 create_export
 
-  create_export();
+  create_export($path, $cl, $options [, owner => $owner] [, mode => $mode]);
 
 Create an NFS share and export it with specified settings:
 - C<path>: Filesystem path to export
-- C<cl>: client IP/hostname to create the share for
+- C<cl>: client IP/hostname to create the share for, C<*> for all clients
 - C<options>: options to record in /etc/exports
+- C<owner>: owner of the directory, default is the current user
+- C<mode>: permissions of the directory, default is 777
 
 =cut
 
 sub create_export {
-    my ($path, $cl, $options) = @_;
+    my ($path, $cl, $options, %args) = @_;
+    my $mode = $args{mode} // '777';
 
     assert_script_run "mkdir -p $path";
-    assert_script_run "chmod 777 $path";
-    assert_script_run "echo $path $cl\\($options\\) >> /etc/exports";
+    assert_script_run "chown $args{owner} $path" if $args{owner};
+    assert_script_run "chmod $mode $path";
+    assert_script_run "echo '$path $cl($options)' >> /etc/exports";
+}
+
+=head2 configure_nfs_server
+
+  configure_nfs_server($version [, conf => $path]);
+
+Write the settings of an NFS server for tests: a short grace time, and the
+NFS version. The version is a string that contains the NFS version, for
+example C<3>, C<4.1> or C<TLS-3>. C<NFS_GRACE_TIME> sets the grace time in
+seconds, default is 15.
+
+For NFSv4, C<conf> is the file for the C<nfsd> settings, default is
+F</etc/nfs.conf>. The function replaces this file.
+
+The settings become active with C<restart_nfs_server()>.
+
+=cut
+
+sub configure_nfs_server {
+    my ($version, %args) = @_;
+    my $conf = $args{conf} // '/etc/nfs.conf';
+    my $grace = get_var('NFS_GRACE_TIME', 15);
+
+    assert_script_run("echo 'options lockd nlm_grace_period=$grace' >> /etc/modprobe.d/lockd.conf");
+    assert_script_run("echo 'options lockd nlm_timeout=5' >> /etc/modprobe.d/lockd.conf");
+
+    if ($version =~ /3/) {
+        assert_script_run("echo 'MOUNT_NFS_V3=\"yes\"' >> /etc/sysconfig/nfs");
+        assert_script_run("echo 'MOUNT_NFS_DEFAULT_PROTOCOL=3' >> /etc/sysconfig/autofs");
+        assert_script_run("echo 'OPTIONS=\"-O vers=3\"' >> /etc/sysconfig/autofs");
+        set_default_nfs_version(3);
+    }
+    else {
+        assert_script_run("sed -i 's/NFSV4LEASETIME=\"\"/NFSV4LEASETIME=\"$grace\"/' /etc/sysconfig/nfs");
+        write_sut_file($conf, <<"END");
+[nfsd]
+grace-time=$grace
+lease-time=$grace
+END
+    }
+}
+
+=head2 set_default_nfs_version
+
+  set_default_nfs_version($version);
+
+Set the NFS version that the client uses when a mount does not request one.
+
+=cut
+
+sub set_default_nfs_version {
+    my ($version) = @_;
+    my $conf = '/etc/nfsmount.conf';
+
+    # Without the section name, the NFS tools ignore the settings
+    assert_script_run("echo '$_' >> $conf") foreach ('[NFSMount_Global_Options]', "Defaultvers=$version", "Nfsvers=$version");
+    record_info('nfsmount.conf', script_output("cat $conf"));
+}
+
+=head2 restart_nfs_server
+
+  restart_nfs_server();
+
+Enable the NFS server and restart it together with C<rpcbind>.
+
+=cut
+
+sub restart_nfs_server {
+    systemctl('restart rpcbind');
+    systemctl('enable nfs-server');
+    systemctl('restart nfs-server');
+}
+
+=head2 wait_nfs_grace_period
+
+  wait_nfs_grace_period();
+
+Wait until the grace period of a restarted NFS server is over. Before that,
+clients cannot open or lock files.
+
+=cut
+
+sub wait_nfs_grace_period {
+    my $grace = script_output('cat /proc/fs/nfsd/nfsv4gracetime');
+    sleep($grace * 2);
 }
 
 =head2 get_export_paths

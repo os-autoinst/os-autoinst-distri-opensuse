@@ -28,7 +28,8 @@ use version_utils 'is_transactional';
 use transactional;
 use package_utils;
 use Kernel::block_dev qw(create_loop_backing_file attach_loop_device create_zoned_nullblk);
-use Kernel::nfs qw(setup_pnfs_client verify_pnfs_block_layout setup_nfs_krb5_server);
+use Kernel::nfs qw(create_export configure_nfs_server set_default_nfs_version restart_nfs_server wait_nfs_grace_period
+  setup_pnfs_client verify_pnfs_block_layout setup_nfs_krb5_server);
 use Kernel::krb5 qw(add_principal);
 use Kernel::utils 'get_kernel_config';
 use List::Util 'sum';
@@ -398,47 +399,34 @@ END
 
 sub setup_nfs_server {
     my $nfsversion = shift;
-    if ($nfsversion =~ 'TLS') {
-        setup_ktls;
-    }
+    my $options = 'rw,no_subtree_check,no_root_squash';
+
+    setup_ktls if $nfsversion =~ 'TLS';
     if ($nfsversion =~ 'pnfs') {
         my $rootsize = script_output("df -h | grep /\$ | awk -F \" \" \'{print \$4}\'");
         setup_xfstests_devices({mode => 'loop', fstype => 'nfs', size => $rootsize});
-        assert_script_run('mkdir -p /opt/export/test /opt/export/scratch /opt/nfs/test /opt/nfs/scratch && mount /dev/loop0 /opt/export/test && mount /dev/loop1 /opt/export/scratch && chown nobody:nogroup /opt/export/test /opt/export/scratch && echo \'/opt/export/test *(rw,pnfs,no_subtree_check,no_root_squash,fsid=1)\' >> /etc/exports && echo \'/opt/export/scratch *(rw,pnfs,no_subtree_check,no_root_squash,fsid=2)\' >> /etc/exports');
+        assert_script_run('mkdir -p /opt/export/test /opt/export/scratch');
+        assert_script_run('mount /dev/loop0 /opt/export/test && mount /dev/loop1 /opt/export/scratch');
         record_info('pNFS export dev', script_output('df -Th /opt/export/test /opt/export/scratch', proceed_on_failure => 1));
+        $options .= ',pnfs';
     }
     elsif ($nfsversion =~ 'krb5') {
         setup_krb5($nfsversion);
-        assert_script_run('mkdir -p /opt/export/test /opt/export/scratch /opt/nfs/test /opt/nfs/scratch && chown nobody:nogroup /opt/export/test /opt/export/scratch && echo \'/opt/export/test *(rw,no_subtree_check,no_root_squash,sec=krb5:krb5i:krb5p,fsid=1)\' >> /etc/exports && echo \'/opt/export/scratch *(rw,no_subtree_check,no_root_squash,sec=krb5:krb5i:krb5p,fsid=2)\' >> /etc/exports');
         script_run("sed -i 's/RPCGSSDARGS=\"/RPCGSSDARGS=\"-vvv /' /etc/sysconfig/nfs");
         script_run("systemctl daemon-reload");
+        $options .= ',sec=krb5:krb5i:krb5p';
     }
-    else {
-        assert_script_run('mkdir -p /opt/export/test /opt/export/scratch /opt/nfs/test /opt/nfs/scratch && chown nobody:nogroup /opt/export/test /opt/export/scratch && echo \'/opt/export/test *(rw,no_subtree_check,no_root_squash,fsid=1)\' >> /etc/exports && echo \'/opt/export/scratch *(rw,no_subtree_check,no_root_squash,fsid=2)\' >> /etc/exports');
-    }
-    my $nfsgrace = get_var('NFS_GRACE_TIME', 15);
-    assert_script_run("echo 'options lockd nlm_grace_period=$nfsgrace' >> /etc/modprobe.d/lockd.conf && echo 'options lockd nlm_timeout=5' >> /etc/modprobe.d/lockd.conf");
 
-    if ($nfsversion =~ '3') {
-        assert_script_run("echo 'MOUNT_NFS_V3=\"yes\"' >> /etc/sysconfig/nfs");
-        assert_script_run("echo 'MOUNT_NFS_DEFAULT_PROTOCOL=3' >> /etc/sysconfig/autofs && echo 'OPTIONS=\"-O vers=3\"' >> /etc/sysconfig/autofs");
-        assert_script_run("echo '[NFSMount_Global_Options]' >> /etc/nfsmount.conf && echo 'Defaultvers=3' >> /etc/nfsmount.conf && echo 'Nfsvers=3' >> /etc/nfsmount.conf");
-        record_info('nfsmount.conf file', script_output("cat /etc/nfsmount.conf"));
-    }
-    else {
-        assert_script_run("sed -i 's/NFSV4LEASETIME=\"\"/NFSV4LEASETIME=\"$nfsgrace\"/' /etc/sysconfig/nfs");
-        my $content = <<END;
-[nfsd]
-grace-time=$nfsgrace
-lease-time=$nfsgrace
-END
-        write_sut_file('/etc/nfs.conf', $content);
-        if ($nfsversion =~ 'pnfs') {
-            assert_script_run("echo '[NFSMount_Global_Options]' >> /etc/nfsmount.conf && echo 'Defaultvers=4.1' >> /etc/nfsmount.conf && echo 'Nfsvers=4.1' >> /etc/nfsmount.conf");
-        }
-        enable_rdma_in_nfs if $nfsversion =~ 'rdma';
-    }
-    assert_script_run('exportfs -a && systemctl restart rpcbind && systemctl enable nfs-server.service && systemctl restart nfs-server');
+    my %export_args = (owner => 'nobody:nogroup', mode => '755');
+    create_export('/opt/export/test', '*', "$options,fsid=1", %export_args);
+    create_export('/opt/export/scratch', '*', "$options,fsid=2", %export_args);
+    assert_script_run('mkdir -p /opt/nfs/test /opt/nfs/scratch');
+
+    configure_nfs_server($nfsversion);
+    set_default_nfs_version('4.1') if $nfsversion =~ 'pnfs';
+    enable_rdma_in_nfs if $nfsversion =~ 'rdma';
+    assert_script_run('exportfs -a');
+    restart_nfs_server();
 }
 
 sub setup_nfs_client {
@@ -468,8 +456,7 @@ sub setup_nfs_client {
         script_run('umount /opt/nfs/test');
     }
     # There's a graceful time we need to wait before using the NFS server
-    my $gracetime = script_output('cat /proc/fs/nfsd/nfsv4gracetime;');
-    sleep($gracetime * 2);
+    wait_nfs_grace_period();
     if ($nfsversion =~ 'pnfs' && get_var('XFSTESTS_PNFS_TRAFFIC_CHECK')) {
         verify_pnfs_block_layout('localhost', '/opt/export/test', '/opt/nfs/test', '/dev/loop0');
     }

@@ -13,6 +13,7 @@ use utils;
 use testapi;
 use serial_terminal 'select_serial_terminal';
 use package_utils 'install_package';
+use Kernel::nfs qw(create_export configure_nfs_server restart_nfs_server wait_nfs_grace_period);
 use repo_tools 'add_qa_head_repo';
 use version_utils qw(is_sle is_tumbleweed);
 
@@ -90,25 +91,11 @@ sub install_testsuite {
 
 sub setup_nfs_server {
     my $nfsversion = shift;
-    assert_script_run('mkdir -p /var/exportdir && echo \'/var/exportdir *(rw,no_root_squash,insecure)\' >> /etc/exports');
 
-    my $nfsgrace = get_var('NFS_GRACE_TIME', 15);
-    assert_script_run("echo 'options lockd nlm_grace_period=$nfsgrace' >> /etc/modprobe.d/lockd.conf && echo 'options lockd nlm_timeout=5' >> /etc/modprobe.d/lockd.conf");
-
-    if ($nfsversion == '3') {
-        assert_script_run("echo 'MOUNT_NFS_V3=\"yes\"' >> /etc/sysconfig/nfs");
-        assert_script_run("echo 'MOUNT_NFS_DEFAULT_PROTOCOL=3' >> /etc/sysconfig/autofs && echo 'OPTIONS=\"-O vers=3\"' >> /etc/sysconfig/autofs");
-        assert_script_run("echo 'Defaultvers=3' >> /etc/nfsmount.conf && echo 'Nfsvers=3' >> /etc/nfsmount.conf");
-    }
-    else {
-        assert_script_run("sed -i 's/NFSV4LEASETIME=\"\"/NFSV4LEASETIME=\"$nfsgrace\"/' /etc/sysconfig/nfs");
-        assert_script_run("echo -e '[nfsd]\\ngrace-time=$nfsgrace\\nlease-time=$nfsgrace' > /etc/nfs.conf.local");
-    }
-    assert_script_run('systemctl restart rpcbind && systemctl enable nfs-server.service && systemctl restart nfs-server');
-
-    # There's a graceful time we need to wait before using the NFS server
-    my $gracetime = script_output('cat /proc/fs/nfsd/nfsv4gracetime;');
-    sleep($gracetime * 2);
+    create_export('/var/exportdir', '*', 'rw,no_root_squash,insecure', mode => '755');
+    configure_nfs_server($nfsversion, conf => '/etc/nfs.conf.local');
+    restart_nfs_server();
+    wait_nfs_grace_period();
 }
 
 sub run {
