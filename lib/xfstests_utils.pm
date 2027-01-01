@@ -16,6 +16,8 @@ use utils;
 use File::Basename;
 use filesystem_utils 'format_partition';
 use Kernel::block_dev qw(attach_loop_device create_zoned_nullblk);
+use Kernel::nfs qw(restart_nfs_server wait_nfs_grace_period);
+use rdma qw(modprobe_rdma link_add_rxe);
 
 # Paths on the SUT, shared by the xfstests test modules
 our $TEST_WRAPPER = '/opt/wrapper.sh';
@@ -39,6 +41,7 @@ our @EXPORT = qw(
   get_xfstests_command
   mkfs_options
   format_xfstests_dev
+  mount_pnfs_exports
   restore_xfstests_devices
   umount_xfstests_dev
   config_debug_option
@@ -227,19 +230,68 @@ sub format_xfstests_dev {
     script_run("echo 'export $var=\"$value\"' >> $INST_DIR/local.config") if $var && $args{config};
 }
 
+=head2 mount_pnfs_exports
+
+Mount the loop devices of TEST_DEV and SCRATCH_DEV below the exports of the
+local pNFS server.
+
+=cut
+
+sub mount_pnfs_exports {
+    assert_script_run('mkdir -p /opt/export/test /opt/export/scratch');
+    assert_script_run('mount /dev/loop0 /opt/export/test && mount /dev/loop1 /opt/export/scratch');
+}
+
+=head2 restore_nfs_server
+
+Set up the parts of the local NFS server again that a reboot removes, see
+F<tests/xfstests/partition.pm>. The exports and the configuration files stay.
+
+=cut
+
+sub restore_nfs_server {
+    my $version = get_var('XFSTESTS_NFS_VERSION', '4.1');
+
+    # In a multi-machine test, the server is a different SUT
+    return if get_var('PARALLEL_WITH');
+
+    if ($version =~ /pnfs/) {
+        attach_loop_device("$INST_DIR/test_dev", loop_dev => '/dev/loop0');
+        attach_loop_device("$INST_DIR/scratch_dev1", loop_dev => '/dev/loop1');
+        mount_pnfs_exports;
+    }
+    elsif ($version =~ /krb5/) {
+        # The principals use this host name
+        assert_script_run('hostname localhost');
+        script_run('modprobe auth_rpcgss');
+        script_run("systemctl restart $_") foreach (qw(gssproxy rpc-svcgssd rpc-gssd));
+        script_run('kinit -k nfs/localhost@SUSETEST.COM');
+    }
+    elsif ($version =~ /TLS/) {
+        script_run('modprobe tls');
+    }
+    if ($version =~ /rdma/) {
+        modprobe_rdma;
+        link_add_rxe;
+    }
+    restart_nfs_server;
+    wait_nfs_grace_period;
+}
+
 =head2 restore_xfstests_devices
 
  restore_xfstests_devices();
 
 Set up the loop devices or the zoned null_blk devices again after a reboot,
-with the same names as in F<local.config>, and format TEST_DEV. Does nothing
-if the tests use partitions.
+with the same names as in F<local.config>, and format TEST_DEV. For NFS, set
+up the local NFS server again. Does nothing if the tests use partitions.
 
 =cut
 
 sub restore_xfstests_devices {
     my $filesystem = get_required_var('XFSTESTS');
 
+    return restore_nfs_server() if $filesystem eq 'nfs';
     if (get_var('XFSTESTS_LOOP_DEVICE')) {
         my $scratch_num = script_output("ls $INST_DIR/scratch_dev* | wc -l", 60, type_command => 1, proceed_on_failure => 1);
         attach_loop_device("$INST_DIR/test_dev", loop_dev => '/dev/loop0');
@@ -253,7 +305,6 @@ sub restore_xfstests_devices {
     else {
         return;
     }
-    return if $filesystem eq 'nfs';
 
     # Overlay runs on a base file system, see partition.pm
     $filesystem = get_var('XFSTESTS_OVERLAY_BASE_FS', 'xfs') if $filesystem eq 'overlay';

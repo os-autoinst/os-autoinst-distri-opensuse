@@ -34,7 +34,7 @@ use Kernel::krb5 qw(add_principal);
 use Kernel::utils 'get_kernel_config';
 use List::Util 'sum';
 use rdma;
-use xfstests_utils qw($INST_DIR $TEST_FOLDER $SCRATCH_FOLDER format_xfstests_dev);
+use xfstests_utils qw($INST_DIR $TEST_FOLDER $SCRATCH_FOLDER format_xfstests_dev mount_pnfs_exports);
 
 my $CONFIG_FILE = "$INST_DIR/local.config";
 my $NFS_VERSION = get_var('XFSTESTS_NFS_VERSION', '4.1');
@@ -405,8 +405,7 @@ sub setup_nfs_server {
     if ($nfsversion =~ 'pnfs') {
         my $rootsize = script_output("df -h | grep /\$ | awk -F \" \" \'{print \$4}\'");
         setup_xfstests_devices({mode => 'loop', fstype => 'nfs', size => $rootsize});
-        assert_script_run('mkdir -p /opt/export/test /opt/export/scratch');
-        assert_script_run('mount /dev/loop0 /opt/export/test && mount /dev/loop1 /opt/export/scratch');
+        mount_pnfs_exports;
         record_info('pNFS export dev', script_output('df -Th /opt/export/test /opt/export/scratch', proceed_on_failure => 1));
         $options .= ',pnfs';
     }
