@@ -1,0 +1,82 @@
+#!/bin/bash
+# METADATA_START
+# ---
+# test: openconnect installed tests
+# desc: >
+#   Runs the openconnect-tests subpackage runner, which drives the
+#   installed openconnect client against the fake VPN servers shipped
+#   in the tests tree.
+# steps:
+#   - run /usr/libexec/openconnect-tests/run
+#   - expand its per-program FAIL lines and summary into TAP
+# requires: openconnect-tests must be installed
+# author: Zoltan Balogh <zbalogh@suse.com>
+# maintainer: Zoltan Balogh <zbalogh@suse.com>
+# expected: all tests pass
+# platform: Tumbleweed
+# tags: console openconnect vpn client
+# ---
+# METADATA_END
+
+set -u
+cd "$(dirname "$0")" || exit 1
+source ../lib/helper.sh
+
+TEST_FILES=()
+handle_args "$0" "$@"
+
+# The installed runner prints one line per failing test program and a final
+# summary, but nothing for a passing program. A clean run prints only the
+# summary; a failing one adds the named program and its indented log, for
+# example:
+#   FAIL auth-username-pass (exit 1)
+#       <the failing program's own log>
+#   SUMMARY: pass=14 fail=1 skip=0
+# The shared helper expects one PASS line per case, so the wrapper emits one
+# PASS per passing program counted in the summary, keeps each named failing
+# program as a FAIL line, and passes the runner's own summary through for the
+# total check. The raw output is streamed into the log, so a failing program's
+# log and a run that hits the caller's timeout keep their diagnostics.
+adapter=$(mktemp) || exit 1
+trap 'rm -f "$adapter"' EXIT
+cat > "$adapter" <<'ADAPTER'
+#!/bin/bash
+set -u
+runner=/usr/libexec/openconnect-tests/run
+
+raw=$(mktemp) || exit 1
+trap 'rm -f "$raw"' EXIT
+"$runner" 2>&1 | tee "$raw" | sed -u 's/^/openconnect runner: /'
+rc=${PIPESTATUS[0]}
+
+summary=$(grep -E '^SUMMARY: pass=[0-9]+ fail=[0-9]+ skip=[0-9]+$' "$raw" | tail -n 1)
+if [ -z "$summary" ]; then
+    exit "$rc"
+fi
+
+field() { printf '%s\n' "$summary" | sed -n "s/.*$1=\([0-9][0-9]*\).*/\1/p"; }
+pass_programs=$(field pass)
+skip_programs=$(field skip)
+
+i=1
+while [ "$i" -le "$pass_programs" ]; do
+    echo "PASS openconnect test program $i"
+    i=$((i + 1))
+done
+while IFS= read -r line; do
+    echo "$line"
+done < <(grep -E '^FAIL ' "$raw")
+i=1
+while [ "$i" -le "$skip_programs" ]; do
+    echo "skip openconnect skipped test program $i"
+    i=$((i + 1))
+done
+
+# The runner's own summary is the tally the helper checks the lines above
+# against, so an inconsistent run stays red.
+printf '%s\n' "$summary"
+exit "$rc"
+ADAPTER
+chmod +x "$adapter"
+
+run_installed_tests testOpenconnect "$adapter"
