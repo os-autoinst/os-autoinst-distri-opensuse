@@ -9,6 +9,7 @@ schedule:
   - '{{sle15_x86_64}}'
   - console/vmstat
   - console/systemd_rpm_macros
+  - console/syncthing
   - console/coredump_collect
 conditional_schedule:
   sle15_x86_64:

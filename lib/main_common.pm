@@ -1695,6 +1695,7 @@ sub load_extra_tests_opensuse {
     loadtest "console/zbar";
     loadtest "console/a2ps";    # a2ps is not a ring package and thus not available in staging
     loadtest "console/znc";
+    loadtest "console/syncthing" if (is_tumbleweed || is_leap('15.4+'));
     loadtest "console/weechat";
     loadtest "console/nano";
     loadtest "console/steamcmd" if (is_i586 || is_x86_64);
