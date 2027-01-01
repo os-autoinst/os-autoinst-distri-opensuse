@@ -494,4 +494,65 @@ subtest '[calculate_custodian_ttl] ISO 8601 with offset' => sub {
     cmp_ok($t1 - $t0, '<=', 7201, 'ttl offset reflected (upper bound)');
 };
 
+subtest '[parse_incident_repo] maintenance, PTF and other URLs' => sub {
+    is_deeply(parse_incident_repo('http://download.suse.de/ibs/SUSE:/Maintenance:/44495/SUSE_Updates_SLE-Module-Basesystem/'),
+        {incident => 44495, type => 'Maintenance'}, 'maintenance repository parsed');
+    is_deeply(parse_incident_repo('http://download.suse.de/ibs/SUSE:/Maintenance:/PTF:/12345/SUSE_Updates_SLE-Product-SLES/'),
+        {incident => 12345, type => 'PTF'}, 'PTF repository parsed');
+    is(parse_incident_repo('https://dist.suse.de/ibs/QA:/Head/SLES-16.0/'), undef, 'non-incident repository ignored');
+};
+
+subtest '[classify_repo] embargo checks and product increments' => sub {
+    my $utils = Test::MockModule->new('publiccloud::utils', no_auto => 1);
+    $utils->redefine(record_info => sub { 1 });
+    $utils->redefine(script_run => sub { 0 });
+    my $smelt = Test::MockModule->new('maintenance_smelt', no_auto => 1);
+    my @asked;
+    my %data = (
+        111 => {project => 'SUSE:Maintenance:111', embargoed => 1, sr => 222, packages => ['pkg-a']},
+        333 => {project => 'SUSE:Maintenance:333', embargoed => 0, sr => 444, packages => ['pkg-b']},
+    );
+    $smelt->redefine(get_incident_info => sub { push @asked, $_[0]; return $data{$_[0]}; });
+    set_var('DISTRI', 'sle');
+    set_var('VERSION', '15-SP6');
+
+    my $embargoed = classify_repo('http://download.suse.de/ibs/SUSE:/Maintenance:/111/SUSE_Updates_SLE-Product-SLES/');
+    is($embargoed->{ok}, 0, 'embargoed repository is not usable');
+    is($embargoed->{reason}, 'embargoed', 'embargo reason reported');
+    is($embargoed->{incident}, 111, 'incident number reported');
+    is($embargoed->{sr}, 222, 'release request reported');
+
+    my $public = classify_repo('http://download.suse.de/ibs/SUSE:/Maintenance:/333/SUSE_Updates_SLE-Product-SLES/');
+    is($public->{ok}, 1, 'public repository is usable');
+    is($public->{reason}, 'ok', 'public reason reported');
+    is_deeply(\@asked, [111, 333], 'SMELT asked once per incident');
+
+    is(classify_repo('http://download.suse.de/ibs/SUSE:/Maintenance:/PTF:/12345/SUSE_Updates_SLE-Product-SLES/')->{ok}, 1,
+        'PTF repositories are never embargoed');
+    is_deeply(\@asked, [111, 333], 'PTF repositories are not looked up in SMELT');
+
+    throws_ok { classify_repo('https://dist.suse.de/ibs/QA:/Head/SLES-15-SP6/') } qr/Unexpected URL/, 'unexpected URL dies';
+
+    set_var('VERSION', '16.0');
+    is(classify_repo('https://dist.suse.de/ibs/QA:/Head/SLES-16.0/')->{ok}, 1, 'product increments are not validated');
+    is_deeply(\@asked, [111, 333], 'product increments are not looked up in SMELT');
+    _unset(qw/DISTRI VERSION/);
+};
+
+subtest '[submissions_table] deduplicated, sorted and padded' => sub {
+    my @infos = (
+        {incident => 333, sr => 444, packages => ['pkg-b']},
+        {incident => 111, sr => 222, packages => ['pkg-a', 'pkg-aa'], embargoed => 1},
+        {incident => 111, sr => 222, packages => ['pkg-a']},
+        {incident => 555, packages => []},
+        {reason => 'unvalidated'},
+    );
+    my @lines = submissions_table(@infos);
+    is(scalar @lines, 3, 'duplicates and non-incident repositories dropped');
+    like($lines[0], qr/^S:M:111:222\s+pkg-a, pkg-aa\s+EMBARGOED$/, 'embargoed incident listed first');
+    like($lines[1], qr/^S:M:333:444\s+pkg-b\s*$/, 'public incident without embargo marker');
+    like($lines[2], qr/^S:M:555:\?\s+\(packages unknown\)\s*$/, 'missing release request and packages reported');
+    is_deeply([submissions_table()], [], 'no incidents means no lines');
+};
+
 done_testing;

@@ -19,6 +19,7 @@ my (@cmds, @uploads, @i);
 }
 my $log = Test::MockModule->new('Utils::Logging');
 $log->redefine(script_run => sub { push @cmds, shift; 0 });
+$log->redefine(assert_script_run => sub { push @cmds, shift; 0 });
 $log->redefine(upload_logs => sub { my ($f, %a) = @_; push @uploads, $a{log_name}; $tmp->child('ulogs', $a{log_name})->spew('x'); });
 
 subtest 'local' => sub {
@@ -35,6 +36,17 @@ subtest 'instance' => sub {
     like $i[0], qr/LC_ALL=C sort/, 'ssh command';
     is $i[1], '/tmp/sut_packages.txt|sut_packages.txt', 'upload_log';
     ok -e 'sut_packages.txt', 'moved';
+};
+
+subtest 'submissions' => sub {
+    $tmp->child('tested_submissions.txt')->remove;
+    Utils::Logging::save_submissions('S:M:1:2  pkg-a', 'S:M:3:?  (packages unknown)  EMBARGOED');
+    is($tmp->child('tested_submissions.txt')->slurp,
+        "S:M:1:2  pkg-a\nS:M:3:?  (packages unknown)  EMBARGOED\n", 'lines stored as a result file');
+
+    $tmp->child('tested_submissions.txt')->remove;
+    Utils::Logging::save_submissions();
+    ok !-e 'tested_submissions.txt', 'no result file without lines';
 };
 
 subtest 'save and read ulog' => sub {

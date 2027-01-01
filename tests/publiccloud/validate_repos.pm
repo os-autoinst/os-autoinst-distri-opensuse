@@ -13,7 +13,7 @@ use testapi;
 use utils;
 use qam;
 use publiccloud::ssh_interactive "select_host_console";
-use publiccloud::utils "validate_repo";
+use publiccloud::utils "classify_repo";
 
 sub run {
     my ($self, $args) = @_;
@@ -30,13 +30,12 @@ sub run {
         my $check_empty_repos = get_var('PUBLIC_CLOUD_IGNORE_EMPTY_REPO', 0) == 0;
         die "No test repositories" if ($check_empty_repos && $count == 0);
 
-        my $repo_count = 0;
-        my ($incident, $type);
+        my ($usable, $embargoed) = (0, 0);
         for my $maintrepo (@repos) {
-            next unless validate_repo($maintrepo);
-            $repo_count++;
+            classify_repo($maintrepo)->{ok} ? $usable++ : $embargoed++;
         }
-        die "No usable test repositories" if ($repo_count == 0);
+        die "No usable test repositories" if (!$usable && !$embargoed);
+        record_info('Embargoed updates', "All $embargoed test repositories belong to embargoed incidents") if !$usable;
     }
 }
 
