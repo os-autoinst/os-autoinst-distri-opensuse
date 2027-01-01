@@ -22,6 +22,10 @@ conditional_schedule:
         VERSION:
             Tumbleweed:
                 - console/oqa_agnostic/libexif
+    libjansson:
+        VERSION:
+            Tumbleweed:
+                - console/oqa_agnostic/libjansson
     oqs_provider:
         VERSION:
             Tumbleweed:
@@ -72,6 +76,7 @@ schedule:
     - console/year_2038_detection
     - console/man_pages
     - console/orphaned_packages_check
+    - '{{libjansson}}'
     - '{{taglib}}'
     - '{{gc}}'
     - '{{libexif}}'
