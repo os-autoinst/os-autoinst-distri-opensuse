@@ -1,6 +1,6 @@
 # XEN regression tests
 #
-# Copyright 2019-2020 SUSE LLC
+# Copyright SUSE LLC
 # SPDX-License-Identifier: FSFAP
 #
 # Summary: Installation of HVM and PV guests

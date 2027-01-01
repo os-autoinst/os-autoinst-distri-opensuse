@@ -1,4 +1,4 @@
-# Copyright 2018-2025 SUSE LLC
+# Copyright SUSE LLC
 # SPDX-License-Identifier: GPL-2.0-or-later
 #
 # Summary: Configure SELinux policy according to the release notes for SLES4SAP

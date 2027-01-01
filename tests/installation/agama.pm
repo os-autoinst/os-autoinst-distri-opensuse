@@ -1,6 +1,6 @@
 # oSUSE's openQA tests
 #
-# Copyright 2024 SUSE LLC
+# Copyright SUSE LLC
 # SPDX-License-Identifier: FSFAP
 
 # Summary: Installation of Leap or Tumbleweed with Agama

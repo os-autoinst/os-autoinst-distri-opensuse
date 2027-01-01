@@ -1,4 +1,4 @@
-# Copyright 2019-2023 SUSE LLC
+# Copyright SUSE LLC
 # SPDX-License-Identifier: FSFAP
 
 # Summary: saptune testing with mr_test

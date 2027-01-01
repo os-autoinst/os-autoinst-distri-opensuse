@@ -1,6 +1,6 @@
 # X11 regression tests
 #
-# Copyright 2017-2018 SUSE LLC
+# Copyright SUSE LLC
 # SPDX-License-Identifier: FSFAP
 
 # Summary: Common setup for x11 tests

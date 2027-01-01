@@ -1,6 +1,6 @@
 # SUSE's openQA tests
 #
-# Copyright 2016-2017 SUSE LLC
+# Copyright SUSE LLC
 # SPDX-License-Identifier: FSFAP
 
 # Summary: Check that zypper configuration is customized for MicroOS

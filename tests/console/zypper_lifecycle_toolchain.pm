@@ -1,4 +1,4 @@
-# Copyright 2017-2021 SUSE LLC
+# Copyright SUSE LLC
 # SPDX-License-Identifier: GPL-2.0-or-later
 #
 # Summary: test for 'zypper lifecycle' for toolchain module

@@ -1,6 +1,6 @@
 # SUSE's openQA tests
 #
-# Copyright 2020 SUSE LLC
+# Copyright SUSE LLC
 # SPDX-License-Identifier: FSFAP
 #
 # Package: sle-module-live-patching SLE-Module-Live-Patching sle-live-patching SLE-Live-Patching

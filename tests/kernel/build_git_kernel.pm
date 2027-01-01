@@ -1,6 +1,6 @@
 # SUSE's openQA tests
 #
-# Copyright 2019-2025 SUSE LLC
+# Copyright SUSE LLC
 # SPDX-License-Identifier: FSFAP
 
 # Package: git-core ncurses-devel gcc flex bison libelf-devel libopenssl-devel

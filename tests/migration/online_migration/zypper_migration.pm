@@ -1,6 +1,6 @@
 # SLE online migration tests
 #
-# Copyright 2016-2022 SUSE LLC
+# Copyright SUSE LLC
 # SPDX-License-Identifier: FSFAP
 
 # Package: zypper, transactional-update

@@ -5,7 +5,7 @@ This module provides helper functions for handling YaST widgets in text and grap
 =cut
 # SUSE's openQA tests
 #
-# Copyright 2018 SUSE LLC
+# Copyright SUSE LLC
 # SPDX-License-Identifier: FSFAP
 
 # Summary: This module provides helper functions for handling YaST widgets in text and graphical mode

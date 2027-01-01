@@ -1,6 +1,6 @@
 # SUSE's openQA tests
 #
-# Copyright 2024 SUSE LLC
+# Copyright SUSE LLC
 
 # Summary: boot disk using the right moodules
 # Maintainer: QE Security <none@suse.de>

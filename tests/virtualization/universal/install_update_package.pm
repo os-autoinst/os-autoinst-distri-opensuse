@@ -1,6 +1,6 @@
 # SUSE's openQA tests
 #
-# Copyright 2025 SUSE LLC
+# Copyright SUSE LLC
 # SPDX-License-Identifier: FSFAP
 
 # Summary: Install and verify UPDATE_PACKAGE on host system

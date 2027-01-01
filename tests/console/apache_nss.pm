@@ -1,6 +1,6 @@
 # SUSE's Apache+NSS tests
 #
-# Copyright 2016 SUSE LLC
+# Copyright SUSE LLC
 # SPDX-License-Identifier: FSFAP
 
 # Summary: Enable NSS module for Apache2 server

@@ -1,6 +1,6 @@
 # SUSE's openQA tests
 #
-# Copyright 2026 SUSE LLC
+# Copyright SUSE LLC
 # SPDX-License-Identifier: FSFAP
 # Summary: Size constants as in include/linux/sizes.h of the kernel.
 # Maintainer: Kernel QE <kernel-qa@suse.de>

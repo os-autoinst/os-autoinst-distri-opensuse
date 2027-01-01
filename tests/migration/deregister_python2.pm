@@ -1,6 +1,6 @@
 # SLE15 migration tests
 #
-# Copyright 2023 SUSE LLC
+# Copyright SUSE LLC
 # SPDX-License-Identifier: FSFAP
 
 # Summary: Python2 module doesn't exist since SLE15SP3, need to remove it before migration

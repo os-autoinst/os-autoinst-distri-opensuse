@@ -62,7 +62,7 @@ YuiRestClient::Filter - manage filter for YuiRestClient
 
 =head1 COPYRIGHT
 
-Copyright 2021 SUSE LLC
+Copyright SUSE LLC
 
 SPDX-License-Identifier: FSFAP
 

@@ -1,6 +1,6 @@
 # SLE12 online migration tests
 #
-# Copyright 2016-2021 SUSE LLC
+# Copyright SUSE LLC
 # SPDX-License-Identifier: FSFAP
 
 # Package: yast2-registration yast2-migration yast2-add-on

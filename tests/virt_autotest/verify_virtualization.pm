@@ -1,6 +1,6 @@
 # VERIFY VIRTUALIZATION FUNCTIONALITY MODULE
 #
-# Copyright 2025 SUSE LLC
+# Copyright SUSE LLC
 # SPDX-License-Identifier: FSFAP
 #
 # Summary: This module verifies functionality on virtualization system, including

@@ -1,6 +1,6 @@
 # SUSE's openQA tests
 #
-# Copyright 2025 SUSE LLC
+# Copyright SUSE LLC
 # SPDX-License-Identifier: FSFAP
 
 # Summary: Handles entering passphrase for home encryption after grub.

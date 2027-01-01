@@ -1,6 +1,6 @@
 # SUSE's openQA tests
 #
-# Copyright 2020-2025 SUSE LLC
+# Copyright SUSE LLC
 # SPDX-License-Identifier: FSFAP
 
 # Summary: Basic functionallity for testing Helm Charts

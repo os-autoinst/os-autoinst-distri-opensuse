@@ -1,6 +1,6 @@
 # SUSE's openQA tests
 #
-# Copyright 2019 SUSE LLC
+# Copyright SUSE LLC
 # SPDX-License-Identifier: FSFAP
 # Summary: Manage processes with chrt command
 #           1) Retrieve scheduler's extreme values (min/max) for priorities

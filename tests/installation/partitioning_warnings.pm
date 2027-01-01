@@ -1,6 +1,6 @@
 # SUSE's openQA tests
 #
-# Copyright 2017-2018 SUSE LLC
+# Copyright SUSE LLC
 # SPDX-License-Identifier: FSFAP
 
 # Summary: Create small root partition to test 'too small filesystem for snapshots' warning

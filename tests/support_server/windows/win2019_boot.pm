@@ -1,6 +1,6 @@
 # SUSE's openQA tests
 #
-# Copyright 2012-2020 SUSE LLC
+# Copyright SUSE LLC
 # SPDX-License-Identifier: FSFAP
 
 # Summary: Boot Windows server 2019 and wait samba_ad job child tests

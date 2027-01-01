@@ -1,4 +1,4 @@
-# Copyright 2014-2020 SUSE LLC
+# Copyright SUSE LLC
 # SPDX-License-Identifier: GPL-2.0-or-later
 
 # Summary: Do the registration against SCC or skip it

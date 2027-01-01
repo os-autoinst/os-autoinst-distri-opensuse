@@ -1,6 +1,6 @@
 # SUSE's openQA tests
 #
-# Copyright 2018-2022 SUSE LLC
+# Copyright SUSE LLC
 # SPDX-License-Identifier: FSFAP
 
 # Package: python3-pip python3-virtualenv python3-ec2imgutils aws-cli

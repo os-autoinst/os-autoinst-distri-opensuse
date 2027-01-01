@@ -1,6 +1,6 @@
 # SUSE's openQA tests
 #
-# Copyright 2017-2018 SUSE LLC
+# Copyright SUSE LLC
 # SPDX-License-Identifier: FSFAP
 
 # Summary: Handle "Choose Operation System Edition" screen for SLES4SAP installation flow

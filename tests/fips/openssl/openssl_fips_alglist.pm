@@ -1,7 +1,7 @@
 # SUSE's openQA tests
 # openssl FIPS test
 #
-# Copyright 2022 SUSE LLC
+# Copyright SUSE LLC
 # SPDX-License-Identifier: FSFAP
 #
 # Package: openssl

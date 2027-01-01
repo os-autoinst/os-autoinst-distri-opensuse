@@ -1,5 +1,5 @@
 ## no critic (Strict)
-# Copyright 2017-2020 SUSE LLC
+# Copyright SUSE LLC
 # SPDX-License-Identifier: GPL-2.0-or-later
 #
 # See kernel/install_ltp.pm and kernel/run_ltp.pm for documentation.

@@ -1,6 +1,6 @@
 # SUSE's openQA tests
 #
-# Copyright 2026 SUSE LLC
+# Copyright SUSE LLC
 # SPDX-License-Identifier: FSFAP
 # Summary: REST API client for the Mikrotik RouterOS switch used in kernel/storage tests.
 # Maintainer: Kernel QE <kernel-qa@suse.de>

@@ -1,4 +1,4 @@
-# Copyright 2015-2021 SUSE LLC
+# Copyright SUSE LLC
 # SPDX-License-Identifier: GPL-2.0-or-later
 
 # Package: iproute2 systemd PackageKit zypper yast2 tar bzip2

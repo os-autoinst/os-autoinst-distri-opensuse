@@ -1,6 +1,6 @@
 # SUSE's openjdk fips tests
 #
-# Copyright 2024 SUSE LLC
+# Copyright SUSE LLC
 # SPDX-License-Identifier: FSFAP
 #
 # Summary: prepare env for openjdk tests

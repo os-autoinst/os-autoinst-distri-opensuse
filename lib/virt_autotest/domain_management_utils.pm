@@ -1,6 +1,6 @@
 # VIRTUALIZAITON DOMAIN MANAGEMENT UTILITIES
 #
-# Copyright 2023 SUSE LLC
+# Copyright SUSE LLC
 # SPDX-License-Identifier: FSFAP
 #
 # Summary: Domain management utilities providied by various tools,

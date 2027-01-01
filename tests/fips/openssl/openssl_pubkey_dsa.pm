@@ -1,6 +1,6 @@
 # OpenSSL FIPS test
 #
-# Copyright 2016-2019 SUSE LLC
+# Copyright SUSE LLC
 # SPDX-License-Identifier: FSFAP
 #
 # Test description: Verify openssl could generate DSA public key pair

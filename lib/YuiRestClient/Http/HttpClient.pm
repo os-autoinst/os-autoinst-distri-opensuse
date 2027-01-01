@@ -58,7 +58,7 @@ YuiRestClient::Http::HttpClient - Interface to the Rest API on the server
 
 =head1 COPYRIGHT
 
-Copyright 2020 SUSE LLC
+Copyright SUSE LLC
 
 SPDX-License-Identifier: FSFAP
 
