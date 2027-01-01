@@ -1,0 +1,30 @@
+#!/bin/bash
+# METADATA_START
+# ---
+# test: gimp-plugin-resynthesizer installed tests
+# desc: >
+#   Runs the gimp-plugin-resynthesizer-tests subpackage runner, which
+#   executes the upstream resynthesizer test plugin inside GIMP and
+#   compares its output with the reference images.
+# steps:
+#   - run /usr/libexec/gimp-plugin-resynthesizer-tests/run
+#   - expand its aggregate summary into PASS/FAIL/skip lines
+# requires: gimp-plugin-resynthesizer-tests must be installed
+# author: Zoltan Balogh <zbalogh@suse.com>
+# maintainer: Zoltan Balogh <zbalogh@suse.com>
+# expected: all tests pass
+# platform: Tumbleweed
+# tags: console gimp resynthesizer image
+# ---
+# METADATA_END
+
+set -u
+cd "$(dirname "$0")" || exit 1
+source ../lib/helper.sh
+
+TEST_FILES=(translate)
+handle_args "$0" "$@"
+
+# curl keeps no mode, so the downloaded adapter is not executable yet.
+chmod +x translate
+run_installed_tests testGimpPluginResynthesizer "$PWD/translate"

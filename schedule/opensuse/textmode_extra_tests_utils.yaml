@@ -26,6 +26,18 @@ conditional_schedule:
         VERSION:
             Tumbleweed:
                 - console/oqa_agnostic/oqs_provider
+    gimp_plugin_resynthesizer:
+        VERSION:
+            Tumbleweed:
+                - '{{gimp_plugin_resynthesizer_arch}}'
+    gimp_plugin_resynthesizer_arch:
+        ARCH:
+            x86_64:
+                - console/oqa_agnostic/gimp_plugin_resynthesizer
+            aarch64:
+                - console/oqa_agnostic/gimp_plugin_resynthesizer
+            ppc64le:
+                - console/oqa_agnostic/gimp_plugin_resynthesizer
     lshw:
         ARCH:
             x86_64:
@@ -73,6 +85,7 @@ schedule:
     - console/man_pages
     - console/orphaned_packages_check
     - '{{taglib}}'
+    - '{{gimp_plugin_resynthesizer}}'
     - '{{gc}}'
     - '{{libexif}}'
     - console/zypper_info
