@@ -18,6 +18,10 @@ conditional_schedule:
         VERSION:
             Tumbleweed:
                 - console/oqa_agnostic/gc
+    libsearpc:
+        VERSION:
+            Tumbleweed:
+                - console/oqa_agnostic/libsearpc
     libexif:
         VERSION:
             Tumbleweed:
@@ -74,6 +78,7 @@ schedule:
     - console/orphaned_packages_check
     - '{{taglib}}'
     - '{{gc}}'
+    - '{{libsearpc}}'
     - '{{libexif}}'
     - console/zypper_info
     - console/snapper_zypp
