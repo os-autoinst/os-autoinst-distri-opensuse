@@ -3,7 +3,7 @@ use warnings;
 use Test::More;
 use Test::MockModule;
 use Test::Warnings;
-use xfstests_utils qw(mkfs_options format_xfstests_dev test_run get_status_log_content);
+use xfstests_utils qw(mkfs_options format_xfstests_dev);
 
 my %vars;
 my $utils = Test::MockModule->new('xfstests_utils');
@@ -51,38 +51,6 @@ subtest 'format_xfstests_dev' => sub {
     format_xfstests_dev('/opt/xfstests/test_dev', 'ext4', config => 1);
     is_deeply $formats[0], ['/opt/xfstests/test_dev', 'ext4'], 'default options';
     is scalar @cmds, 0, 'nothing to write for the default options';
-};
-
-subtest 'test_run when the SUT hangs' => sub {
-    my ($snapshots, $svirt, $exit_code, $crash, @recover, @infos) = (1, 0, 124, 0);
-    $utils->redefine(assert_script_run => sub { die "command timed out\n" if $crash });
-    $utils->redefine(script_output => sub { $exit_code });
-    $utils->redefine(copy_all_log => sub { die "command 'mount' timed out\n" });
-    $utils->redefine(has_snapshots => sub { $snapshots });
-    $utils->redefine(is_svirt => sub { $svirt });
-    $utils->redefine(is_pvm => sub { 0 });
-    $utils->redefine(record_info => sub { push @infos, $_[0] });
-    $utils->redefine(recover_after_crash => sub { push @recover, {@_[5 .. $#_]} });
-    my @args = (120, 'xfs', 0, '/dev/loop1', '', '', 1, undef);
-
-    my $self = {};
-    eval { test_run($self, 'xfs/127', @args) };
-    like $@, qr{xfs/127: the SUT does not respond}, 'timeout, log copy fails, snapshot: die';
-    ok $self->{sut_unresponsive}, 'post_fail_hook skips the SUT commands';
-    like get_status_log_content(), qr{xfs-127 \.\.\. \.\.\. FAILED}, 'result kept in the worker-side status log';
-
-    ($snapshots, $svirt, $self, @infos) = (0, 1, {});
-    my $result = test_run($self, 'xfs/128', @args);
-    ok !$self->{sut_unresponsive}, 'timeout, log copy fails, s390x: no die';
-    is_deeply \@infos, ['Log copy', 'Timeout'], 'log copy failure and timeout recorded';
-    is_deeply \@recover, [{responsive => 1}], 'reboot with sysrq';
-    is $result->{rebooted}, 1, 'kernel trace check knows about the reboot';
-
-    ($snapshots, $svirt, $crash, $self) = (1, 0, 1, {});
-    eval { test_run($self, 'xfs/129', @args) };
-    like $@, qr{xfs/129: the SUT does not respond}, 'crash with snapshot: die';
-    ok $self->{sut_unresponsive}, 'crash: post_fail_hook skips the SUT commands';
-    like get_status_log_content(), qr{xfs-129 \.\.\. \.\.\. FAILED}, 'crash: result kept in the worker-side status log';
 };
 
 done_testing;

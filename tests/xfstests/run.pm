@@ -5,12 +5,10 @@
 #
 # Package: xfsprogs
 # Summary: Run xfstests
-# - Shuffle the list of xfs tests to run
-# - Start test from list, write log to file
-# - Collect test log and system logs
-# - Check if SUT crashed, reset if necessary
-# - Save kdump data, unless NO_KDUMP is set to 1
-# - Collect all logs
+# - Make the list of tests to run from the ranges, the groups and the blacklist
+# - Shuffle the list of tests to run
+# - Schedule run_subtest.pm for each test
+# - Schedule generate_report.pm
 # Maintainer: Kernel QE <kernel-qa@suse.de>
 
 ## no os-autoinst style
@@ -147,7 +145,7 @@ sub run {
         $test =~ s/\//-/;
         autotest::loadtest("tests/xfstests/run_subtest.pm", name => $test, run_args => $targs);
     }
-    autotest::loadtest('tests/xfstests/generate_report.pm');
+    autotest::loadtest('tests/xfstests/generate_report.pm', run_args => testinfo($test_result_export));
 }
 
 sub test_flags {

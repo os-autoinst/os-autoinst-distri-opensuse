@@ -3,119 +3,51 @@
 # Copyright SUSE LLC
 # SPDX-License-Identifier: FSFAP
 #
-# Summary: Upload logs and generate junit report
-# - Get xfs status.log from datadir
-# - End log and upload logs (and all subdirs)
-# - Upload kdump logs unless NO_KDUMP is set to 1
+# Summary: Report the results of all xfstests subtests
+# - Show the number of passed, failed and skipped tests
+# - Show the result of each test and save it as status.log
 # - Upload system logs
-# - Parse /opt/status.log for PASSED/FAILED/SKIPPED
-# - Generate XML file using parsed results from previous step
-# - Upload XML file for analysis by OpenQA::Parser
 # Maintainer: Kernel QE <kernel-qa@suse.de>
 
-## no os-autoinst style
-
-package generate_report;
-
-use 5.018;
-use base 'opensusebasetest';
-use File::Basename;
+use Mojo::Base 'opensusebasetest';
 use testapi;
 use serial_terminal 'select_serial_terminal';
 use upload_system_log;
 use Utils::Logging 'save_ulog';
-use xfstests_utils qw($STATUS_LOG $LOG_DIR $KDUMP_DIR get_status_log_content);
 
 # Short commands normally return instantly, but can be delayed for a minute
 # or more when the worker host is under heavy disk I/O (poo#209184)
 my $CMD_TIMEOUT = 180;
 
-sub log_end {
-    my $file = shift;
-    my $cmd = "echo 'Test run complete' >> $file";
-    send_key 'ret';
-    script_run($cmd, timeout => $CMD_TIMEOUT, proceed_on_failure => 1);
-}
-
-# Compress all sub directories under $dir and upload them.
-sub upload_subdirs {
-    my ($dir, $timeout) = @_;
-    my $output = script_output("if [ -d $dir ]; then find $dir -maxdepth 1 -mindepth 1 -type f -or -type d; else echo $dir folder not exist; fi", $CMD_TIMEOUT);
-    if ($output =~ /folder not exist/) { return; }
-    for my $subdir (split(/\n/, $output)) {
-        next if ($subdir =~ /subtest_result_num/);
-        my $tarball = "$subdir.tar.xz";
-        assert_script_run("ll; tar cJf $tarball -C $dir " . basename($subdir), $timeout);
-        upload_logs($tarball, timeout => $timeout);
-    }
-}
-
+# The results are in the memory of the worker, see Kernel::basetest. They are
+# complete also after snapshot rollbacks.
 sub test_summary {
-    my ($text) = @_;
-    my $test_num = 0;
-    my $pass_num = 0;
-    my $fail_num = 0;
-    my $skip_num = 0;
+    my ($results) = @_;
+    my %count = (PASSED => 0, SKIPPED => 0, FAILED => 0);
     my $total_time = 0;
-    my $test_range = '';
-    foreach (split("\n", $text)) {
-        my ($test_name, $test_status, $test_time);
-        if ($_ =~ /(\S+)\s+\.{3}\s+\.{3}\s+(PASSED|FAILED|SKIPPED)\s+\((\S+)\)/g) {
-            $test_name = $1;
-            $test_status = $2;
-            $test_time = $3;
-        }
-        else {
-            next;
-        }
-        (my $generate_name = $test_name) =~ s/-/\//;
-        $test_num += 1;
-        $test_range = $test_range . $generate_name . " ... ... " . $test_status . " ($test_time seconds)" . "\n";
-        if ($test_status =~ /FAILED/) {
-            $fail_num += 1;
-        }
-        elsif ($test_status =~ /SKIPPED/) {
-            $skip_num += 1;
-        }
-        else {
-            $pass_num += 1;
-        }
-        $total_time += $test_time;
+    my $status_log = '';
+
+    foreach my $entry (@$results) {
+        my $name = (split(/:/, $entry->{test_fqn}))[-1];
+        my $result = $entry->{test}->{result};
+        my $time = sprintf('%.0f', $entry->{test}->{duration});
+
+        $count{$result}++;
+        $total_time += $time;
+        $status_log .= "$name ... ... $result (${time}s)\n";
     }
-    record_info('Summary', "Test number: $test_num\nPass: $pass_num\nSkip: $skip_num\nFail: $fail_num\nTotal time: $total_time seconds\n");
-    record_info('Test Ranges', "$test_range");
+    save_ulog($status_log, 'status.log');
+    record_info('Summary', 'Test number: ' . scalar(@$results) . "\nPass: $count{PASSED}\nSkip: $count{SKIPPED}\nFail: $count{FAILED}\nTotal time: $total_time seconds\n");
+    record_info('Test Ranges', $status_log);
 }
 
 sub run {
+    my ($self, $tinfo) = @_;
+
+    # Do this first, it does not need the SUT
+    test_summary($tinfo->test_result_export->{results});
     select_serial_terminal;
-    return if get_var('XFSTESTS_NFS_SERVER');
-    sleep 5;
-
-    # Recover status log after snapshot rollback. Worker-side buffer
-    # survives VM rollbacks; save it directly on the worker via save_ulog.
-    my $log_line = int(script_output("cat $STATUS_LOG 2>/dev/null | wc -l", $CMD_TIMEOUT, proceed_on_failure => 1));
-    my $recovered_log;
-    if ($log_line < 2) {
-        $recovered_log = get_status_log_content();
-        save_ulog($recovered_log, 'status.log') if $recovered_log;
-    }
-
-    # Finalize status log and upload it
-    log_end($STATUS_LOG);
-    upload_logs($STATUS_LOG, timeout => $CMD_TIMEOUT, log_name => $STATUS_LOG);
-    upload_subdirs($LOG_DIR, 1200);
-
-    # Upload kdump logs if not set "NO_KDUMP=1"
-    unless (check_var('NO_KDUMP', '1')) {
-        upload_subdirs($KDUMP_DIR, 1200);
-    }
-
-    # Upload system log
     upload_system_logs(timeout => $CMD_TIMEOUT, upload_timeout => $CMD_TIMEOUT);
-
-    # Summary: use recovered worker-side log if SUT copy was lost
-    my $status_content = $recovered_log // script_output("cat $STATUS_LOG", 600);
-    test_summary($status_content);
 }
 
 sub test_flags {

@@ -26,7 +26,6 @@ use version_utils qw(is_sle is_tumbleweed is_sle_micro is_transactional);
 use File::Basename;
 use transactional;
 use Utils::Architectures 'is_ppc64le';
-use xfstests_utils '$STATUS_LOG';
 
 my $VERSION_LOG = '/opt/version.log';
 my @PACKAGES = (qw(xfstests fio), split(/ /, get_var('XFSTESTS_PACKAGES')));
@@ -87,13 +86,6 @@ sub install_xfstests_from_repo {
     script_run 'if [ -d /usr/lib/xfstests ]; then ln -s /usr/lib/xfstests /opt/xfstests; else ln -s /var/lib/xfstests /opt/xfstests; fi';
 }
 
-# Create log file used to generate junit xml report
-sub log_create {
-    my $file = shift;
-    my $cmd = "[[ -f $file ]] || echo 'Test in progress' > $file";
-    assert_script_run($cmd);
-}
-
 sub collect_version {
     my $file = shift;
     my $packs = "xfsprogs xfsdump btrfsprogs e2fsprogs coreutils util-linux attr kernel-default";
@@ -112,8 +104,6 @@ sub run {
 
     install_xfstests_from_repo;
 
-    # Create log file
-    log_create($STATUS_LOG);
     collect_version($VERSION_LOG);
 }
 
