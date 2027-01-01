@@ -7,7 +7,7 @@
 # Summary: This module creates files that are synced afterwards using rsync.
 # - Install rsync (if not jeos)
 # - Create three test directories and populate with files, scripts and compressed files
-# - Run "rsync -avzr /tmp/rsync_test_folder_a/ root@localhost:/tmp/rsync_test_folder_b; echo $? > /tmp/rsync_return_code.txt"
+# - Run "rsync -avzr /tmp/rsync_test_folder_a/ root@localhost:/tmp/rsync_test_folder_b"
 # - Check the operation return code and md5sum from files transfered
 # - Check that rsync with option -H (hard links) works correctly
 # Maintainer: Ondřej Pithart <ondrej.pithart@suse.com>
@@ -37,22 +37,22 @@ sub run {
     assert_script_run("echo '#!/bin/sh\\necho Hello World' > /tmp/rsync_test_folder_a/rsync_test_sh.sh");
     assert_script_run('tar -cvf /tmp/rsync_test_folder_a/rsync_test_tar.tar /tmp/rsync_test_folder_a/rsync_test_file');
 
-    my $md5_initial_file = script_output('md5sum /tmp/rsync_test_folder_a/rsync_test_file');
-    my $md5_initial_sh = script_output('md5sum /tmp/rsync_test_folder_a/rsync_test_sh.sh');
-    my $md5_initial_tar = script_output('md5sum /tmp/rsync_test_folder_a/rsync_test_tar.tar');
+    my $md5_initial_file = script_output("md5sum /tmp/rsync_test_folder_a/rsync_test_file | cut -d' ' -f1");
+    my $md5_initial_sh = script_output("md5sum /tmp/rsync_test_folder_a/rsync_test_sh.sh | cut -d' ' -f1");
+    my $md5_initial_tar = script_output("md5sum /tmp/rsync_test_folder_a/rsync_test_tar.tar | cut -d' ' -f1");
 
-    enter_cmd("rsync -avzr /tmp/rsync_test_folder_a/ root\@localhost:/tmp/rsync_test_folder_b; echo \$\? > /tmp/rsync_return_code.txt");
+    assert_script_run("rsync -avzr /tmp/rsync_test_folder_a/ root\@localhost:/tmp/rsync_test_folder_b");
     assert_script_run('time sync');
 
     # keep the md5 hash value of the synced file and folder
-    my $md5_synced_file = script_output('md5sum /tmp/rsync_test_folder_b/rsync_test_file');
-    my $md5_synced_sh = script_output('md5sum /tmp/rsync_test_folder_b/rsync_test_sh.sh');
-    my $md5_synced_tar = script_output('md5sum /tmp/rsync_test_folder_b/rsync_test_tar.tar');
+    my $md5_synced_file = script_output("md5sum /tmp/rsync_test_folder_b/rsync_test_file | cut -d' ' -f1");
+    my $md5_synced_sh = script_output("md5sum /tmp/rsync_test_folder_b/rsync_test_sh.sh | cut -d' ' -f1");
+    my $md5_synced_tar = script_output("md5sum /tmp/rsync_test_folder_b/rsync_test_tar.tar | cut -d' ' -f1");
 
     # compare the hash values
-    die("MD5 hash value of the synced text file is different from the initial one") unless ($md5_initial_file == $md5_synced_file);
-    die("MD5 hash value of the synced sh file is different from the initial one") unless ($md5_initial_sh == $md5_synced_sh);
-    die("MD5 hash value of the synced tar file is different from the initial one") unless ($md5_initial_tar == $md5_synced_tar);
+    die("MD5 hash value of the synced text file is different from the initial one") unless ($md5_initial_file eq $md5_synced_file);
+    die("MD5 hash value of the synced sh file is different from the initial one") unless ($md5_initial_sh eq $md5_synced_sh);
+    die("MD5 hash value of the synced tar file is different from the initial one") unless ($md5_initial_tar eq $md5_synced_tar);
 
     # test that option -H works correctly
     # from https://bugzilla.suse.com/show_bug.cgi?id=1235895 and https://github.com/RsyncProject/rsync/issues/697
@@ -63,7 +63,6 @@ sub run {
 
 sub post_run_hook {
     assert_script_run('rm -rf /tmp/rsync_test_folder_*');
-    assert_script_run('rm /tmp/rsync_return_code.txt');
 
     if (is_opensuse) {
         systemctl 'restart sshd';
