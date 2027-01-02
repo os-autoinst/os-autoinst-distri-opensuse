@@ -108,7 +108,7 @@ sub check_system_boottime {
         #  * bsc#1264275 is registration issue.
         #  * bsc#1277388 on GCE is the dual-stack gcemetadata stall
         my $cloudregister = $instance->ssh_script_output(cmd => 'sudo cat /var/log/cloudregister', proceed_on_failure => 1);
-        if ($cloudregister =~ /(?:Could not announce system|already taken|Unprocessable Entity).*\(422\)/) {
+        if ($cloudregister =~ /(?:Could not announce system|already (?:been )?taken|Unprocessable Entity).*\(422\)/) {
             record_soft_failure("bsc#1264275 - SCC returned 422");
             return;
         }
