@@ -14,7 +14,6 @@ use Exporter;
 use main_common;
 use main_ltp_loader 'load_kernel_tests';
 use main_containers qw(load_container_tests is_container_test load_container_engine_test);
-use main_publiccloud qw(load_publiccloud_download_repos);
 use main_security qw(load_security_tests is_security_test);
 use testapi qw(check_var get_required_var get_var set_var record_info);
 use version_utils;
@@ -338,8 +337,6 @@ sub load_slem_on_pc_tests {
     my $args = OpenQA::Test::RunArgs->new();
     if (get_var('PUBLIC_CLOUD_AZURE_AITL')) {
         loadtest "publiccloud/azure_aitl", run_args => $args;
-    } elsif (get_var('PUBLIC_CLOUD_DOWNLOAD_TESTREPO')) {
-        load_publiccloud_download_repos();
     } elsif (get_var('PUBLIC_CLOUD_UPLOAD_IMG')) {
         loadtest("boot/boot_to_desktop");
         loadtest("publiccloud/upload_image");
@@ -354,7 +351,7 @@ sub load_slem_on_pc_tests {
         loadtest("publiccloud/check_cloudinit", run_args => $args);
         # 2 next modules of pubcloud needed for sle-micro incidents/repos verification
         if (get_var('PUBLIC_CLOUD_QAM', 0)) {
-            loadtest("publiccloud/transfer_repos", run_args => $args) unless (check_var('PUBLIC_CLOUD_SKIP_MU', 1));
+            loadtest("publiccloud/transfer_metadata", run_args => $args) unless (check_var('PUBLIC_CLOUD_SKIP_MU', 1));
             loadtest("publiccloud/patch_and_reboot", run_args => $args);
             loadtest("publiccloud/check_cloudinit", run_args => $args);
         }

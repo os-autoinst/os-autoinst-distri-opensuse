@@ -17,12 +17,11 @@ use Utils::Architectures;
 use main_containers qw(load_container_tests);
 require bmwqemu;
 
-our @EXPORT = qw(load_publiccloud_tests load_publiccloud_download_repos);
+our @EXPORT = qw(load_publiccloud_tests);
 
 sub load_maintenance_publiccloud_tests {
     my $args = OpenQA::Test::RunArgs->new();
 
-    loadtest "publiccloud/download_repos" unless (check_var('PUBLIC_CLOUD_SKIP_MU', 1));
     loadtest "publiccloud/prepare_instance", run_args => $args;
     loadtest "publiccloud/network_test", run_args => $args;
     loadtest "publiccloud/check_boottime", run_args => $args if (get_var('PUBLIC_CLOUD_SMOKETEST') && !is_azure());    # Skip on Azure for bsc#1270217
@@ -34,7 +33,7 @@ sub load_maintenance_publiccloud_tests {
     } else {
         loadtest "publiccloud/registration", run_args => $args;
     }
-    loadtest "publiccloud/transfer_repos", run_args => $args unless (check_var('PUBLIC_CLOUD_SKIP_MU', 1));
+    loadtest "publiccloud/transfer_metadata", run_args => $args unless (check_var('PUBLIC_CLOUD_SKIP_MU', 1));
     loadtest "publiccloud/patch_and_reboot", run_args => $args;
     loadtest "publiccloud/check_boottime", run_args => $args if (get_var('PUBLIC_CLOUD_SMOKETEST') && !is_azure());    # Skip on Azure for bsc#1270217
     loadtest "publiccloud/check_cloudinit", run_args => $args;
@@ -228,11 +227,6 @@ sub load_publiccloud_cli_tools {
     }
 }
 
-sub load_publiccloud_download_repos {
-    loadtest 'publiccloud/download_repos';
-    loadtest 'shutdown/shutdown';
-}
-
 sub load_publiccloud_appimg_tests {
     my $args = OpenQA::Test::RunArgs->new();
     my $publiccloud_app_img = get_var('PUBLIC_CLOUD_APP_IMG');
@@ -267,8 +261,7 @@ sub load_publiccloud_appimg_tests {
 =head2 load_publiccloud_tests
 
 C<load_publiccloud_tests> schedules the test jobs for the variety of groups.
-All the jobs expected to run after the B<publiccloud_download_testrepos> which boots from the preinstalled images
-which B<create_hdd_autoyast_pc> publishes. The later is scheduled when I<PUBLIC_CLOUD_TOOLS_REPO> is defined and it is the only one which does not schedule C<boot/boot_to_desktop>. The C<boot/boot_to_desktop> is also run as an isolated smoke test in the B<PC Tools Image> job group.
+The maintenance jobs boot from the preinstalled tools image which B<create_hdd_autoyast_pc> publishes. The later is scheduled when I<PUBLIC_CLOUD_TOOLS_REPO> is defined and it is the only one which does not schedule C<boot/boot_to_desktop>. The C<boot/boot_to_desktop> is also run as an isolated smoke test in the B<PC Tools Image> job group.
 
 The rest of the scheduling is divided into two separate subroutines C<load_maintenance_publiccloud_tests> and C<load_latest_publiccloud_tests>.
 
@@ -284,9 +277,7 @@ sub load_publiccloud_tests {
     }
     else {
         loadtest 'boot/boot_to_desktop';
-        if (check_var('PUBLIC_CLOUD_DOWNLOAD_TESTREPO', 1)) {
-            load_publiccloud_download_repos();
-        } elsif (get_var('PUBLIC_CLOUD_QAM')) {
+        if (get_var('PUBLIC_CLOUD_QAM')) {
             load_maintenance_publiccloud_tests();
         } elsif (get_var('PUBLIC_CLOUD_HIMMELBLAU')) {
             loadtest('publiccloud/himmelblau');

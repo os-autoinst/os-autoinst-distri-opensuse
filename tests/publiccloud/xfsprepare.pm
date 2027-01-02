@@ -157,8 +157,8 @@ sub run {
         die "'$device' size does not match PUBLIC_CLOUD_HDD2_SIZE" unless $hdd2_size == $dev_size;
     }
 
-    # We assume that the repo was downloaded and transferred to
-    # the SUT in the download_repos & transfer_repos modules.
+    # We assume that the repo was prepared and transferred to
+    # the SUT in the testrepos & transfer_metadata modules.
     install_xfstests();
     partition_disk($device, $mnt_xfs, $mnt_scratch);
     create_config($device, $mnt_xfs, $mnt_scratch);
